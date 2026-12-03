@@ -1,0 +1,7 @@
+{"probe": "the prediction is the alert the next post drops", "ok": true, "impl": "product"}
+{"probe": "the warning names the alert and its id", "ok": true, "impl": "product"}
+{"probe": "the warning prints a runnable remedy", "ok": true, "impl": "product"}
+{"probe": "a hand-off victim is called a baton", "ok": true, "impl": "product"}
+{"probe": "the prediction is machine readable", "ok": true, "impl": "product"}
+{"probe": "nothing is predicted below the warning threshold", "ok": true, "impl": "product"}
+{"probe": "the printed remedy clears the warning", "ok": true, "impl": "product"}

@@ -406,6 +406,53 @@ def test_parse_task_ac_refs():
     assert tasks[1]["ac_refs"] == ["AC-002", "AC-003"]
 
 
+def test_h3_review_findings_below_tasks_are_not_technical_tasks():
+    """A `### Review Findings` block is not part of Technical Tasks.
+
+    Real session: findings were written as `- [ ]` bullets under an H3 heading
+    inside the story. The section regex stopped only at `##`, walked straight
+    through the heading, and reported 22 "Task without AC reference" denials —
+    the agent silenced them by demoting the heading. Any heading ends a section.
+    """
+    from modules.guard import _parse_task_ac_refs, _validate_story_metadata
+    content = ("## Story: S-001\n"
+               "## Acceptance Criteria\n"
+               "- [AC-001] Given X When Y Then Z\n"
+               "  - Type: agent-verifiable\n"
+               "  - Measured: true\n"
+               "  - Verify: pytest\n"
+               "## Technical Tasks\n"
+               "- [ ] implement login AC: AC-001\n"
+               "### Review Findings\n"
+               "- [ ] B-1: bridge token is never read\n"
+               "- [ ] E-2: password change keeps bridge tokens\n"
+               "## Definition of Done\n"
+               "- [ ] DoD-001 Verify: pytest\n")
+    tasks = _parse_task_ac_refs(content)
+    assert len(tasks) == 1
+    assert tasks[0]["ac_refs"] == ["AC-001"]
+    valid, reason = _validate_story_metadata(content)
+    assert valid is True, reason
+
+
+def test_h3_findings_below_dod_do_not_leak_dod_items():
+    """The DoD section ends at any heading, not only at `##`."""
+    from modules.guard import _validate_story_metadata
+    content = ("## Story: S-001\n"
+               "## Acceptance Criteria\n"
+               "- [AC-001] Given X When Y Then Z\n"
+               "  - Type: agent-verifiable\n"
+               "  - Measured: true\n"
+               "  - Verify: pytest\n"
+               "## Technical Tasks\n- [ ] task AC: AC-001\n"
+               "## Definition of Done\n"
+               "- [ ] DoD-001 Verify: pytest\n"
+               "### Review Findings\n"
+               "- [ ] DoD-999 finding without a check\n")
+    valid, reason = _validate_story_metadata(content)
+    assert valid is True, reason
+
+
 def test_validate_story_metadata_missing_fields():
     from modules.guard import _validate_story_metadata
     content = """## Story: S-001
@@ -649,6 +696,66 @@ def test_write_and_commit_gates_agree_on_a_hypothesis_story():
         assert "experiment validation failed" not in reason, reason
     finally:
         td.cleanup()
+
+
+def test_a_draft_elsewhere_does_not_block_an_unrelated_commit():
+
+    """Commit-time story quality is scoped to the commit.
+
+    Live session: S-002 was still `ready-for-dev` with tasks that had no
+    `AC:` references yet; every commit of finished S-001 work was denied for
+    eight rounds. A draft outside the commit is skipped, while the write gate
+    keeps refusing the same draft when it is written.
+    """
+    from modules.guard import (_validate_story_metadata,
+                               _check_all_stories_quality)
+    draft = ("# Methodology Record: S-002\n\n- **Status:** ready-for-dev\n\n"
+             "## Acceptance Criteria\n- [AC-001] Given X When Y Then Z\n"
+             "  - Type: agent-verifiable\n  - Measured: false\n"
+             "  - Verify: pending\n  - [HYPOTHESIS]\n\n"
+             "## Technical Tasks\n- [ ] draft task with no AC reference yet\n")
+    # Strict (write-time) view still refuses the draft.
+    valid, why = _validate_story_metadata(draft)
+    assert valid is False and "Task without AC reference" in why
+
+    td = tempfile.TemporaryDirectory()
+    root = Path(td.name)
+    (root / "docs/development/stories").mkdir(parents=True)
+    (root / "docs/quality").mkdir(parents=True)
+    (root / "docs/development/stories/S-002.md").write_text(draft, encoding="utf-8")
+    try:
+        res = _check_all_stories_quality(td.name, "git commit blocked",
+                                         changed_paths=set())
+        assert res.get("decision") == "allow", res
+        # Staged draft is part of the commit, so it is validated strictly.
+        staged = {"docs/development/stories/S-002.md"}
+        res = _check_all_stories_quality(td.name, "git commit blocked",
+                                         changed_paths=staged)
+        assert res.get("decision") == "deny", res
+    finally:
+        td.cleanup()
+
+
+def test_commit_paths_counts_staged_and_tracked_edits_only(tmp_path):
+    """The scope handed to story quality: staged files + tracked edits, no
+    untracked ones (they are not in the commit unless `git add`-ed)."""
+    import subprocess
+    from modules.quality_gate import _commit_paths
+    assert _commit_paths(str(tmp_path)) is None      # not a git repo
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True,
+                   stdin=subprocess.DEVNULL)
+    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                    "commit", "--allow-empty", "-qm", "init"], cwd=tmp_path,
+                   check=True, stdin=subprocess.DEVNULL)
+    (tmp_path / "tracked.txt").write_text("a", encoding="utf-8")
+    subprocess.run(["git", "add", "tracked.txt"], cwd=tmp_path, check=True,
+                   stdin=subprocess.DEVNULL)
+    (tmp_path / "staged.txt").write_text("b", encoding="utf-8")
+    subprocess.run(["git", "add", "staged.txt"], cwd=tmp_path, check=True,
+                   stdin=subprocess.DEVNULL)
+    (tmp_path / "draft.txt").write_text("c", encoding="utf-8")
+    (tmp_path / "tracked.txt").write_text("a2", encoding="utf-8")
+    assert _commit_paths(str(tmp_path)) == {"tracked.txt", "staged.txt"}
 
 
 def test_is_git_commit():
@@ -2116,7 +2223,7 @@ def test_quality_warns_on_scope_miss_at_commit_time(tmp_path, monkeypatch):
     monkeypatch.setattr(g, "_check_gate_records",
                         lambda root, action, include_pr=False: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_all_stories_quality",
-                        lambda root, action: {"decision": "allow"})
+                        lambda root, action, **kw: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_qr_table_coherence",
                         lambda root, action: {"decision": "allow"})
     # Keep the board untouched: the mirror now also posts to the "scope"
@@ -2168,7 +2275,7 @@ def test_scope_coverage_clean_tree_has_no_warning(tmp_path, monkeypatch):
     monkeypatch.setattr(g, "_check_gate_records",
                         lambda root, action, include_pr=False: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_all_stories_quality",
-                        lambda root, action: {"decision": "allow"})
+                        lambda root, action, **kw: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_qr_table_coherence",
                         lambda root, action: {"decision": "allow"})
     # (a) nothing edited at all
@@ -2250,7 +2357,7 @@ def test_scope_miss_posts_replacing_board_alert(tmp_path, monkeypatch):
     monkeypatch.setattr(g, "_check_gate_records",
                         lambda root, action, include_pr=False: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_all_stories_quality",
-                        lambda root, action: {"decision": "allow"})
+                        lambda root, action, **kw: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_qr_table_coherence",
                         lambda root, action: {"decision": "allow"})
     # Board in an isolated project dir so the real repo board is untouched.
@@ -2278,7 +2385,7 @@ def test_scope_alert_skipped_when_board_disabled(tmp_path, monkeypatch):
     monkeypatch.setattr(g, "_check_gate_records",
                         lambda root, action, include_pr=False: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_all_stories_quality",
-                        lambda root, action: {"decision": "allow"})
+                        lambda root, action, **kw: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_qr_table_coherence",
                         lambda root, action: {"decision": "allow"})
     monkeypatch.setattr(cfg, "blackboard_enabled", lambda: False)
@@ -2302,7 +2409,7 @@ def test_scope_alert_board_failure_never_blocks_commit(tmp_path, monkeypatch):
     monkeypatch.setattr(g, "_check_gate_records",
                         lambda root, action, include_pr=False: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_all_stories_quality",
-                        lambda root, action: {"decision": "allow"})
+                        lambda root, action, **kw: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_qr_table_coherence",
                         lambda root, action: {"decision": "allow"})
     # Break blackboard_enabled itself — the broad except must catch it.
@@ -2426,7 +2533,7 @@ def test_git_outage_never_clears_scope_debt(tmp_path, monkeypatch):
     monkeypatch.setattr(g, "_check_gate_records",
                         lambda root, action, include_pr=False: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_all_stories_quality",
-                        lambda root, action: {"decision": "allow"})
+                        lambda root, action, **kw: {"decision": "allow"})
     monkeypatch.setattr(g, "_check_qr_table_coherence",
                         lambda root, action: {"decision": "allow"})
     # The fixture needs real git, so build it BEFORE the outage is simulated.

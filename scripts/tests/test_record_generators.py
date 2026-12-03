@@ -537,6 +537,70 @@ def test_s_generator_skips_a_number_the_gate_already_owns(tmp_path):
     assert not (stories / "S-001.md").exists()
 
 
+def test_s_generator_cites_experiments_declared_only_in_the_acs(tmp_path):
+    """No frontmatter `experiment_refs` must not print `Experiment Refs | —`.
+
+    A story may declare its experiment in the AC metadata instead; the record's
+    own AC table then cited E-079 while the refs row said `0` (the live
+    session's "Experiment Refs: 0").
+    """
+    story = tmp_path / "1-1-bench-in-ci.md"
+    text = _unstarted_story()
+    text = re.sub(r"^---\n.*?\n---\n", "", text, count=1, flags=re.S)
+    text = text.replace("   - Experiment: E-013", "   - Experiment: E-079")
+    story.write_text(text, encoding="utf-8")
+    r = _run_script("create-methodology-record.py", "--story", str(story),
+                    "--project-root", str(tmp_path),
+                    "--no-blackboard", env=_project_env(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+    record = (tmp_path / "docs" / "development" / "stories" / "S-001.md")
+    body = record.read_text(encoding="utf-8")
+    assert "E-079 (cited by AC)" in body, body
+
+
+def test_s_generator_stops_a_section_at_any_heading(tmp_path):
+    """An H3 inside a section ends it. The section regexes only stopped at
+    `##`, so an `### Evidence` block under ACs leaked its bullets into the
+    record as extra ACs/tasks - the same boundary bug the engine's parser had."""
+    story = tmp_path / "1-1-bench-in-ci.md"
+    text = _unstarted_story()
+    text = text.replace("## Technical Tasks",
+                        "### Leaked\n\n- [ ] not a task\n\n## Technical Tasks")
+    text = re.sub(r"(## Definition of Done)",
+                  "### Leaked AC\n\n- [AC-999] not an AC\n\n\\1", text, count=1)
+    story.write_text(text, encoding="utf-8")
+    r = _run_script("create-methodology-record.py", "--story", str(story),
+                    "--project-root", str(tmp_path),
+                    "--no-blackboard", env=_project_env(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+    body = (tmp_path / "docs" / "development" / "stories" / "S-001.md").read_text(encoding="utf-8")
+    assert "not a task" not in body
+    assert "AC-999" not in body
+
+
+def test_sync_story_qr_resolves_a_qr_that_names_the_native_slug(tmp_path):
+    """A QR's `| Story |` cell may name the sprint's native key, not S-002.
+
+    The owner was resolved by `Path(value).name` only, so a record naming
+    `2-1-tenants-json` was read as "no owner" and the session had to repair
+    the table by hand. The S record's own `Story key:` and `Native Story`
+    row now supply the aliases.
+    """
+    (tmp_path / "docs" / "quality").mkdir(parents=True)
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (stories / "S-002.md").write_text(
+        "# Methodology Record: S-002\n\n- **Story key:** S-002\n\n"
+        "| Field | Value |\n|------|-------|\n"
+        "| Native Story | docs/development/native/2-1-tenants-json-load.md |\n"
+        "- **QR Record Path:** docs/quality/QR-002.md\n", encoding="utf-8")
+    (tmp_path / "docs" / "quality" / "QR-002.md").write_text(
+        "# Quality Record: QR-002\n\n| Story | 2-1-tenants-json-load |\n"
+        "| Status | APPROVED |\n", encoding="utf-8")
+    r = _run_script("sync-story-qr.py", "--check", "--project-root", str(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
 def test_sync_story_qr_reports_a_non_utf8_record_and_check_fails(tmp_path):
     (tmp_path / "docs" / "quality").mkdir(parents=True)
     (tmp_path / "docs" / "development" / "stories").mkdir(parents=True)

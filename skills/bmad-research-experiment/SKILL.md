@@ -179,7 +179,7 @@ Turn the theory into a **falsifiable hypothesis**:
   at `--run` time, record untouched):** `H-xxx: "<metric>_<stem> <op>
   <number>"` where `<op>` is ASCII `>=`, `<=`, `==`, `>` or `<` (never `≥`
   or bare `=`), and `<stem>` is one of `accuracy`, `validity`, `precision`,
-  `score`, `rate`, `quality`. The bench must print the same stemmed name
+  `score`, `rate`, `quality`, `scope`, `coverage`. The bench must print the same stemmed name
   WITH a sample denominator: `<metric>_<stem>=<value> (x/y)`. Worked
   reframe: `lint_failures == 0` is not measurable (no stem, no denominator
   possible) — write `lint_clean_rate == 1.00` with a bench printing
@@ -258,12 +258,22 @@ string that did no work at all:
    exit 2 before anything executes — the number would come from a string that
    never becomes an artifact.
 2. **Raw samples.** The record carries `- **Raw Samples:**` pointing at a JSONL
-   file the bench writes: **one JSON object per line, each with a boolean `ok`**.
+   file the bench writes: **one JSON object per line, each with a boolean `ok`
+   and an `impl` arm (`"product"`; `"reference"` only for a contract record)**.
    The gate counts the lines, recounts the successes, and refuses (exit 4, record
    left undecided) when the printed `(x/y)` disagrees, when the file was not
-   written by this run, when it lives outside the project, or when a sample has
-   no verdict. On success it writes `Raw Sample Evidence:` with the sample count,
-   pass count, byte size and `sha256`.
+   written by this run, when it lives outside the project, when a sample has
+   no verdict, when a sample declares no `impl` arm, when an experiment
+   record's sample declares an arm other than `product`, or when the samples
+   predate a file in the record's `Code Scope` (evidence older than the code it
+   claims to measure is not evidence of that code). On success it writes
+   `Raw Sample Evidence:` with the sample count, pass count, byte size and
+   `sha256`.
+
+   `impl` is not decoration: it is the only mechanical statement of *which
+   code the numbers came from*. A bench that falls back to its own reference
+   implementation and stamps `product` is lying, but a bench that falls back
+   silently is now refused outright.
 
    A record may decline the samples — `- **Raw Samples:** none — <reason>` — but
    the reason must be at least 40 characters and the decline is written into the

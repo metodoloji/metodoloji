@@ -92,6 +92,43 @@ def qr_story_owner(qr_text: str) -> str:
     return Path(m.group(1).strip()).name
 
 
+_STORY_KEY_FIELD_RE = re.compile(r"^\s*-\s*\*\*Story key:\*\*\s*(.+?)\s*$",
+                                 re.MULTILINE | re.IGNORECASE)
+_SLUG_TOKEN_RE = re.compile(r"\b\d+-\d+-[a-z0-9][a-z0-9-]*")
+
+
+def story_aliases(project_root: Path) -> dict[str, str]:
+    """Every name an S record answers to -> its file name.
+
+    A QR's `| Story |` cell is written by an agent and may name the S file, its
+    stem, or the sprint's native key (`2-1-tenants-json`) instead. Treating
+    only the file name as an identity made `sync-story-qr` report "no owner"
+    for a real QR that named the slug (a live session had to hand-edit the
+    table). Aliases come from the record itself: its file name, its `Story
+    key:` field, and any `N-N-slug` token in its `Native Story` row.
+    """
+    aliases: dict[str, str] = {}
+    stories_dir = project_root / "docs" / "development" / "stories"
+    for s_file in sorted(stories_dir.glob("S-*.md")):
+        if s_file.name.startswith("_"):
+            continue
+        aliases.setdefault(s_file.name, s_file.name)
+        aliases.setdefault(s_file.stem, s_file.name)
+        text = _read_text(s_file)
+        if text is None:
+            continue
+        key = _STORY_KEY_FIELD_RE.search(text)
+        if key:
+            aliases.setdefault(Path(key.group(1).strip()).name, s_file.name)
+        native = NATIVE_STORY_RE.search(text)
+        if native and native.group(1) not in ("", "—", "none"):
+            value = native.group(1).strip()
+            aliases.setdefault(Path(value).name, s_file.name)
+            for slug in _SLUG_TOKEN_RE.findall(value):
+                aliases.setdefault(slug, s_file.name)
+    return aliases
+
+
 def qr_index(project_root: Path) -> dict[str, str]:
     """story file name -> QR path it owns, read from the QR records themselves.
 
@@ -102,6 +139,7 @@ def qr_index(project_root: Path) -> dict[str, str]:
     sync needed" rather than "this record names nothing".
     """
     index: dict[str, str] = {}
+    aliases = story_aliases(project_root)
     for qr_file in sorted((project_root / "docs" / "quality").glob("QR-*.md")):
         if qr_file.name.startswith("_"):
             continue
@@ -110,7 +148,8 @@ def qr_index(project_root: Path) -> dict[str, str]:
             continue
         owner = qr_story_owner(text)
         if owner:
-            index.setdefault(owner, qr_file.relative_to(project_root).as_posix())
+            index.setdefault(aliases.get(owner, owner),
+                             qr_file.relative_to(project_root).as_posix())
     return index
 
 

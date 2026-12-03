@@ -1,0 +1,7 @@
+{"probe": "an overflow is announced", "ok": true, "impl": "product"}
+{"probe": "the notice names the plane and its counts", "ok": true, "impl": "product"}
+{"probe": "the notice names the alert that left", "ok": true, "impl": "product"}
+{"probe": "every evicted alert is named", "ok": true, "impl": "product"}
+{"probe": "an evicted hand-off signal is named", "ok": true, "impl": "product"}
+{"probe": "nothing is announced below the cap", "ok": true, "impl": "product"}
+{"probe": "a deduped alert announces nothing", "ok": true, "impl": "product"}

@@ -211,7 +211,9 @@ def _panel(d: dict) -> str:
     lines.append(f"gate      {'on' if g['on'] else 'OFF'}"
                  + ("" if g["known"] else " (config unreadable — assuming on)"))
     s = c["snapshot"]
-    lines.append(f"snapshot  v{s.get('version')}, {s.get('age')} old")
+    age = s.get("age")
+    lines.append(f"snapshot  v{s.get('version')}, "
+                 + ("age unknown" if age == "unknown" else f"{age} old"))
     e = c["events"]
     lines.append(f"events    {e['lines']} line(s)"
                  + (f", {e['garbage']} GARBAGE" if e["garbage"] else ""))

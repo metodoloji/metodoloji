@@ -117,16 +117,27 @@ MAX_WITNESSES = 512           # code-state anchors (claims share a target's slot
 MAX_RETIRED = 256             # explicit retirements (oldest retire marker expires)
 
 
-def _bounds_notice(plane: str, used: int, cap: int) -> None:
+def _bounds_notice(plane: str, used: int, cap: int,
+                   dropped: list[str] | None = None) -> None:
     """Announce a bounded plane dropping its oldest entry (E-113).
 
     The key and alert planes always said this; the subscription plane dropped
     its oldest watch in the fold with no output at all, so a live watcher could
     disappear without a trace. One emitter, so a new plane cannot inherit the
     silence by copy-pasting around it.
+
+    ``dropped`` names what left the plane. "oldest expired" alone told an
+    operator that state was gone but not WHICH state, so a vanished working key
+    could not be restored; the key plane was in that shape even after E-113
+    (E-240). Callers that cannot name the entry still pass nothing and keep the
+    old sentence.
     """
-    sys.stderr.write(f"metodoloji: bounds enforced — {plane} {used}/{cap}, "
-                     f"oldest expired\n")
+    suffix = ", oldest expired"
+    if dropped:
+        named = ", ".join(dropped[:3]) + (" …" if len(dropped) > 3 else "")
+        suffix += f": {named}"
+    sys.stderr.write(f"metodoloji: bounds enforced — {plane} {used}/{cap}"
+                     f"{suffix}\n")
 
 
 # Handoff signal TTL (24 hours) and stale cleanup (CRITICAL #4 / ISSUE #25)
@@ -791,6 +802,12 @@ def _replay_events(paths: dict) -> dict:
     """
     board = _empty_board()
     skipped_lines = 0
+    # The folded board must carry the same `updated` stamp a mutation writes:
+    # `_empty_board()` starts at 0.0 and no event sets it, so a rebuilt board
+    # (the remedy `doctor` names) reported an age of 20790d — 1970 — on a board
+    # seconds old. The newest applied event is the honest stamp: it is the last
+    # mutation the board records.
+    newest_ts = 0.0
     if _is_sqlite():
         # No database and no JSON history = nothing to replay; opening the
         # database would CREATE it (sqlite3.connect), turning a diagnostic into
@@ -826,11 +843,14 @@ def _replay_events(paths: dict) -> dict:
                 continue
             try:
                 _apply_event(board, ev)
+                newest_ts = max(newest_ts, float(ev.get("ts") or 0.0))
             except Exception:
                 skipped_lines += 1
         if skipped_lines:
             board["_metadata"] = board.get("_metadata", {})
             board["_metadata"]["replay_skipped_lines"] = skipped_lines
+        if newest_ts:
+            board["updated"] = newest_ts
         return board
     try:
         with open(paths["events"], encoding="utf-8") as f:
@@ -853,6 +873,7 @@ def _replay_events(paths: dict) -> dict:
                 
                 try:
                     _apply_event(board, ev)
+                    newest_ts = max(newest_ts, float(ev.get("ts") or 0.0))
                 except Exception:
                     # NEW: If applying an event crashes, skip it but keep going
                     # (HIGH #1: Corruption recovery - keep as much state as possible)
@@ -865,13 +886,16 @@ def _replay_events(paths: dict) -> dict:
         # make recovery depend on where corruption happened in the file.
         board = _empty_board()
         skipped_lines = 0
-    
+        newest_ts = 0.0
+
     # Store skipped line count for diagnostics (can be exposed in doctor())
     # For now, it's available but not used in output
     if skipped_lines > 0:
         board["_metadata"] = board.get("_metadata", {})
         board["_metadata"]["replay_skipped_lines"] = skipped_lines
-    
+    if newest_ts:
+        board["updated"] = newest_ts
+
     return board
 
 # Event-fold helpers live in blackboard_fold.py; their names are bound after
@@ -1135,14 +1159,18 @@ def write_key(project_root: str, key: str, value, *, type_: str = "note",
     def mut(board):
         paths = board_paths(project_root)
         _append_event(paths, event)
+        # The fold caps the plane as it folds, so the eviction happens HERE and
+        # the notice has to read the difference: the old `keys_count > MAX_KEYS`
+        # guard could never be true (the fold had already capped), so the key
+        # plane announced nothing at all (E-240 — a 130-write probe lost two
+        # keys and printed no line).
+        before = set(board["keys"])
         _apply_event(board, event)
-        
-        # NEW: Explicit bounds check - enforce MAX_KEYS (MEDIUM #4 / ISSUE #63)
-        keys_count = len(board["keys"])
-        if keys_count > MAX_KEYS:
+        dropped = sorted(before - set(board["keys"]))
+        if dropped:
             # Log warning about bounds enforcement (one emitter, E-113)
-            _bounds_notice("keys", keys_count, MAX_KEYS)
-        
+            _bounds_notice("keys", len(board["keys"]), MAX_KEYS, dropped=dropped)
+
         _clear_hot_if_dangling(board)
         _route_alerts(paths, board, event["key"], "update",
                       f"key '{event['key']}' updated ({event['type']})")
@@ -1769,7 +1797,23 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
                            "duplicate": True, "alerts": len(board["alerts"]),
                            "root": paths["root"]}
         _append_event(paths, event)
+        # The fold caps the plane as it folds, so the old bound check read the
+        # plane AFTER the eviction and asked `alert_count > MAX_ALERTS` — a
+        # condition the fold had already made false. This plane therefore
+        # announced nothing at all: a 42-post probe lost ten alerts, among them
+        # the waiting hand-off signals this pool is shared with, and printed no
+        # line (E-243). The same dead guard the key plane carried before E-240,
+        # still shipped because E-113's bench called the notice emitter directly
+        # instead of driving post_alert.
+        before = [(a.get("id"), brief_text(a.get("text"), 60))
+                  for a in board["alerts"]]
         _apply_event(board, event)
+        still_present = {a.get("id") for a in board["alerts"]}
+        dropped = [label for alert_id, label in before
+                   if alert_id not in still_present]
+        if dropped:
+            _bounds_notice("alerts", len(board["alerts"]), MAX_ALERTS,
+                           dropped=dropped)
         # A hand-off signal IS a claim about the code state, so it is anchored
         # to that state in this same mutation (the freshness plane's writer).
         if kind_str == "handoff":
@@ -1780,10 +1824,7 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
                 _append_event(paths, w_ev)
                 _apply_event(board, w_ev)
 
-        # NEW: Explicit bounds check - enforce MAX_ALERTS (MEDIUM #4 / ISSUE #63)
         alert_count = len(board["alerts"])
-        if alert_count > MAX_ALERTS:
-            _bounds_notice("alerts", alert_count, MAX_ALERTS)
 
         return board, {"ok": True, "channel": event["channel"],
                        "id": event["id"], "alerts": alert_count,
@@ -1977,5 +2018,5 @@ def stats(project_root: str) -> dict:
 from .blackboard_fold import (  # noqa: E402,F401 — canonical fold helpers and compatibility exports
     _apply_event, _cap_auto_cells, _cap_canvases, _cap_consumed, _cap_keys,
     _cap_open_handoffs, _cap_retired, _cap_witness, _cleanup_stale_handoffs,
-    _clear_hot_if_dangling,
+    _clear_hot_if_dangling, alert_eviction_candidate, key_eviction_candidate,
 )

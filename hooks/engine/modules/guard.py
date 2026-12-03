@@ -25,6 +25,7 @@ from .story_records import (  # noqa: F401 — stable guard compatibility surfac
     _AC_ID_RE, _EXPERIMENT_FIELD_RE, _HYPOTHESIS_RE, _MEASURED_FIELD_RE,
     _STORY_BASENAME_RE, _TABLE_AC_COLUMNS, _TABLE_AC_ID_RE,
     _TABLE_AC_KNOWN_TYPES, _TABLE_REFS_ROW_RE, _TASK_AC_RE, _TEST_FIELD_RE,
+    _section_body,
     _TYPE_FIELD_RE, _frontmatter_block, _is_ac_table_header, _is_story_file,
     _parse_ac_metadata, _parse_experiment_refs, _parse_table_ac_row,
     _parse_task_ac_refs, _story_heredoc_body, _table_column_map,
@@ -575,7 +576,7 @@ def _validate_story_metadata(content: str) -> tuple[bool, str]:
     # all `Experiment: —` / `Measured: false` / [HYPOTHESIS], story "hazır").
     # Tier 1 is exempt by policy (trivial/doc/hotfix needs no measured basis).
     if current_status == "done" and acs:
-        from .config import story_rigor_tier
+        from .config import story_rigor_label, story_rigor_tier
         if story_rigor_tier(content) >= 2 and not any(
                 ac["measured"] == "true"
                 or ac["experiment"] not in ("", "—", "-") for ac in acs):
@@ -583,7 +584,8 @@ def _validate_story_metadata(content: str) -> tuple[bool, str]:
                 "Story is 'done' but no acceptance criterion is measured "
                 "(every AC is Measured: false / Experiment: —). Set "
                 "`Measured: true` on the ACs the verification actually "
-                "satisfied, or keep the story at review until one is measured.")
+                "satisfied, or keep the story at review until one is measured. "
+                f"Binding rule: {story_rigor_label(content)}.")
 
     ac_ids = {ac["id"] for ac in acs}
     for task in tasks:
@@ -603,9 +605,11 @@ def _validate_story_metadata(content: str) -> tuple[bool, str]:
     # 3. Validate DoD structure
     # Shared with the audit's QR DoD check (.utils.dod_issues) so guard and
     # audit enforce the identical DoD rules (identifier + Verify per item).
-    dod_match = re.search(r"##\s+Definition\s+of\s+Done\s*\n(.*?)(?=\n##\s|\Z)", content, re.DOTALL | re.IGNORECASE)
-    if dod_match:
-        issues.extend(dod_issues(dod_match.group(1)))
+    # Same boundary rule as the task/AC parsers: any heading ends the section,
+    # so a `### …` sub-block below the DoD cannot leak bullets into it.
+    dod_body = _section_body(content, r"Definition\s+of\s+Done")
+    if dod_body:
+        issues.extend(dod_issues(dod_body))
 
     if issues:
         # E-195: the join used to print five issues with no sign of the rest;

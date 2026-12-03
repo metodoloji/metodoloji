@@ -588,7 +588,12 @@ _EPIC_ENTRY_RE = re.compile(
     r"^[ \t]+(epic-\d+):[ \t]*([A-Za-z][A-Za-z0-9_-]*)", re.MULTILINE,
 )
 
-_STORY_STATUSES = ("backlog", "ready-for-dev", "in-progress", "review", "done")
+# Must be the guard's vocabulary (guard._validate_story_metadata), not a
+# narrower copy: `blocked` was a legal story status the gate accepted and the
+# sprint line counted as an unknown leftover, so the board and the gate could
+# disagree about whether a status existed.
+_STORY_STATUSES = ("backlog", "ready-for-dev", "in-progress", "review",
+                   "done", "blocked")
 
 # The epic PLAN and the sprint file are two different ledgers, and only the
 # second one is a subset: a sprint-status file lists the stories that already
@@ -791,7 +796,8 @@ def format_sprint_line(summary: dict) -> str:
     parts: list[str] = []
     warnings: list[str] = []
     # Order the vocabulary so the important states lead.
-    for status in ("in-progress", "review", "ready-for-dev", "done", "backlog"):
+    for status in ("in-progress", "review", "ready-for-dev", "blocked",
+                   "done", "backlog"):
         keys = [k for k, s in sorted(stories.items()) if s == status]
         if not keys:
             continue

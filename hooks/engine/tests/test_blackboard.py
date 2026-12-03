@@ -1806,6 +1806,15 @@ def test_methodology_relay_end_to_end_pins_proactive_path(tmp_path, monkeypatch)
     root = str(tmp_path)
     audit_mod, stop_mod, _ = _engine(monkeypatch, root)
 
+    # A run key is a claim that its record exists — the same claim the doctor
+    # now checks against the tree (E-241). Seed the records this relay closes
+    # so the fixture is a real close-out and not detached evidence.
+    for rel in ("docs/experiments/E-013.md", "docs/development/IR-001.md",
+                "docs/development/SP-001.md", "docs/quality/QR-001.md",
+                "docs/development/PR-001.md"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("# record\n", encoding="utf-8")
+
     # E closes: bind the run key, signal readiness
     bb.write_key(root, "E-013", "APPROVED: m=1.0")
     bb.post_handoff(root, "bmad-check-implementation-readiness", "E-013", "approved")
@@ -2446,6 +2455,29 @@ def test_doctor_drift_still_reports_a_true_snapshot_divergence(root):
     snap_path.write_text(json.dumps(snap), encoding="utf-8")
 
     assert bb.doctor(root)["checks"]["drift"]["in_sync"] is False
+
+
+def test_rebuild_dates_the_board_by_its_newest_event(root):
+    """E-238: the drift remedy must not leave the board at the epoch.
+
+    `_replay_events` folds into `_empty_board()` (updated=0.0) and no event set
+    the stamp, so a rebuilt board reported `20790d old` — a snapshot seconds
+    old described as 57 years old by the surface that exists to report staleness.
+    """
+    bb.write_key(root, "probe.key", "1")
+    paths = bb.board_paths(root)
+    stamps = [json.loads(line)["ts"]
+              for line in pathlib.Path(paths["events"]).read_text(
+                  encoding="utf-8").splitlines() if line.strip()]
+    assert bb.rebuild(root)["ok"] is True
+    assert bb.read_board(root)["updated"] == max(stamps)
+    assert bb.doctor(root)["checks"]["snapshot"]["age"] in ("0s", "1s")
+    assert bb.doctor(root)["checks"]["drift"]["in_sync"] is True
+
+
+def test_doctor_reports_an_absent_stamp_as_unknown():
+    """No stamp is not 1970: the age renders 'unknown', not 20790d."""
+    assert bb._doctor_age(0) == "unknown"
 
 
 def test_doctor_warns_on_cap_pressure(root):

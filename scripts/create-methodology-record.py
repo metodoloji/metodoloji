@@ -189,7 +189,7 @@ def extract_story_metadata(content: str) -> dict:
     # Type/Measured/Verify columns stayed empty could not show that an AC is
     # verifiable at all.
     ac_match = re.search(
-        r"##\s+Acceptance\s+Criteria\s*\n(.*?)(?=\n##\s|\Z)",
+        r"##\s+Acceptance\s+Criteria\s*\n(.*?)(?=\n#{1,6}\s|\Z)",
         content,
         re.DOTALL | re.IGNORECASE,
     )
@@ -239,7 +239,7 @@ def extract_story_metadata(content: str) -> dict:
     # so the record reproduces the task tree instead of flattening subtasks and
     # double-prefixing them with a second bullet.
     task_section = re.search(
-        r"##\s+Technical\s+Tasks\s*\n(.*?)(?=\n##\s|\Z)",
+        r"##\s+Technical\s+Tasks\s*\n(.*?)(?=\n#{1,6}\s|\Z)",
         content,
         re.DOTALL | re.IGNORECASE,
     )
@@ -250,7 +250,7 @@ def extract_story_metadata(content: str) -> dict:
 
     # DoD — items with their identifiers, notes and checkbox state (both forms).
     dod_section = re.search(
-        r"##\s+Definition\s+of\s+Done\s*\n(.*?)(?=\n##\s|\Z)",
+        r"##\s+Definition\s+of\s+Done\s*\n(.*?)(?=\n#{1,6}\s|\Z)",
         content,
         re.DOTALL | re.IGNORECASE,
     )
@@ -305,10 +305,22 @@ def create_methodology_record(meta: dict, sira: int, project_root: Path) -> Path
         )
     ac_ids_str = ", ".join(ac["id"] for ac in meta["acceptance_criteria"]) or "—"
 
-    # Build experiment refs string
+    # Build experiment refs string. Frontmatter is one place a story declares
+    # its experiments; its AC section is another. When the frontmatter list is
+    # empty the ACs' `Experiment:` fields are the same claim, so the record
+    # must not print `—` while its own AC table cites E records (observed
+    # session: "Experiment Refs: 0" next to ACs naming E-079).
+    refs = list(meta["experiment_refs"])
+    if not refs:
+        seen = set()
+        for ac in meta["acceptance_criteria"]:
+            rid = (ac.get("experiment") or "").strip()
+            if re.fullmatch(r"E-\d+|STRUCT-\d{3}", rid) and rid not in seen:
+                seen.add(rid)
+                refs.append({"id": rid, "status": "cited by AC"})
     exp_refs_str = ", ".join(
         f"{r.get('id', '?')} ({r.get('status', '?')})"
-        for r in meta["experiment_refs"]
+        for r in refs
     ) or "—"
 
     # Build task list (verbatim bullet lines; already bullets)

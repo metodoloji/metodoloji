@@ -75,7 +75,7 @@
 - [ ] Task 3: Database migration (AC: AC-001) — [@username]
 - [ ] Task 4: Unit tests (AC: AC-001, AC-002, AC-003) — [@username]
 - [ ] Task 5: Integration tests (AC: AC-001) — [@username]
-- [ ] Task 6: Documentation — [@username]
+- [ ] Task 6: Documentation (AC: AC-001) — [@username]
 
 ---
 

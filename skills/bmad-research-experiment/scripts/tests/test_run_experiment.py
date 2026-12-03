@@ -9,6 +9,7 @@ import os
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -1351,3 +1352,110 @@ def test_contract_bench_honours_the_same_budget(monkeypatch):
     assert bench.measurement_timeout() == gate.DEFAULT_MEASUREMENT_TIMEOUT
 
 
+
+
+# --- metric suffix parity (E-068) -------------------------------------------
+# A live session's gate printed no metric for `tenant_routing_scope=1.0`
+# because the value regex hard-coded its suffix list while `metric_stem` used a
+# separate tuple that DID strip `_scope`; the session renamed the metric to
+# `..._validity` to get a decision. The regex is now built from the tuple.
+
+def test_metric_scope_suffix_is_measured_and_stemmed():
+    m = gate.MEASURED_RE.search("tenant_routing_scope=1.00 (17/17)")
+    assert m is not None, "the `_scope` suffix must be parseable"
+    assert gate.metric_stem(m.group(1)) == "tenant_routing"
+
+
+def test_metric_suffixes_and_the_regex_cannot_drift():
+    """Every suffix the stemmer knows is parseable, and vice versa."""
+    for suffix in gate.METRIC_SUFFIXES:
+        line = f"thing{suffix}=0.50 (1/2)"
+        m = gate.MEASURED_RE.search(line)
+        assert m is not None, f"{suffix} is stemmed but not parsed: {line}"
+
+
+# --- rule 7: a control's non-zero exit is a verdict, not a gate error --------
+
+def test_control_arm_may_exit_non_zero_and_still_report(monkeypatch):
+    """The broken arm is EXPECTED to fail; its exit code must not abort the gate.
+
+    Live sessions chained `; exit 0` onto their control command so the gate
+    would read the falling metric — defeating the point of a falsifiability
+    check. A tolerated run parses the metric regardless of exit status.
+    """
+    class _P:
+        returncode = 1
+        stdout = "routing_validity=0.25 (3/12)\n"
+        stderr = ""
+
+    monkeypatch.setattr(gate.subprocess, "run", lambda *a, **k: _P())
+    val, x, y, stem = gate.run_and_measure("broken", tolerate_failure=True)
+    assert (val, x, y, stem) == (0.25, 3, 12, "routing")
+
+
+def test_control_arm_that_prints_no_metric_still_fails_closed(monkeypatch):
+    """A crash proves nothing: a tolerated run with no metric is refused."""
+    class _P:
+        returncode = 1
+        stdout = "Traceback (most recent call last): ...\n"
+        stderr = ""
+
+    monkeypatch.setattr(gate.subprocess, "run", lambda *a, **k: _P())
+    try:
+        gate.run_and_measure("broken", tolerate_failure=True)
+    except ValueError as exc:
+        assert "could not parse" in str(exc)
+    else:
+        raise AssertionError("a control with no metric must not be read as falsified")
+
+
+# --- evidence provenance: which arm did the samples measure? -----------------
+
+def _samples(tmp_path, arms):
+    import json
+    path = tmp_path / "samples.jsonl"
+    path.write_text("".join(json.dumps({"case": i, "ok": True, "impl": a}) + "\n"
+                            for i, a in enumerate(arms)), encoding="utf-8")
+    return path
+
+
+def test_samples_without_an_impl_arm_are_refused(tmp_path):
+    """Silent fallback is the E-064 failure: undeclared arm, reference numbers."""
+    import json
+    path = tmp_path / "samples.jsonl"
+    path.write_text(json.dumps({"case": 0, "ok": True}) + "\n", encoding="utf-8")
+    assert "declares no sample arm" in gate._sample_impl_refusal(path, ("product",))
+
+
+def test_experiment_approval_refuses_a_reference_arm(tmp_path):
+    path = _samples(tmp_path, ["reference"])
+    assert "may only approve product" in gate._sample_impl_refusal(path, ("product",))
+
+
+def test_contract_approval_may_measure_the_reference_arm(tmp_path):
+    path = _samples(tmp_path, ["reference", "reference"])
+    assert gate._sample_impl_refusal(path, ("product", "reference")) == ""
+
+
+def test_samples_predating_scoped_code_are_refused(tmp_path):
+    """E-064: samples written 86 s BEFORE the product module existed."""
+    import os
+    code = tmp_path / "src" / "token-pool.js"
+    code.parent.mkdir()
+    code.write_text("export {}\n", encoding="utf-8")
+    samples = tmp_path / "samples.jsonl"
+    samples.write_text("{}\n", encoding="utf-8")
+    old = time.time() - 600
+    os.utime(samples, (old, old))
+    reason = gate._scope_mtime_refusal(str(tmp_path), "src/**", old, "samples.jsonl")
+    assert "predates" in reason and "src/token-pool.js" in reason
+
+
+def test_samples_newer_than_scoped_code_are_accepted(tmp_path):
+    import os
+    code = tmp_path / "src" / "token-pool.js"
+    code.parent.mkdir()
+    code.write_text("export {}\n", encoding="utf-8")
+    old = time.time() - 600
+    os.utime(code, (old, old))
+    assert gate._scope_mtime_refusal(str(tmp_path), "src/**", time.time(), "s.jsonl") == ""

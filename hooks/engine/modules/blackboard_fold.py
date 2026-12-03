@@ -432,16 +432,41 @@ def _cap_canvases(board: dict) -> None:
         board["canvases"].pop(oldest)
 
 
+def key_eviction_candidate(board: dict) -> str | None:
+    """The key `_cap_keys` would drop next: the oldest unprotected entry.
+
+    Public so the doctor can PREDICT an eviction from the same selector the fold
+    ACTS with. A second copy of `min(updated)` in the diagnostic would keep
+    naming a victim long after the criterion changed — and would already be
+    wrong about the protected set (bridge keys, the hot focus).
+    """
+    protected = set(_bb._BRIDGE_KEYS)
+    if board.get("hot"):
+        protected.add(board["hot"])
+    return min(
+        (k for k in board["keys"] if k not in protected),
+        key=lambda k: board["keys"][k].get("updated", 0.0),
+        default=None,
+    )
+
+
+def alert_eviction_candidate(board: dict) -> dict | None:
+    """The alert the next cap overflow drops: the fold's own FIFO head.
+
+    Public for the same reason as `key_eviction_candidate`: the doctor must
+    PREDICT from the selector the fold ACTS with (`while len > MAX_ALERTS:
+    alerts.pop(0)`), not from a second reading of the list it happens to keep in
+    the same order today.
+    """
+    alerts = board.get("alerts")
+    if not isinstance(alerts, list) or not alerts:
+        return None
+    return alerts[0]
+
+
 def _cap_keys(board: dict) -> None:
     while len(board["keys"]) > _bb.MAX_KEYS:
-        protected = set(_bb._BRIDGE_KEYS)
-        if board.get("hot"):
-            protected.add(board["hot"])
-        oldest = min(
-            (k for k in board["keys"] if k not in protected),
-            key=lambda k: board["keys"][k].get("updated", 0.0),
-            default=None,
-        )
+        oldest = key_eviction_candidate(board)
         if oldest is None:
             return  # everything left is protected — never evict the bridge/focus
         board["keys"].pop(oldest)

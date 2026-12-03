@@ -16,6 +16,10 @@ def _doctor_age(ts: float) -> str:
     """Human age of a timestamp ('2s', '5m', '3h', '6d')."""
     from . import blackboard as _board_api
     time = _board_api.time
+    if not ts:
+        # No stamp at all (an empty board) is not 1970 — say so instead of
+        # rendering a 57-year age the operator would have to disbelieve.
+        return "unknown"
     age = int(max(0, time.time() - (ts or 0)))
     if age < 60:
         return f"{age}s"
@@ -154,11 +158,68 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
         "subscriptions": (len(board["subscriptions"]), MAX_SUBSCRIPTIONS),
         "alerts": (len(board["alerts"]), MAX_ALERTS),
     }
+    # "oldest will expire soon" told an operator that state was about to vanish
+    # without naming WHICH state or what to do about it — the same sentence the
+    # key plane's own eviction notice carried before E-240. The doctor can do
+    # better than a promise: the fold's selector is a pure function of the board,
+    # so the next victim is computable here, and naming it makes the warning
+    # actionable (free that key, or let it go knowingly). A second copy of
+    # `min(updated)` would be a rival criterion, so the prediction asks the
+    # fold's own `key_eviction_candidate`.
     cap_warnings = []
+    next_eviction: str | None = None
+    next_alert_eviction: dict | None = None
     for name, (used, cap) in caps.items():
-        if used * 100 >= _DOCTOR_CAP_WARN_PCT * cap:
-            cap_warnings.append(f"{name} {used}/{cap} (≥{_DOCTOR_CAP_WARN_PCT}% — "
-                                "oldest will expire soon)")
+        if used * 100 < _DOCTOR_CAP_WARN_PCT * cap:
+            continue
+        if name == "keys":
+            next_eviction = _board_api.key_eviction_candidate(board)
+            if next_eviction:
+                from .utils import plugin_script_cmd as _plugin_cmd
+                cap_warnings.append(
+                    f"keys {used}/{cap} (≥{_DOCTOR_CAP_WARN_PCT}% — the next "
+                    f"write evicts '{next_eviction}', the oldest unprotected "
+                    f"key); free it first with "
+                    f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'unset')} "
+                    f"--key {next_eviction}`")
+            else:
+                # Every remaining key is protected (bridge keys / the hot
+                # focus), so the fold has nothing to drop and the plane can
+                # grow past its cap. Saying "will expire" here would be false.
+                cap_warnings.append(
+                    f"keys {used}/{cap} (≥{_DOCTOR_CAP_WARN_PCT}% — all "
+                    f"remaining keys are protected (bridge/focus), so nothing "
+                    f"will expire; the plane can grow past its cap)")
+            continue
+        if name == "alerts":
+            # Same sentence, same fix: `alerts 32/32 — oldest will expire soon`
+            # named nothing, and this pool is SHARED with waiting hand-off
+            # signals, so the alert that expires can be another stage's baton
+            # (E-243 measured exactly that loss). The fold pops index 0, so the
+            # victim is the fold's own head, and `consume --channel` is the one
+            # shipped path that drains a slot (`handoff-retire` does NOT remove
+            # an alert — it posts a retirement notice, adding one).
+            victim = _board_api.alert_eviction_candidate(board)
+            next_alert_eviction = victim
+            if victim:
+                from .utils import plugin_script_cmd as _plugin_cmd
+                channel = victim.get("channel") or "session"
+                kind = victim.get("kind") or "info"
+                label = str(victim.get("text") or "")[:60]
+                if kind == "handoff":
+                    what = (f"a waiting hand-off signal ({channel}) "
+                            f"'{label}' — evicting it drops a baton")
+                else:
+                    what = f"'{label}' ({channel}/{kind})"
+                cap_warnings.append(
+                    f"alerts {used}/{cap} (≥{_DOCTOR_CAP_WARN_PCT}% — the next "
+                    f"alert evicts {what}, id {victim.get('id')}); free the slot "
+                    f"first with "
+                    f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'consume')} "
+                    f"--channel {channel}`")
+            continue
+        cap_warnings.append(f"{name} {used}/{cap} (≥{_DOCTOR_CAP_WARN_PCT}% — "
+                            "oldest will expire soon)")
     warnings.extend(cap_warnings)
 
     # NEW: Check if snapshot rebuild from events works (corruption recovery)
@@ -188,7 +249,8 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
     # the id the project writes.
     from . import guard as _guard  # local: diagnostics stays import-light
 
-    for _record_id, claims in _guard.record_id_claims(root).items():
+    record_claims = _guard.record_id_claims(root)
+    for _record_id, claims in record_claims.items():
         if len(claims) < 2:
             continue
         first = claims[0]
@@ -202,6 +264,41 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
                 f"(first seen in {first_dir}; record IDs must be "
                 f"globally unique per type — {pathlib.Path(extra).name} claims "
                 f"the same id)"
+            )
+
+    # The other half of record_id_claims' contract — "zero as 'no record'" —
+    # had no caller. A board key that names a record is a CLAIM that the record
+    # exists; when the file is gone (a rewound tree, a deleted draft, a board
+    # carried across a reset) the key keeps reading as live state and the
+    # relay reports an experiment nobody can open. This repo's live board held
+    # nine APPROVED `E-24x` keys with witnesses and no record anywhere on disk
+    # or in git history, and the doctor called the board HEALTHY. Identity is
+    # the gate's own (`state.record_id_of_stem`), so a key that is not a record
+    # claim (`methodology.last_experiment`, `workflow.S-016.status`) is never
+    # reported.
+    from . import state as _state
+    from .utils import plugin_script_cmd as _plugin_cmd
+    record_orphans = []
+    for _key in sorted(board["keys"]):
+        _id = _state.record_id_of_stem(_key)
+        if _id and _id not in record_claims:
+            record_orphans.append(_key)
+    if record_orphans:
+        _unset = _plugin_cmd("hooks/scripts/blackboard.py", "unset")
+        for _key in record_orphans[:8]:
+            warnings.append(
+                f"board key '{_key}' names a record with no file on disk — the "
+                f"evidence behind it is detached while the key still reads as "
+                f"live state; drop it with `{_unset} --key {_key}`"
+            )
+        if len(record_orphans) > 8:
+            # Name the rest instead of printing a `<id>` placeholder: a real
+            # session pasted a literal placeholder from a warning and wrote a
+            # key called `<slug>`.
+            warnings.append(
+                f"{len(record_orphans) - 8} more board key(s) name records with "
+                f"no file on disk ({', '.join(record_orphans[8:])}) — same "
+                f"remedy (`{_unset} --key …`); {len(record_orphans)} in total"
             )
 
     # NEW: Detect stale sessions (MEDIUM #5 / ISSUE #64)
@@ -431,6 +528,18 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
                    "status": "ok" if not garbage else "warn"},
         "caps": {"usage": {k: {"used": u, "cap": c}
                            for k, (u, c) in caps.items()},
+                 # The key the next write would evict (None below the warning
+                 # threshold) — the machine-readable half of the prediction.
+                 "next_eviction": next_eviction,
+                 # The alert the next alert-evicting write would drop, with the
+                 # identity an operator needs to judge it (a hand-off signal is
+                 # another stage's baton).
+                 "alerts": {"next_eviction": (
+                     {"id": next_alert_eviction.get("id"),
+                      "channel": next_alert_eviction.get("channel"),
+                      "kind": next_alert_eviction.get("kind"),
+                      "text": next_alert_eviction.get("text")}
+                     if next_alert_eviction else None)},
                  "status": "ok" if not cap_warnings else "warn"},
         "focus": {"hot": board.get("hot"), "hot_canvas": board.get("hot_canvas"),
                   "bridge_status": bridge_status,
@@ -453,6 +562,12 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
         "graph": {"edges": len(board["links"]), "orphans": _orphans[:10],
                   "orphans_total": len(_orphans),
                   "status": "info"},
+        # Board → tree coherence: record keys whose file is gone. Unlike graph
+        # orphans this is a health finding — the key claims evidence that does
+        # not exist, and every reader of it is being lied to.
+        "records": {"orphans": record_orphans[:10],
+                    "orphans_total": len(record_orphans),
+                    "status": "ok" if not record_orphans else "warn"},
         "methodology": {"progress": methodology,
                         "status": "info" if methodology else "ok"},
         "freshness": {"mode": fr.mode(),

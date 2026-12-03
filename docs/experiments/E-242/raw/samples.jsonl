@@ -1,0 +1,7 @@
+{"probe": "the prediction is the key the next write drops", "ok": true, "impl": "product"}
+{"probe": "the warning names the predicted key", "ok": true, "impl": "product"}
+{"probe": "the warning prints a runnable remedy", "ok": true, "impl": "product"}
+{"probe": "a protected bridge key is never the victim", "ok": true, "impl": "product"}
+{"probe": "the hot focus is never the victim", "ok": true, "impl": "product"}
+{"probe": "touching the oldest key moves the prediction", "ok": true, "impl": "product"}
+{"probe": "nothing is predicted below the warning threshold", "ok": true, "impl": "product"}

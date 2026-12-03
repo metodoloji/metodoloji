@@ -1,0 +1,5 @@
+{"probe": "json fresh board is dated by the rebuild", "ok": true, "impl": "product"}
+{"probe": "sqlite fresh board is dated by the rebuild", "ok": true, "impl": "product"}
+{"probe": "backdated log dates the board by its newest event", "ok": true, "impl": "product"}
+{"probe": "doctor renders that age instead of decades", "ok": true, "impl": "product"}
+{"probe": "an absent board is refused, not created", "ok": true, "impl": "product"}

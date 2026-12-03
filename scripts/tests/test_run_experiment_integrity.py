@@ -44,7 +44,7 @@ import json, pathlib
 raw = pathlib.Path("docs/experiments/E-900/raw"); raw.mkdir(parents=True, exist_ok=True)
 with (raw / "samples.jsonl").open("w") as fh:
     for i in range(200):
-        fh.write(json.dumps({"i": i, "ok": True}) + "\\n")
+        fh.write(json.dumps({"i": i, "ok": True, "impl": "product"}) + "\\n")
 print("demo_rate=1.00 (200/200)")
 '''
 
@@ -53,7 +53,7 @@ import json, pathlib
 raw = pathlib.Path("docs/experiments/E-900/raw"); raw.mkdir(parents=True, exist_ok=True)
 with (raw / "samples.jsonl").open("w") as fh:
     for i in range(200):
-        fh.write(json.dumps({"i": i, "ok": i < 100}) + "\\n")
+        fh.write(json.dumps({"i": i, "ok": i < 100, "impl": "product"}) + "\\n")
 print("demo_rate=1.00 (200/200)")
 '''
 
@@ -66,7 +66,7 @@ import json, pathlib
 raw = pathlib.Path("docs/experiments/E-900/raw"); raw.mkdir(parents=True, exist_ok=True)
 with (raw / "samples.jsonl").open("w") as fh:
     for i in range(200):
-        fh.write(json.dumps({"i": i}) + "\\n")
+        fh.write(json.dumps({"i": i, "impl": "product"}) + "\\n")
 print("demo_rate=1.00 (200/200)")
 '''
 
@@ -151,7 +151,7 @@ def test_stale_sample_file_cannot_evidence_a_fresh_run(tmp_path):
     _project(tmp_path, NO_SAMPLES_WRITTEN, RAW_OK)
     raw = tmp_path / "docs/experiments/E-900/raw/samples.jsonl"
     raw.parent.mkdir(parents=True)
-    raw.write_text("".join(json.dumps({"ok": True}) + "\n" for _ in range(200)),
+    raw.write_text("".join(json.dumps({"ok": True, "impl": "product"}) + "\n" for _ in range(200)),
                    encoding="utf-8")
     old = time.time() - 3600
     os.utime(raw, (old, old))
@@ -228,7 +228,7 @@ import json, pathlib
 raw = pathlib.Path("raw"); raw.mkdir(exist_ok=True)
 with (raw / "samples.jsonl").open("w") as f:
     for i in range(6):
-        f.write(json.dumps({"i": i, "ok": True}) + chr(10))
+        f.write(json.dumps({"i": i, "ok": True, "impl": "product"}) + chr(10))
 print("escape_rate=0.00 (6/6)")
 '''
 

@@ -1,0 +1,5 @@
+{"probe": "an eviction past the cap is announced", "ok": true, "impl": "product"}
+{"probe": "the notice names exactly the dropped key", "ok": true, "impl": "product"}
+{"probe": "the notice still carries used/cap", "ok": true, "impl": "product"}
+{"probe": "no notice is printed below the cap", "ok": true, "impl": "product"}
+{"probe": "a protected bridge key survives and is not named", "ok": true, "impl": "product"}

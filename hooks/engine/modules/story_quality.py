@@ -520,7 +520,8 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
     re = _guard.re
     repo_root = _guard.repo_root
     story_status = _guard.story_status
-    from .config import MAX_DUPLICATE_CHECK_RECORDS, MAX_STORY_COUNT, story_rigor_tier
+    from .config import (MAX_DUPLICATE_CHECK_RECORDS, MAX_STORY_COUNT,
+                         story_rigor_label, story_rigor_tier)
 
     issues = []
     if not root:
@@ -565,8 +566,12 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
     # justifies. Tier 1 (trivial/doc/hotfix) needs QR + regression only;
     # Tier 2 (feature/refactor) adds the story record + AC + unit tests;
     # Tier 3 (probabilistic/security/core/ML) keeps the full chain. Absent
-    # means Tier 3, so no legacy story loses a gate.
+    # means Tier 3, so no legacy story loses a gate. Every refusal below is
+    # CONDITIONED on that tier, so each one names it: an operator holding a
+    # Tier 2 story denied for a missing SP record was told a rule applied but
+    # not which risk claim put it in scope.
     tier = story_rigor_tier(content)
+    tier_label = story_rigor_label(content)
 
     # Check 1: If status is 'done', QR record must exist.
     # ponytail: read each QR file at most once per story write — the chain
@@ -595,7 +600,7 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                     f"Story status is 'done' but no QR record found for {story_key}. "
                     f"A QR covers a story only when it DECLARES it (a `| Story | … |` "
                     f"row or a `- **Story:** …` field) — a mention in the body is "
-                    f"not a record. Run: "
+                    f"not a record. Binding rule: {tier_label}. Run: "
                     f"{_plugin_script_cmd('scripts/create-qr-record.py', '--story', rel_path)}"
                 )
 
@@ -634,6 +639,7 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                     f"Story status is '{status}' but no methodology record found for {story_key}. "
                     f"A record covers a story when it declares it (`| Native Story | … |` "
                     f"or a Story field) or its own title/filename names it. "
+                    f"Binding rule: {tier_label}. "
                     f"Run: {_plugin_script_cmd('scripts/create-methodology-record.py', '--story', rel_path)}"
                 )
 
@@ -666,6 +672,7 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
             if not found_sp:
                 issues.append(
                     f"Story references {sp_id} but no SP record found for {story_key}. "
+                    f"Binding rule: {tier_label}. "
                     f"Run bmad-sprint-planning to create SP record."
                 )
             else:
@@ -747,13 +754,25 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
     return True, ""
 
 
-def _check_all_stories_quality(root: str, blocked_action: str) -> dict:
-    """Validate all stories in docs/development/stories for metadata, orphan links, and chain."""
+def _check_all_stories_quality(root: str, blocked_action: str,
+                               changed_paths: set[str] | None = None) -> dict:
+    """Validate stories in docs/development/stories for metadata, orphan links, and chain.
+
+    ``changed_paths`` is the commit gate's scope: the paths staged for this
+    commit. A story at ``review``/``done`` is always checked; a DRAFT
+    (backlog / ready-for-dev / in-progress) is checked only when it is part of
+    the commit being made. Without that distinction one incomplete draft
+    elsewhere in the tree blocked an unrelated story's commit — a live session
+    was refused eight times while committing finished work. ``None`` means "no
+    scope information" (no git, or a direct caller) and keeps the old
+    check-everything behaviour.
+    """
     from . import guard as _guard
     _dangling_structural_reason = _guard._dangling_structural_reason
     _orphan_story_reason = _guard._orphan_story_reason
     _validate_methodology_chain = _guard._validate_methodology_chain
     _validate_story_metadata = _guard._validate_story_metadata
+    from .config import story_status
     pathlib = _guard.pathlib
     rel_to_root = _guard.rel_to_root
     from .config import story_rigor_tier
@@ -766,6 +785,11 @@ def _check_all_stories_quality(root: str, blocked_action: str) -> dict:
         try:
             content = s_file.read_text(encoding="utf-8", errors="replace")
         except OSError:
+            continue
+        rel = rel_to_root(root, str(s_file))
+        if (changed_paths is not None
+                and story_status(content) not in ("review", "done")
+                and rel not in changed_paths):
             continue
         valid, reason = _validate_story_metadata(content)
         if not valid:
@@ -785,7 +809,6 @@ def _check_all_stories_quality(root: str, blocked_action: str) -> dict:
                 "decision": "deny",
                 "reason": f"{blocked_action}: Structural reference failed for {s_file.name}: {dangling}",
             }
-        rel = rel_to_root(root, str(s_file))
         valid, reason = _validate_methodology_chain(content, rel, root)
         if not valid:
             return {

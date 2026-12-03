@@ -1,0 +1,7 @@
+{"probe": "an orphan board key is reported", "ok": true, "impl": "product"}
+{"probe": "the report carries the orphan on its structured surface", "ok": true, "impl": "product"}
+{"probe": "the warning prints a runnable remedy", "ok": true, "impl": "product"}
+{"probe": "a key whose record exists is not reported", "ok": true, "impl": "product"}
+{"probe": "a key that names no record is not reported", "ok": true, "impl": "product"}
+{"probe": "the verdict reads NEEDS ATTENTION", "ok": true, "impl": "product"}
+{"probe": "the printed remedy clears the report", "ok": true, "impl": "product"}

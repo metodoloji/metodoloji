@@ -10,7 +10,32 @@ duplicating the policy orchestration here.
 from __future__ import annotations
 
 import os
+import subprocess
 from types import ModuleType
+
+
+def _commit_paths(root: str) -> "set[str] | None":
+    """Paths this commit will carry: staged + tracked modifications.
+
+    `None` when git cannot answer (no repo, git failure): the caller then
+    checks every story, which is the pre-existing behaviour. Untracked files
+    are deliberately absent — they are not in the commit unless staged, and
+    treating them as "changed" is what let a draft elsewhere block an
+    unrelated commit.
+    """
+    paths: set[str] = set()
+    for args in (["diff", "--cached", "--name-only"], ["diff", "--name-only"]):
+        try:
+            out = subprocess.run(["git", "-C", root, *args], capture_output=True,
+                                 text=True, encoding="utf-8", errors="replace",
+                                 timeout=5, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if out.returncode != 0:
+            return None
+        paths.update(line.strip().replace("\\", "/")
+                     for line in out.stdout.splitlines() if line.strip())
+    return paths
 
 
 def deferred_work_warning(root: str) -> str:
@@ -73,11 +98,17 @@ def quality(json_in: dict, *, guard_module: ModuleType) -> dict:
     if res_gate.get("decision") == "deny":
         return g._apply_gate_strictness(res_gate, "quality_gate")
 
-    # Story metadata, methodology-chain, and embedded QR coherence.
-    for check in (g._check_all_stories_quality, g._check_qr_table_coherence):
-        result = check(root, "git commit blocked")
-        if result.get("decision") == "deny":
-            return g._apply_gate_strictness(result, "quality_gate")
+    # Story metadata, methodology-chain, and embedded QR coherence. Only
+    # stories in THIS commit (plus every story already at review/done) are
+    # validated: an unrelated draft's unfinished tasks must not block a commit
+    # (a live session was refused eight times that way).
+    result = g._check_all_stories_quality(root, "git commit blocked",
+                                          changed_paths=_commit_paths(root))
+    if result.get("decision") == "deny":
+        return g._apply_gate_strictness(result, "quality_gate")
+    result = g._check_qr_table_coherence(root, "git commit blocked")
+    if result.get("decision") == "deny":
+        return g._apply_gate_strictness(result, "quality_gate")
 
     # Scope coverage is advisory: failures in the mirror or blackboard must
     # not block a commit, while a real uncovered edit remains visible.

@@ -1,0 +1,5 @@
+{"probe": "tier3 review refusal names Tier 3", "ok": true, "impl": "product"}
+{"probe": "tier2 review refusal names Tier 2", "ok": true, "impl": "product"}
+{"probe": "tier3 done refusal names Tier 3", "ok": true, "impl": "product"}
+{"probe": "done-but-unmeasured refusal names Tier 3", "ok": true, "impl": "product"}
+{"probe": "no public engine function is unreferenced", "ok": true, "impl": "product"}

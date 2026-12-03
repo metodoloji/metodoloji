@@ -72,11 +72,27 @@ OPS = {">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b, "==": lambda a, b: 
        ">": lambda a, b: a > b, "<": lambda a, b: a < b}
 OP_RE = re.compile(r">=|<=|==|>|<")
 QUOTED_CLAIM = re.compile(r'"([^"]+)"')
+# Metric suffixes the gate recognises. ONE source: the measured-value regex
+# below is built from this tuple, so a suffix listed here is parseable and one
+# that is not listed here is not silently accepted.
+#
+# The regex used to hard-code its own list, separate from ``metric_stem``'s
+# tuple, and the two drifted: `_scope` was stripped by the stemmer but not
+# parsed by the regex, so a live session renamed its metric
+# `tenant_routing_scope` to `..._validity` to make the gate see it (E-068).
+# A suffix added to this tuple now changes both halves at once.
+METRIC_SUFFIXES = (
+    "_accuracy", "_validity", "_precision", "_score", "_rate", "_quality",
+    "_scope", "_coverage",
+)
+_MEASURED_SUFFIX_ALT = "|".join(
+    sorted((re.escape(s[1:]) for s in METRIC_SUFFIXES), key=len, reverse=True))
+
 # A measured value line from a bench script: `metric_accuracy=0.93 (14/15)` or
 # `metric_score=0.80`. The gate only trusts a number it parsed from the run's own output.
 # group 2 = value; groups 3/4 = optional `(x/y)` sample-size fraction.
 MEASURED_RE = re.compile(
-    r"(?i)(?:^|\s)([A-Za-z_][\w]*)_(?:accuracy|validity|precision|score|rate|quality)"
+    r"(?i)(?:^|\s)([A-Za-z_][\w]*)_(?:" + _MEASURED_SUFFIX_ALT + r")"
     r"\s*=\s*(-?\d+(?:\.\d+)?)(?:\s*\(\s*(\d+)\s*/\s*(\d+)\s*\))?")
 
 # --- GATE-OK token: HMAC-SHA256(key, did|claim|measured). Keys live OUTSIDE the
@@ -904,8 +920,6 @@ def wilson_upper(x: int, n: int, z: float = 1.96) -> float:
     return min(1.0, center + half)
 
 
-METRIC_SUFFIXES = ("_accuracy", "_validity", "_precision", "_score", "_rate", "_quality")
-
 # A full test-suite contract can legitimately run for many minutes on a slow or
 # loaded host; the old hard-coded 600s turned a slow measurement into a false
 # "timed out" refusal. The bound stays finite and configurable: the value is
@@ -1009,16 +1023,19 @@ def comparison_claim(claim: str) -> dict | None:
     return {"left": m.group(1), "right": m.group(3), "op": m.group(2)}
 
 
-def measure_all(cmd: str) -> dict:
+def measure_all(cmd: str, tolerate_failure: bool = False) -> dict:
     """Run the measurement once and return EVERY parsed metric line.
 
     A comparison needs both conditions out of a single run: two runs could
     differ for reasons that have nothing to do with the variants.
+
+    ``tolerate_failure`` is for a comparison's CONTROL arm: rule 7 expects it
+    to fail, so a non-zero exit is a result rather than a gate error.
     """
     proc = subprocess.run(cmd, shell=True, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=measurement_timeout(),
                           stdin=subprocess.DEVNULL)
-    if proc.returncode != 0:
+    if proc.returncode != 0 and not tolerate_failure:
         raise ValueError(f"measurement exited {proc.returncode}: {cmd}\n{proc.stdout}\n{proc.stderr}")
     found = {}
     for m in MEASURED_RE.finditer(proc.stdout):
@@ -1155,7 +1172,7 @@ def evaluate_control_comparison(control_cmd: str, comp: dict, claim: str,
     # Run the control BEFORE reading its pairs: the control command is what
     # writes them. Reading first reads a file the run has not produced yet and
     # reports "raw samples unreadable", which looks like a missing fixture.
-    cmetrics = measure_all(control_cmd)
+    cmetrics = measure_all(control_cmd, tolerate_failure=True)
     if continuous:
         cpairs = _load_numeric_pairs(path)
     else:
@@ -1287,7 +1304,8 @@ def evaluate_continuous(comp: dict, pairs: tuple) -> tuple:
     return (med_diff, n, n, passed, summary, line)
 
 
-def run_and_measure(cmd: str, claim_metric: str | None = None
+def run_and_measure(cmd: str, claim_metric: str | None = None,
+                    tolerate_failure: bool = False
                     ) -> tuple[float, int | None, int | None, str | None]:
     """Run the measurement script; return (value, x, y, metric_stem) from its stdout.
 
@@ -1310,7 +1328,13 @@ def run_and_measure(cmd: str, claim_metric: str | None = None
                               stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired as exc:
         raise ValueError(f"measurement run timed out after {measurement_timeout()}s: {cmd}") from exc
-    if proc.returncode != 0:
+    # Rule 7 runs the CONTROL arm here, and a control is expected to fail the
+    # claim. Its non-zero exit is therefore a verdict, not a gate error: the old
+    # check rejected it as "measurement run exited N", so a bench had to force
+    # `exit 0` on its broken implementation to stay falsifiable (a live session
+    # chained `; exit 0` for exactly that reason). A run that exits non-zero
+    # AND prints no metric is still inconclusive and refused below.
+    if proc.returncode != 0 and not tolerate_failure:
         raise ValueError(
             f"measurement run exited {proc.returncode}: {cmd}\n{proc.stdout}\n{proc.stderr}")
     matches = list(MEASURED_RE.finditer(proc.stdout))
@@ -1372,6 +1396,84 @@ RAW_SAMPLES_FIELD = "Raw Samples"
 _RAW_NONE_MIN_REASON = 40
 
 
+def _sample_arms(path: pathlib.Path) -> list[str]:
+    """The `impl` arm each sample declares (`product`, `reference`, `legacy`).
+
+    Optional per line: a bench that declares nothing is not silently accepted
+    (see ``reconcile_raw_samples``) — an undeclared arm is exactly the
+    fail-open that let E-064 and E-069 approve reference measurements as
+    product evidence three times in one session.
+    """
+    arms: list[str] = []
+    try:
+        blob = path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"raw samples unreadable: {path}: {exc}")
+    for raw in blob.decode("utf-8", "replace").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("impl") is not None:
+            arms.append(str(obj["impl"]).strip().lower())
+    return arms
+
+
+def _sample_impl_refusal(path: pathlib.Path, arms_allowed: tuple[str, ...]) -> str:
+    """Refusal when samples declare an arm the approval may not bless, or none."""
+    try:
+        arms = _sample_arms(path)
+    except ValueError as exc:
+        return str(exc)
+    if not arms:
+        return (f"{path.name} declares no sample arm — every sample must carry "
+                f"`\"impl\": \"product\"` (or `\"reference\"` for a contract) "
+                f"so the evidence says which code it measured; an undeclared "
+                f"arm is how a reference bench was approved as product evidence.")
+    unexpected = sorted({a for a in arms if a not in arms_allowed})
+    if unexpected:
+        return (f"{path.name} measured arm(s) {', '.join(unexpected)}, but this "
+                f"record may only approve {', '.join(arms_allowed)} — a "
+                f"reference/legacy measurement cannot evidence product code.")
+    return ""
+
+
+def _scope_mtime_refusal(root: str, scope: str, sample_mtime: float,
+                         sample_name: str) -> str:
+    """Refusal when the samples predate files in the record's Code Scope.
+
+    Evidence older than the code it claims to measure is not evidence of that
+    code (the observed E-064 case: samples written 86 s before the product
+    module existed). Doing it mechanically means no bench marker has to be
+    trusted.
+    """
+    if not scope or scope.strip().lower() == "none":
+        return ""
+    root_path = pathlib.Path(root)
+    newer: list[str] = []
+    for pattern in parse_scope(scope):
+        try:
+            for hit in root_path.glob(pattern):
+                if not hit.is_file():
+                    continue
+                try:
+                    if hit.stat().st_mtime > sample_mtime + 1.0:
+                        newer.append(hit.relative_to(root_path).as_posix())
+                except OSError:
+                    continue
+        except (ValueError, OSError):
+            continue
+    if newer:
+        shown = ", ".join(sorted(newer)[:3])
+        return (f"{sample_name} predates {len(newer)} file(s) in its Code Scope "
+                f"({shown}) — samples older than the code they claim to measure "
+                f"cannot evidence it; re-run the bench after the code exists.")
+    return ""
+
+
 def _load_raw_samples(path: pathlib.Path) -> tuple[int, int, int, str, str]:
     """Read a JSONL sample file -> (x, n, bytes, sha256-prefix, verdicts-digest).
 
@@ -1413,6 +1515,8 @@ def _load_raw_samples(path: pathlib.Path) -> tuple[int, int, int, str, str]:
 
 def reconcile_raw_samples(spec: str, printed_x: int | None, printed_y: int | None,
                           root: str, run_started_at: float,
+                          arms_allowed: tuple[str, ...] = ("product",),
+                          scope: str = "",
                           ) -> tuple[str, str | None]:
     """Recompute the aggregate from raw samples. -> (record_value, refusal_or_None)."""
     spec = (spec or "").strip()
@@ -1453,6 +1557,16 @@ def reconcile_raw_samples(spec: str, printed_x: int | None, printed_y: int | Non
         return "", (f"raw samples file was not written by this run ({raw_path} is "
                     f"{int(run_started_at - mtime)}s older than the measurement) — a "
                     f"stale sample file cannot evidence a fresh measurement.")
+
+    # Which code did the samples measure? A reference arm can never be an
+    # experiment's product evidence; the approval path passes the arms it may
+    # bless (contract records may measure a reference implementation).
+    refusal = _sample_impl_refusal(resolved, arms_allowed)
+    if refusal:
+        return "", refusal
+    refusal = _scope_mtime_refusal(root, scope, mtime, raw_path)
+    if refusal:
+        return "", refusal
 
     try:
         raw_x, raw_n, size, digest, vdigest = _load_raw_samples(resolved)
@@ -2127,10 +2241,16 @@ def main() -> int:
     # reconciler would reject that file for having no `ok` field, so it is
     # skipped and the pairing itself is the evidence.
     if comp is None:
+        # A contract record may legitimately measure a reference implementation
+        # (that IS the closed-set test); an experiment record may approve only
+        # product measurements.
+        arms = (("product", "reference") if kind == KIND_CONTRACT
+                else ("product",))
         raw_value, raw_refusal = reconcile_raw_samples(
             fields.get(RAW_SAMPLES_FIELD, ""), x, y,
             _derive_project_root(args.record, args.project_root) or os.getcwd(),
-            run_started)
+            run_started, arms_allowed=arms,
+            scope=fields.get("Code Scope", ""))
         if raw_refusal:
             lines = text.splitlines(keepends=False)
             lines = upsert(lines, "- **Raw Sample Evidence:**", f"REFUSED — {raw_refusal}")
@@ -2215,7 +2335,8 @@ def main() -> int:
                     _derive_project_root(args.record, args.project_root) or os.getcwd(),
                     fields)
             else:
-                cval, cx, cy, _cmetric = run_and_measure(control_cmd, claim_metric=claim_metric)
+                cval, cx, cy, _cmetric = run_and_measure(
+                    control_cmd, claim_metric=claim_metric, tolerate_failure=True)
                 cpassed, _csummary = evaluate(claim, cval)
                 if cpassed:
                     unfalsifiable = True
@@ -2983,7 +3104,8 @@ def _selfcheck() -> None:
                 "    raw = pathlib.Path('raw'); raw.mkdir(exist_ok=True)\n"
                 "    with (raw / " + repr(_SAMP) + ").open('w') as f:\n"
                 "        for i in range(tot):\n"
-                "            f.write(json.dumps({'i': i, 'ok': i < ok}) + chr(10))\n"
+                "            f.write(json.dumps({'i': i, 'ok': i < ok,\n"
+                "                                'impl': 'product'}) + chr(10))\n"
             )
         bench = os.path.join(td, "fake_bench.py")
         with open(bench, "w", encoding="utf-8") as fh:

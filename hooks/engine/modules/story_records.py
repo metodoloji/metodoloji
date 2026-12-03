@@ -143,6 +143,25 @@ _AC_ID_RE = re.compile(r"\[AC-(\d+)\]")
 _TASK_AC_RE = re.compile(r"AC:\s*(AC-\d+)")
 
 
+# A story section ends at the NEXT heading of any level, not only at `##`.
+# A real session wrote its review notes as `### Review Findings` inside the
+# story; the old `(?=\n##\s|\Z)` boundary walked straight through it and parsed
+# every `- [ ]` finding under that heading as a Technical Task, producing 22
+# "Task without AC reference" errors that had to be silenced by demoting the
+# heading. Any ATX heading (1-6) is a section boundary.
+_SECTION_END_RE = re.compile(r"\n#{1,6}\s", re.MULTILINE)
+
+
+def _section_body(content: str, title: str) -> str:
+    """Body of `## <title>`, ended by the next heading of ANY level ('' if absent)."""
+    match = re.search(rf"^##\s+{title}[^\n]*\n", content, re.DOTALL | re.IGNORECASE | re.MULTILINE)
+    if not match:
+        return ""
+    body = content[match.end():]
+    end = _SECTION_END_RE.search(body)
+    return body[:end.start()] if end else body
+
+
 _HYPOTHESIS_RE = re.compile(r"\[HYPOTHESIS\]")
 
 
@@ -249,11 +268,9 @@ def _parse_ac_metadata(content: str) -> list[dict]:
     # Find Acceptance Criteria section. Methodology records title it
     # "## Acceptance Criteria Details" while native drafts use the bare
     # "## Acceptance Criteria" — both are the same section (bridge §2.5b).
-    ac_match = re.search(r"##\s+Acceptance\s+Criteria[^\n]*\n(.*?)(?=\n##\s|\Z)",
-                         content, re.DOTALL | re.IGNORECASE)
-    if not ac_match:
+    ac_section = _section_body(content, r"Acceptance\s+Criteria")
+    if not ac_section:
         return acs
-    ac_section = ac_match.group(1)
 
     # Table dialect first so bracket blocks keep first-occurrence priority
     # on id collision (dedup below skips table ids already seen).
@@ -314,11 +331,12 @@ def _parse_task_ac_refs(content: str) -> list[dict]:
     Returns list of dicts with keys: task_text, ac_refs (list of AC IDs).
     """
     tasks: list[dict] = []
-    # Find Technical Tasks section
-    tt_match = re.search(r"##\s+Technical\s+Tasks\s*\n(.*?)(?=\n##\s|\Z)", content, re.DOTALL | re.IGNORECASE)
-    if not tt_match:
+    # Find Technical Tasks section. Ended by any heading, so a `### Review
+    # Findings` block below it cannot contribute tasks (real session: 22 false
+    # "Task without AC reference" denials from exactly that shape).
+    tt_section = _section_body(content, r"Technical\s+Tasks")
+    if not tt_section:
         return tasks
-    tt_section = tt_match.group(1)
 
     for line in tt_section.splitlines():
         # Only capture top-level tasks (not indented subtasks)
