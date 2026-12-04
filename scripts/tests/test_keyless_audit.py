@@ -1,7 +1,7 @@
 """E-164: the plugin audit must pass on a fresh clone, where no gate key exists.
 
 The defect these tests pin: CI runs `check-plugin.sh` on every PR, and that
-audit exited 1 on any machine without `~/.bmad/gate-key` — every fresh clone and
+audit exited 1 on any machine without `~/.metodoloji/gate-key` — every fresh clone and
 every runner. The keyless condition is reproduced by pointing HOME at an empty
 directory, so it is measured rather than described.
 

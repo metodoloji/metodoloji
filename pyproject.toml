@@ -1,6 +1,6 @@
 [project]
 name = "metodoloji"
-version = "0.3.45"
+version = "0.3.46"
 requires-python = ">=3.11"
 dependencies = [
 ]
@@ -11,14 +11,14 @@ testpaths = [
     "hooks/scripts/tests",
     "hooks/workflow/tests",
     "scripts/tests",
-    "skills/bmad-architecture/scripts/tests",
-    "skills/bmad-brainstorming/scripts/tests",
-    "skills/bmad-customize/scripts/tests",
-    "skills/bmad-eval-runner/scripts/tests",
-    "skills/bmad-forge-idea/scripts/tests",
-    "skills/bmad-party-mode/scripts/tests",
-    "skills/bmad-research-experiment/scripts/tests",
-    "skills/bmad-workflow-builder/scripts/tests",
+    "skills/architecture/scripts/tests",
+    "skills/brainstorming/scripts/tests",
+    "skills/customize/scripts/tests",
+    "skills/eval-runner/scripts/tests",
+    "skills/forge-idea/scripts/tests",
+    "skills/party-mode/scripts/tests",
+    "skills/research-experiment/scripts/tests",
+    "skills/workflow-builder/scripts/tests",
 ]
 python_files = "test_*.py"
 python_functions = "test_*"

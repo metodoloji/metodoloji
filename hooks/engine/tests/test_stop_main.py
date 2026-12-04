@@ -53,7 +53,7 @@ def test_story_status_no_sprint_file(tmp_path, monkeypatch):
 
 
 def test_story_status_in_progress_reported(tmp_path, monkeypatch):
-    cand = tmp_path / "bmad-output/implementation-artifacts"
+    cand = tmp_path / "metodoloji-output/implementation-artifacts"
     cand.mkdir(parents=True)
     (cand / "sprint-status.yaml").write_text(
         "stories:\n  1-2-login: in-progress\n  3-4-export: done\n",
@@ -79,7 +79,7 @@ def test_story_status_canonical_docs_path(tmp_path, monkeypatch):
 def test_story_status_canonical_wins_by_mtime(tmp_path, monkeypatch):
     # Both canonical and legacy present → newest mtime wins.
     import time
-    legacy = tmp_path / "bmad-output/implementation-artifacts"
+    legacy = tmp_path / "metodoloji-output/implementation-artifacts"
     legacy.mkdir(parents=True)
     (legacy / "sprint-status.yaml").write_text(
         "stories:\n  1-2-old: in-progress\n", encoding="utf-8")
@@ -94,7 +94,7 @@ def test_story_status_canonical_wins_by_mtime(tmp_path, monkeypatch):
 
 
 def test_story_status_all_done_empty(tmp_path, monkeypatch):
-    cand = tmp_path / "_bmad-output/implementation-artifacts"
+    cand = tmp_path / "_metodoloji-output/implementation-artifacts"
     cand.mkdir(parents=True)
     (cand / "sprint-status.yaml").write_text(
         "stories:\n  1-2-login: done\n", encoding="utf-8")
@@ -929,7 +929,7 @@ def test_stop_report_counts_the_stale_handoffs_it_hides(tmp_path, monkeypatch):
     from modules import blackboard as bb
 
     def fake_pending(_root, skill):
-        if skill not in ("bmad-sprint-planning", "bmad-create-story"):
+        if skill not in ("sprint-planning", "create-story"):
             return []
         return [{"run_key": f"E-00{n}", "verdict": "UNKNOWN", "skill": skill}
                 for n in range(1, 5)]
@@ -948,12 +948,12 @@ def test_stop_report_prints_a_short_stale_list_verbatim(tmp_path, monkeypatch):
     from modules import blackboard as bb
 
     def fake_pending(_root, skill):
-        if skill != "bmad-sprint-planning":
+        if skill != "sprint-planning":
             return []
         return [{"run_key": "E-001", "verdict": "STALE", "skill": skill}]
 
     monkeypatch.setattr(bb, "pending_handoffs", fake_pending)
     _env(tmp_path, monkeypatch)
     reason = stop({}).get("reason", "")
-    assert "E-001 (STALE, for bmad-sprint-planning) may no longer apply" in reason
+    assert "E-001 (STALE, for sprint-planning) may no longer apply" in reason
     assert "more signal" not in reason

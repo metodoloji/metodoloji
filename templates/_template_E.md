@@ -92,9 +92,9 @@ lines; the gate writes them.
 ## Set up the gate key (once per machine)
 
 ```bash
-python3 {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py --init-secret
-# Key is written to ~/.bmad/gate-key (OUTSIDE the repo). Check:
-python3 {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py --check-secret
+python3 {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py --init-secret
+# Key is written to ~/.metodoloji/gate-key (OUTSIDE the repo). Check:
+python3 {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py --check-secret
 ```
 
 ## Run the gate
@@ -105,11 +105,11 @@ python3 {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment
 # reality is mechanical).
 # The measurement script MUST live in a protected area (e.g. scripts/bench/).
 # Scripts in free zones (scratch/, tmp/, temp/) are REJECTED by the gate.
-python3 {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py \
+python3 {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py \
   --record docs/experiments/E-NNN.md --run "python scripts/bench/bench_xxx.py"
 # Dry-run: preview the decision WITHOUT writing (format/record check — never use
 # --run alone for "checking", it would decide the record by mistake)
-python3 {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py \
+python3 {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py \
   --record docs/experiments/E-NNN.md --run "python scripts/bench/bench_xxx.py" --dry-run
 ```
 
@@ -118,7 +118,7 @@ python3 {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment
 ```bash
 # Rule 7 is enforced, not requested. The gate runs the control itself and
 # refuses to decide when the control clears the same threshold.
-python3 {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py \
+python3 {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py \
   --record docs/experiments/E-NNN.md \
   --run "node scripts/bench/bench_x.mjs" \
   --control "node scripts/bench/bench_x.mjs --broken"
@@ -177,7 +177,7 @@ passes; it is not evidence about a population the tests did not enumerate.
 ## Reproduce — the only check against the world
 
 ```bash
-python3 {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py \
+python3 {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py \
   --record docs/experiments/E-NNN.md --reproduce
 ```
 
@@ -190,13 +190,13 @@ sceptical reader should run before trusting a record.
 ## Verify before code
 
 ```bash
-python3 {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py \
+python3 {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py \
   --verify --record docs/experiments/E-NNN.md
 ```
 
 **Cross-machine records:** the gate keys are machine-local, but --verify consults your
 whole trust ring — this machine's own key plus peer keys imported with `--import-key`
-(into `~/.bmad/gate-keys/`), so a record APPROVED on another machine of yours verifies
+(into `~/.metodoloji/gate-keys/`), so a record APPROVED on another machine of yours verifies
 here without ceremony once that machine's key is in the ring. Outside the ring it
 reports UNVERIFIABLE — the token is well-formed but re-derives under no key here, which
 is NOT the same verdict as FORGED (that stamp is reserved for structural impossibilities:

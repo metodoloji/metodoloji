@@ -40,7 +40,7 @@ outputs/
 config.user.toml
 docs/config.user.toml
 # Pre-migration legacy (kept one release for fallback reads; never written)
-bmad-output/config.user.toml
+metodoloji-output/config.user.toml
 
 # Local Node install (skills may shell out to npx tooling); lockfiles are tracked.
 node_modules/

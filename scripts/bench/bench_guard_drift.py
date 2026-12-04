@@ -35,7 +35,7 @@ def _tree(tmp: pathlib.Path, skills: dict, locked: bool = False) -> None:
     for name, body in skills.items():
         _write(tmp, f"skills/{name}/SKILL.md", body)
     if locked:
-        (tmp / "skills" / "bmad-locked" / "SKILL.md").mkdir(parents=True)
+        (tmp / "skills" / "locked" / "SKILL.md").mkdir(parents=True)
 
 
 def _run_shipped(tmp: pathlib.Path, declared) -> str | None:
@@ -105,31 +105,31 @@ def main() -> int:
 
 def _case_specs(base: pathlib.Path) -> list[dict]:
     """The trial definitions, independent of which surface runs them."""
-    one = 'subscribe --watcher bmad-x --pattern "prd.*" --channel session\n'
-    seg = "`bmad-x` watches `prd.*` (session)"
-    declared_ok = {"bmad-x": {("prd.*", "session")}}
+    one = 'subscribe --watcher x --pattern "prd.*" --channel session\n'
+    seg = "`x` watches `prd.*` (session)"
+    declared_ok = {"x": {("prd.*", "session")}}
     return [
-        {"trial": "declared_table_stale", "skills": {"bmad-x": one}, "declared": {"bmad-x": {("ux.*", "session")}},
+        {"trial": "declared_table_stale", "skills": {"x": one}, "declared": {"x": {("ux.*", "session")}},
          "expect_problem": True},
-        {"trial": "declared_phantom_skill", "skills": {"bmad-x": one},
-         "declared": {"bmad-x": {("prd.*", "session")},
-                      "bmad-gone": {("q.*", "session")}},
+        {"trial": "declared_phantom_skill", "skills": {"x": one},
+         "declared": {"x": {("prd.*", "session")},
+                      "gone": {("q.*", "session")}},
          "expect_problem": True},
-        {"trial": "unreadable_skill_md", "skills": {"bmad-x": one}, "declared": declared_ok, "expect_problem": True,
+        {"trial": "unreadable_skill_md", "skills": {"x": one}, "declared": declared_ok, "expect_problem": True,
          "locked": True},
         {"trial": "unsubscribe_not_counted",
-         "skills": {"bmad-x": one + 'unsubscribe --watcher bmad-x --pattern '
+         "skills": {"x": one + 'unsubscribe --watcher x --pattern '
                                   '"story.*" --channel session\n'}, "declared": declared_ok, "expect_problem": False},
         {"trial": "channel_equals_spelling",
-         "skills": {"bmad-x": 'subscribe --watcher bmad-x --pattern "prd.*" '
+         "skills": {"x": 'subscribe --watcher x --pattern "prd.*" '
                               '--channel=stop\n'},
-         "radar": ["`bmad-x` watches `prd.*` (stop)"],
-         "declared": {"bmad-x": {("prd.*", "stop")}},
+         "radar": ["`x` watches `prd.*` (stop)"],
+         "declared": {"x": {("prd.*", "stop")}},
          "expect_problem": False},
         {"trial": "trailing_code_span_backtick",
-         "skills": {"bmad-x": 'subscribe --watcher bmad-x --pattern "prd.*" '
+         "skills": {"x": 'subscribe --watcher x --pattern "prd.*" '
                               '--channel session`\n'}, "declared": declared_ok, "expect_problem": False},
-        {"trial": "clean_tree", "skills": {"bmad-x": one},
+        {"trial": "clean_tree", "skills": {"x": one},
          "declared": declared_ok, "expect_problem": False},
     ]
 

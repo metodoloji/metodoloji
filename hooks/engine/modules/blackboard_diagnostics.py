@@ -265,7 +265,7 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
     # Delegated to the write gate's own id space (guard.record_id_claims):
     # same roots, same canonical identity (state.record_id_of_stem), recursive.
     # The hand-kept four-directory flat glob missed archive subdirs,
-    # `docs/development/native` and an `bmad-output/` tree — the gate refused a
+    # `docs/development/native` and an `metodoloji-output/` tree — the gate refused a
     # second file for an id there while the doctor reported nothing. Only the
     # label stays local: it keeps the first-seen spelling so the warning names
     # the id the project writes.
@@ -444,7 +444,7 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
                             f"<downstream>, then consume")
 
     # Focus liveness: a hot key with a finished bridge `status` is the stale
-    # hand-off this engine used to hand bmad-help (2026-09-21 real session:
+    # hand-off this engine used to hand help (2026-09-21 real session:
     # status="complete" while hot="ux.mailjs" and discovery in flight).
     # write_key now corrects exactly this on the hot write, so the warning
     # catches boards written before that (or by a hand-edited event log).

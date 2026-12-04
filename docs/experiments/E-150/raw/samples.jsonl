@@ -1,5 +1,5 @@
 {"check": "the dispatcher, CLI and spec ship", "ok": true, "detail": "the dispatcher, CLI and spec all ship"}
-{"check": "docs/bmad is gone", "ok": true, "detail": "docs/bmad/ is gone"}
+{"check": "docs/metodoloji is gone", "ok": true, "detail": "docs/metodoloji/ is gone"}
 {"check": "no live surface cites the retired tree", "ok": true, "detail": "no live surface cites the retired tree"}
 {"check": "the chain spec validates", "ok": true, "detail": "spec validates with 7 stages"}
 {"check": "every stage is command evidence", "ok": true, "detail": "every stage is proven by a command"}

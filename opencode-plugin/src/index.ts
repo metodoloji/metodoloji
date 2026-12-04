@@ -135,7 +135,7 @@ export default Plugin.define({
         async execute(input: Ctx) {
           const record = String(input?.record ?? "")
           const result = runPluginScript(
-            "skills/bmad-research-experiment/scripts/run_experiment.py",
+            "skills/research-experiment/scripts/run_experiment.py",
             ["--verify", "--record", record],
           )
           return { content: result.output }

@@ -3,8 +3,8 @@
     python3 scripts/bench/bench_tea_removal.py --samples docs/experiments/E-130/raw/samples.jsonl
     python3 scripts/bench/bench_tea_removal.py --broken   # rule-7 control
 
-The Test Architecture Enterprise module — eight `bmad-testarch-*` feeders, the
-QA e2e generator, the TEA academy, and the `bmad-tea` persona that carries the
+The Test Architecture Enterprise module — eight `testarch-*` feeders, the
+QA e2e generator, the TEA academy, and the `tea` persona that carries the
 knowledge base — was removed from the tree. The population is closed: every
 probe is an assertion over the shipped tree, enumerated below. `--broken`
 overlays one phantom TEA skill so the bench can be seen to fail the same claim.
@@ -22,14 +22,14 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BROKEN = False
 
-_PHANTOM = ROOT / "skills" / "bmad-tea" / "SKILL.md"
+_PHANTOM = ROOT / "skills" / "tea" / "SKILL.md"
 
 _SKILL_NAMES = (
-    "bmad-tea",
-    "bmad-teach-me-testing",
-    "bmad-qa-generate-e2e-tests",
+    "tea",
+    "teach-me-testing",
+    "qa-generate-e2e-tests",
 )
-_SKILL_PREFIX = "bmad-testarch-"
+_SKILL_PREFIX = "testarch-"
 _MODULE_DIR = "tea"
 _TEA_MODULES = ("Test Architecture Enterprise",)
 
@@ -43,7 +43,7 @@ def _exists(path: pathlib.Path) -> bool:
 def _skill_dirs() -> list[str]:
     names = [p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md")]
     if BROKEN:
-        names.append("bmad-tea")
+        names.append("tea")
     return names
 
 
@@ -64,8 +64,8 @@ def _case_custom_tomls() -> tuple[bool, str]:
 
 
 def _case_module_dir() -> tuple[bool, str]:
-    hit = _exists(ROOT / "bmad")
-    return (not hit, "the bmad/ tree survives" if hit else "none")
+    hit = _exists(ROOT / "metodoloji")
+    return (not hit, "the metodoloji/ tree survives" if hit else "none")
 
 
 def _case_manifest_rows() -> tuple[bool, str]:
@@ -79,7 +79,7 @@ def _case_manifest_rows() -> tuple[bool, str]:
 
 
 def _case_help_rows() -> tuple[bool, str]:
-    path = ROOT / "skills" / "bmad-help" / "references" / "bmad-help.csv"
+    path = ROOT / "skills" / "help" / "references" / "help.csv"
     rows = list(csv.reader(path.open(encoding="utf-8")))
     header, data = rows[0], rows[1:]
     mod = header.index("module")
@@ -94,7 +94,7 @@ def _case_help_rows() -> tuple[bool, str]:
 
 def _case_config_sections() -> tuple[bool, str]:
     text = (ROOT / "config.toml").read_text(encoding="utf-8")
-    hits = sorted(set(re.findall(r"^\[(?:modules|agents)\.(tea|bmad-tea)\]\s*$", text, re.M)))
+    hits = sorted(set(re.findall(r"^\[(?:modules|agents)\.(tea|tea)\]\s*$", text, re.M)))
     return (not hits, f"surviving config sections: {hits}" if hits else "none")
 
 
@@ -104,7 +104,7 @@ def _case_engine_registries() -> tuple[bool, str]:
                 "hooks/engine/modules/blackboard_handoff.py",
                 "hooks/engine/modules/mirror.py"):
         text = (ROOT / rel).read_text(encoding="utf-8")
-        for token in ('"test.', '"teach.', _SKILL_PREFIX, '"bmad-tea"'):
+        for token in ('"test.', '"teach.', _SKILL_PREFIX, '"tea"'):
             if token in text:
                 hits.append(f"{rel}:{token}")
     return (not hits, f"surviving engine references: {hits}" if hits else "none")
@@ -112,8 +112,8 @@ def _case_engine_registries() -> tuple[bool, str]:
 
 def _case_handoff_lint() -> tuple[bool, str]:
     text = (ROOT / "scripts" / "check-handoff.py").read_text(encoding="utf-8")
-    hits = [t for t in (_SKILL_PREFIX, "bmad-tea", "bmad-teach-me-testing",
-                        "bmad-qa-generate-e2e-tests") if t in text]
+    hits = [t for t in (_SKILL_PREFIX, "tea", "teach-me-testing",
+                        "qa-generate-e2e-tests") if t in text]
     return (not hits, f"surviving lint entries: {hits}" if hits else "none")
 
 
@@ -125,7 +125,7 @@ def _case_custom_config() -> tuple[bool, str]:
 
 def _case_manifests_declare_the_surviving_count() -> tuple[bool, str]:
     actual = len(list((ROOT / "skills").glob("*/SKILL.md")))
-    rx = re.compile(rf"(?<!\d){actual}(?=\s+(?:\*\*)?(?:BMAD\s+)?skills?\b)")
+    rx = re.compile(rf"(?<!\d){actual}(?=\s+(?:\*\*)?(?:METODOLOJI\s+)?skills?\b)")
     misses = []
     for rel in ("README.md", "docs/OPENCODE.md", "docs/HERMES.md",
                 ".claude-plugin/plugin.json", ".plugin/plugin.json",

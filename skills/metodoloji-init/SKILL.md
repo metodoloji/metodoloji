@@ -44,7 +44,7 @@ One-time, idempotent installation. The canonical contract is
 
 - The record chain lives at `{metodoloji-root}/hooks/workflow/builtin/methodology-chain.json`.
   Do **not** copy it into the project.
-- Never probe the gate key with shell (`cat`/`ls` of `~/.bmad/gate-key` is
+- Never probe the gate key with shell (`cat`/`ls` of `~/.metodoloji/gate-key` is
   denied by the guard by design). Gate state comes from
   `/metodoloji-verify` with `action="check_secret"` or the orient digest.
 - Brownfield project (existing code, no experiment history)? You MAY propose

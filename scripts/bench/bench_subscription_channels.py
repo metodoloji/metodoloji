@@ -169,7 +169,7 @@ def _case_replay_agrees() -> tuple[bool, str]:
 def _case_cli_exposes_channel_on_unsubscribe() -> tuple[bool, str]:
     if BROKEN:
         out = subprocess.run(
-            ["git", "-C", str(ROOT), "show", f"{_PREFIX_REV}:bmad/scripts/blackboard.py"],
+            ["git", "-C", str(ROOT), "show", f"{_PREFIX_REV}:metodoloji/scripts/blackboard.py"],
             capture_output=True, text=True, encoding="utf-8",
             stdin=subprocess.DEVNULL)
         text = out.stdout if out.returncode == 0 else ""

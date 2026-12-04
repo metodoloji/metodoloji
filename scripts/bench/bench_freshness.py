@@ -59,8 +59,8 @@ if str(_ENGINE) not in sys.path:
 from modules import audit as audit_mod  # noqa: E402
 from modules import blackboard as bb  # noqa: E402
 
-STALE_RECEIVER = "bmad-check-implementation-readiness"
-CURRENT_RECEIVER = "bmad-architecture"
+STALE_RECEIVER = "check-implementation-readiness"
+CURRENT_RECEIVER = "architecture"
 
 _GIT_TIMEOUT = 30
 

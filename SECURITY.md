@@ -11,7 +11,7 @@
 Metodoloji enforces policy at the hook points exposed by the configured agent runtime. It is not an operating-system sandbox: tools or write paths that do not pass through a registered hook are outside the gate's control. Runtime-specific coverage and known gaps are documented per runtime: [Hermes](docs/HERMES.md) and [OpenCode](docs/OPENCODE.md).
 
 Within those boundaries, the plugin provides:
-- **Gate Key Isolation:** Machine-local HMAC secret (`~/.bmad/gate-key`) generated with 0600 permissions, stored strictly outside repositories.
+- **Gate Key Isolation:** Machine-local HMAC secret (`~/.metodoloji/gate-key`) generated with 0600 permissions, stored strictly outside repositories.
 - **Secret Protection:** Automatic detection and instant blocking (`DENY`) of commands and file contents attempting to expose keys or tokens.
 - **Tamper Resistance:** Experiment approvals are signed with HMAC-SHA256 bound to the record claim, measured value, experiment ID, and measurement command.
 

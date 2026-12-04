@@ -25,8 +25,8 @@ from modules import blackboard as bb  # noqa: E402
 from modules import freshness as fr  # noqa: E402
 from modules import mirror as mir  # noqa: E402
 
-RECEIVER_STALE = "bmad-check-implementation-readiness"
-RECEIVER_CURRENT = "bmad-architecture"
+RECEIVER_STALE = "check-implementation-readiness"
+RECEIVER_CURRENT = "architecture"
 
 
 @pytest.fixture(autouse=True)
@@ -165,7 +165,7 @@ def test_inject_labels_the_relay_position_when_it_moved(tmp_path):
     _git(tmp_path, "init", "-q")
     _commit(tmp_path, "baseline")
     mir.mirror(str(tmp_path), "E-900", "APPROVED — engine changed",
-               sender="bmad-research-experiment")
+               sender="research-experiment")
     (tmp_path / "src" / "a.py").write_text("# a v2\n", encoding="utf-8")
     _commit(tmp_path, "engine moves on")
     fr.reset_cache()
@@ -438,7 +438,7 @@ def test_the_commit_row_visits_a_record_in_a_legacy_home(repo, monkeypatch):
     stale approval the row skipped was a denial the operator never saw.
     """
     from modules import guard as guard_mod
-    legacy = repo / "bmad-output" / "docs" / "experiments"
+    legacy = repo / "metodoloji-output" / "docs" / "experiments"
     legacy.mkdir(parents=True)
     (repo / "docs" / "experiments" / "E-900.md").rename(legacy / "E-900.md")
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(repo))

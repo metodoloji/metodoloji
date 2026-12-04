@@ -19,7 +19,7 @@ metodoloji_verify(record="docs/research/R-003.md", action="validate") # document
 ```
 
 The tool shells out to
-`{metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py`,
+`{metodoloji-root}/skills/research-experiment/scripts/run_experiment.py`,
 so its verdict is the same one the guard reaches before allowing a write.
 
 ## Verdicts

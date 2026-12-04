@@ -55,7 +55,7 @@ BROKEN = False
 sys.path.insert(0, str(ROOT / "hooks" / "engine"))
 
 RECORDS = ROOT / "docs" / "experiments"
-GATE = ROOT / "skills" / "bmad-research-experiment" / "scripts" / "run_experiment.py"
+GATE = ROOT / "skills" / "research-experiment" / "scripts" / "run_experiment.py"
 
 _WITNESS_COMMIT_RE = re.compile(r"commit=([0-9a-f]{7,40}|none)")
 # Records spell the field as `- **Key:** value` (the colon inside the bold).

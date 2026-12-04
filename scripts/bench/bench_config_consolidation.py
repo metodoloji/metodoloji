@@ -4,15 +4,15 @@
     python3 scripts/bench/bench_config_consolidation.py --broken   # rule-7 control
 
 Before E-146 the plugin shipped four config files whose merge produced one
-effective config: `bmad/config.toml` (path defaults), `bmad/config.user.toml`
+effective config: `metodoloji/config.toml` (path defaults), `metodoloji/config.user.toml`
 (personal), `custom/config.toml` (gate policy) and an always-absent
-`custom/config.user.toml`. Two of the eight keys in `bmad/config.toml` were
+`custom/config.user.toml`. Two of the eight keys in `metodoloji/config.toml` were
 byte-identical copies of keys in `custom/config.toml`, and the hook engine read
 `custom/config.toml` directly while `resolve_config.py` merged all four.
 
 E-146 collapses the four into `/config.toml` + `/config.user.toml`. E-147
 removes the old paths outright: none of the six is read, written or created,
-and the `{project-root}/bmad/*.toml` project layer is gone too (a project
+and the `{project-root}/metodoloji/*.toml` project layer is gone too (a project
 configures itself through `docs/` only).
 
 The claim this bench measures is *equivalence*, not improvement: the
@@ -22,7 +22,7 @@ the comparison is against the old behaviour rather than against a description
 of it.
 
 `--broken` runs the PRE-FIX resolver (read from git HEAD) against the new tree:
-it requires `bmad/config.toml`, which no longer exists, so it cannot resolve at
+it requires `metodoloji/config.toml`, which no longer exists, so it cannot resolve at
 all. A control that cannot produce the claim cannot clear it.
 """
 
@@ -79,10 +79,10 @@ def _run_resolver(script: pathlib.Path, project_root: pathlib.Path, *extra: str)
 def _prefix_resolver() -> pathlib.Path:
     """The pre-E-146 resolver, materialised from git HEAD in a temp dir."""
     out = subprocess.run(
-        ["git", "-C", str(ROOT), "show", f"{PREFIX_REV}:bmad/scripts/resolve_config.py"],
+        ["git", "-C", str(ROOT), "show", f"{PREFIX_REV}:metodoloji/scripts/resolve_config.py"],
         capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
     if out.returncode != 0:
-        raise RuntimeError(f"cannot read {PREFIX_REV}:bmad/scripts/resolve_config.py")
+        raise RuntimeError(f"cannot read {PREFIX_REV}:metodoloji/scripts/resolve_config.py")
     tmp = pathlib.Path(tempfile.mkdtemp()) / "hooks" / "scripts"
     tmp.mkdir(parents=True)
     target = tmp / "resolve_config.py"
@@ -100,8 +100,8 @@ def _json_or_failure(code: int, out: str, err: str):
 
 
 RETIRED_PATHS = (
-    "bmad/config.toml",
-    "bmad/config.user.toml",
+    "metodoloji/config.toml",
+    "metodoloji/config.user.toml",
     "custom/config.toml",
     "custom/config.user.toml",
 )
@@ -109,7 +109,7 @@ RETIRED_PATHS = (
 def _case_single_owner() -> tuple[bool, str]:
     """Exactly one plugin team config, and none of the retired paths exists."""
     if BROKEN:
-        return (False, "pre-fix: bmad/config.toml + custom/config.toml both ship")
+        return (False, "pre-fix: metodoloji/config.toml + custom/config.toml both ship")
     retired = [p for p in RETIRED_PATHS if (ROOT / p).exists()]
     ok = CONFIG.is_file() and not retired
     return (ok, "one owner: config.toml" if ok
@@ -188,7 +188,7 @@ def _case_retired_files_are_inert() -> tuple[bool, str]:
     Two independent probes, because the two sides fail differently:
       * plugin side — the E-146 engine fell back to `custom/config.toml` when
         the owner was missing, so a planted copy softened the gate.
-      * project side — the E-146 resolver merged `{project-root}/bmad/config.toml`,
+      * project side — the E-146 resolver merged `{project-root}/metodoloji/config.toml`,
         so a planted copy shadowed the project's real `docs/` layer.
     Both are planted hostile here; the post-fix tree must ignore both.
     """

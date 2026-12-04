@@ -3,7 +3,7 @@
 The tech-debt standard puts a debt marker in the CODE as
 ``# TODO: [TD-XXX]`` and the manifesto forbids hidden debt — yet the audit's
 §5 scanned only ``scratch/`` and ``custom/``, so a marker in the shipped code
-(``hooks/``, ``scripts/``, ``bmad/``, ``skills/``) was invisible. The same
+(``hooks/``, ``scripts/``, ``metodoloji/``, ``skills/``) was invisible. The same
 blindness hid a malformed reference: ``hooks/engine/modules/blackboard.py``
 carried ``(TD-14)`` while the inventory records ``TD-014``, and no check read
 bare ``TD-NNN`` tokens at all.

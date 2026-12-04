@@ -87,9 +87,9 @@ def _attribute(owner: str, text: str) -> dict[str, set]:
 
 
 def _case_custom_channel_is_documentable() -> tuple[bool, str]:
-    line = "`bmad-quality-record` watches `story.*` (release)"
+    line = "`quality-record` watches `story.*` (release)"
     got = _segments(line)
-    return (got == [("bmad-quality-record", "story.*", "release")],
+    return (got == [("quality-record", "story.*", "release")],
             f"parsed={got}" + (" (pre-fix: custom channel unparseable)"
                                if BROKEN else ""))
 
@@ -97,33 +97,33 @@ def _case_custom_channel_is_documentable() -> tuple[bool, str]:
 def _case_marker_only_line_is_not_the_bullet() -> tuple[bool, str]:
     lines = ["- See the change radar section below.",
              "- **Subscriptions (change radar):** "
-             "`bmad-spec` watches `prd.*` (session)"]
+             "`spec` watches `prd.*` (session)"]
     picked = _pick_bullet(lines)
-    ok = picked is not None and "bmad-spec" in picked
+    ok = picked is not None and "spec" in picked
     return (ok, f"picked={(picked or '<none>')[:48]}")
 
 
 def _case_foreign_watcher_is_not_charged() -> tuple[bool, str]:
-    text = ('subscribe --watcher bmad-x --pattern "prd.*" --channel session\n'
-            '`python3 blackboard.py subscribe --watcher bmad-other '
+    text = ('subscribe --watcher x --pattern "prd.*" --channel session\n'
+            '`python3 blackboard.py subscribe --watcher other '
             '--pattern "smuggled.*" --channel session`\n')
-    table = _attribute("bmad-x", text)
-    ok = set(table) == {"bmad-x"} and table["bmad-x"] == {("prd.*", "session")}
+    table = _attribute("x", text)
+    ok = set(table) == {"x"} and table["x"] == {("prd.*", "session")}
     return (ok, f"attributed={ {k: sorted(v) for k, v in table.items()} }")
 
 
 def _case_foreign_watcher_fails_the_check() -> tuple[bool, str]:
     """The shipped check must report it, not merely ignore the line."""
     if BROKEN:
-        return (False, "pre-fix: the check attributes the line to bmad-other "
+        return (False, "pre-fix: the check attributes the line to other "
                        "and reports it as a radar entry instead")
     with tempfile.TemporaryDirectory() as td:
         root = pathlib.Path(td)
-        skill = root / "skills" / "bmad-x" / "SKILL.md"
+        skill = root / "skills" / "x" / "SKILL.md"
         skill.parent.mkdir(parents=True)
         skill.write_text(
-            'subscribe --watcher bmad-x --pattern "prd.*" --channel session\n'
-            '`subscribe --watcher bmad-other --pattern "smuggled.*" '
+            'subscribe --watcher x --pattern "prd.*" --channel session\n'
+            '`subscribe --watcher other --pattern "smuggled.*" '
             '--channel session`\n', encoding="utf-8")
         # The runbooks that carried the radar bullet are retired (E-151); the
         # check now compares the shipped radar to the declared table, so this
@@ -132,7 +132,7 @@ def _case_foreign_watcher_fails_the_check() -> tuple[bool, str]:
         try:
             bench.ROOT = root
             problem = bench._check_change_radar_contract_matches(
-                declared={"bmad-x": {("prd.*", "session")}})
+                declared={"x": {("prd.*", "session")}})
         finally:
             bench.ROOT = previous
     return (problem is not None and "foreign" in (problem or ""),

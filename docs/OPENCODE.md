@@ -185,7 +185,7 @@ that starts in the free zone but writes code is still denied.
 
 - `metodoloji_verify { record }` — verifies an experiment record is APPROVED and
   its gate token is not forged (wraps the plugin's
-  `{metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py
+  `{metodoloji-root}/skills/research-experiment/scripts/run_experiment.py
   --verify`).
 - `metodoloji_audit` — runs the blackboard health check (`blackboard.py doctor
   --json`) for the current project.

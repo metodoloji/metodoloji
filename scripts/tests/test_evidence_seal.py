@@ -16,7 +16,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]
-                       / "skills" / "bmad-research-experiment" / "scripts"))
+                       / "skills" / "research-experiment" / "scripts"))
 
 import run_experiment as gate  # noqa: E402
 

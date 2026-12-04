@@ -37,7 +37,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(HERE))
-GATE_REL = "skills/bmad-research-experiment/scripts/run_experiment.py"
+GATE_REL = "skills/research-experiment/scripts/run_experiment.py"
 GATE = os.path.join(PLUGIN_ROOT, GATE_REL)
 
 PROBE = '''#!/usr/bin/env python3

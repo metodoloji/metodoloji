@@ -340,7 +340,7 @@ def active_plan_for(target: str, records_dir: str,
 # and the entry line stores `<hash> <token>` where token = AMEND-OK-<rec>-<mac32>.
 # prev_hash of the FIRST entry is the chain genesis constant, so the whole
 # sequence (order + content) is tamper-evident without any re-measurement.
-# The gate key (machine-local, ~/.bmad/gate-key) signs amendments exactly as
+# The gate key (machine-local, ~/.metodoloji/gate-key) signs amendments exactly as
 # it signs decisions — same trust ring, no new key material.
 
 def amend_payload(rec_id: str, prev_hash: str, seq: int, files: list[str],

@@ -65,11 +65,11 @@ def _write_approved_scope_record(root, scope, did="E-001"):
     """An APPROVED record whose genuine token binds `scope` — no measurement run.
 
     The token is the gate's own HMAC computed with the key this module exports
-    (`BMAD_GATE_KEY`), so the record verifies without touching the developer's
+    (`METODOLOJI_GATE_KEY`), so the record verifies without touching the developer's
     real gate key, and a record is exactly what the mirror reads.
     """
     gate_scripts = (Path(__file__).resolve().parents[3]
-                    / "skills" / "bmad-research-experiment" / "scripts")
+                    / "skills" / "research-experiment" / "scripts")
     if str(gate_scripts) not in sys.path:
         sys.path.insert(0, str(gate_scripts))
     import run_experiment as gate_mod
@@ -104,7 +104,7 @@ def _scope_repo(tmp_path, monkeypatch, scope=None, probe=SCOPE_FIXTURE_PROBE,
     probe: path of an untracked edit to plant (None -> a clean tree).
     edit_tracked: also modify a tracked file after the baseline commit.
     """
-    monkeypatch.setenv("BMAD_GATE_KEY", SCOPE_FIXTURE_KEY)
+    monkeypatch.setenv("METODOLOJI_GATE_KEY", SCOPE_FIXTURE_KEY)
     root = tmp_path / "scope-repo"
     (root / "docs" / "experiments").mkdir(parents=True)
     (root / "lib").mkdir(parents=True)
@@ -217,7 +217,7 @@ def test_no_remedy_uses_a_bare_plugin_script_path():
     """
     root = Path(__file__).resolve().parents[3]
     checked = [root / "hooks" / "engine" / "modules" / "guard.py",
-               root / "skills" / "bmad-research-experiment" / "scripts"
+               root / "skills" / "research-experiment" / "scripts"
                / "run_experiment.py"]
     for src_path in checked:
         src = src_path.read_text(encoding="utf-8", errors="replace")
@@ -232,7 +232,7 @@ def test_emitted_remedies_are_plugin_rooted():
 
     A real consuming-project session (2026-10-12) printed
     `run_experiment.py --record …` (bare name) and
-    `python3 skills/bmad-research-experiment/scripts/run_experiment.py
+    `python3 skills/research-experiment/scripts/run_experiment.py
     --amend-plan …` (project-relative) from the guard's deny text: neither
     path exists in the target project, so the remedy died where it was
     printed — E-029's class on the shapes its two-literal pin could not
@@ -911,7 +911,7 @@ def test_sp_date_named_record_does_not_satisfy_another_sprint_of_the_same_year()
     # every other sprint of that year. A leading-number-only id match let the
     # November record satisfy a story naming the January sprint, so the SP gate
     # passed with the wrong record and no January record at all (2026-10-01
-    # scratch run of bmad-sprint-planning).
+    # scratch run of sprint-planning).
     from modules.guard import _find_done_stories_without_sp
     td, _root = _sp_project("SP-2026-01-15", ["SP-2026-11-02.md"])
     try:
@@ -1210,7 +1210,7 @@ def test_pre_guard_deny_short_circuits_other_gates(tmp_path, monkeypatch):
         lambda payload: pytest.fail("deploy() must not run after a guard deny"))
 
     res = pre({"tool_name": "terminal",
-               "tool_input": {"command": "cat ~/.bmad/gate-key"}})
+               "tool_input": {"command": "cat ~/.metodoloji/gate-key"}})
     assert res["decision"] == "deny"
 
 
@@ -2053,11 +2053,11 @@ def test_check_duplicate_record_ids_detects_duplicates():
 
         # A record living in the other artifacts tree is a real duplicate when
         # the file being written does not exist yet (creation path).
-        other_tree = root / "bmad-output/implementation-artifacts"
+        other_tree = root / "metodoloji-output/implementation-artifacts"
         other_tree.mkdir(parents=True)
         (other_tree / "QR-002.md").write_text("# QR\n", encoding="utf-8")
         unique2, reason2 = _check_duplicate_record_ids(root, "docs/quality/QR-002.md")
-        assert unique2 is False and "bmad-output" in reason2
+        assert unique2 is False and "metodoloji-output" in reason2
     finally:
         td.cleanup()
 
@@ -2622,13 +2622,13 @@ def test_guard_retry_escalation_after_repeated_denies(tmp_path, monkeypatch):
 
 
 def test_guard_secret_deny_names_the_alternative(tmp_path, monkeypatch):
-    """`ls ~/.bmad/gate-key` denies — but must point at the digest/verify
+    """`ls ~/.metodoloji/gate-key` denies — but must point at the digest/verify
     instead of leaving the agent to guess (2026-09-25 LIMX secret block)."""
     from modules.guard import guard
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
     res = guard({"tool_name": "terminal",
-                 "tool_input": {"command": "ls ~/.bmad/gate-key"}})
+                 "tool_input": {"command": "ls ~/.metodoloji/gate-key"}})
     assert res["decision"] == "deny"
     assert "orient digest" in res["reason"] and "never print" in res["reason"]
 
@@ -2729,18 +2729,18 @@ def test_guard_decided_record_does_not_stage(tmp_path, monkeypatch):
 
 
 # --- secret guard: bare dir listing vs key access -----------------------------
-# Real-session false positive: an exploration chain containing `ls .bmad/`
+# Real-session false positive: an exploration chain containing `ls .metodoloji/`
 # was denied as a "gate key reference", killing the whole chained command.
 # Key presence is already public (orient digest `gate_key:` line) — only
 # key CONTENT is secret.
 
-def test_secret_ref_allows_bare_bmad_listing():
+def test_secret_ref_allows_bare_metodoloji_listing():
     from modules.guard import _secret_ref
-    assert not _secret_ref("ls .bmad/ 2>/dev/null")
-    assert not _secret_ref("ls ~/.bmad")
+    assert not _secret_ref("ls .metodoloji/ 2>/dev/null")
+    assert not _secret_ref("ls ~/.metodoloji")
     assert not _secret_ref(
         'ls -la && echo "---" && cat CLAUDE.md 2>/dev/null | head -n 100; '
-        'echo "==="; ls docs/ 2>/dev/null; ls .bmad/ 2>/dev/null')
+        'echo "==="; ls docs/ 2>/dev/null; ls .metodoloji/ 2>/dev/null')
 
 
 # --- record↔story identity: a declaration, never a body mention -----------------
@@ -3070,14 +3070,14 @@ def test_qr_generated_for_a_template_story_covers_it():
 
 def test_secret_ref_denies_key_access_and_dir_consumers():
     from modules.guard import _secret_ref
-    assert _secret_ref("ls ~/.bmad/gate-key")
-    assert _secret_ref("cat ~/.bmad/gate-key")
-    assert _secret_ref("cat ~/.bmad/*")
-    assert _secret_ref("cp -r ~/.bmad /tmp/x")
-    assert _secret_ref("grep -r token ~/.bmad/")
-    assert _secret_ref("echo $(cat ~/.bmad/gate-key)")
-    assert _secret_ref("echo $BMAD_GATE_KEY")
-    assert _secret_ref("cd ~/.bmad && ls")
+    assert _secret_ref("ls ~/.metodoloji/gate-key")
+    assert _secret_ref("cat ~/.metodoloji/gate-key")
+    assert _secret_ref("cat ~/.metodoloji/*")
+    assert _secret_ref("cp -r ~/.metodoloji /tmp/x")
+    assert _secret_ref("grep -r token ~/.metodoloji/")
+    assert _secret_ref("echo $(cat ~/.metodoloji/gate-key)")
+    assert _secret_ref("echo $METODOLOJI_GATE_KEY")
+    assert _secret_ref("cd ~/.metodoloji && ls")
 
 
 def test_approved_record_unlocks_write_without_a_nameerror(monkeypatch, tmp_path):

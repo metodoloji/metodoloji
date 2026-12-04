@@ -1,4 +1,4 @@
-{"check": "the plugin ships no bmad/ tree", "ok": true, "detail": "bmad/ is gone"}
+{"check": "the plugin ships no metodoloji/ tree", "ok": true, "detail": "metodoloji/ is gone"}
 {"check": "every CLI reproduces its pre-move output", "ok": true, "detail": "48 skills + 7 CLI surfaces identical"}
 {"check": "the digest names the moved catalog", "ok": true, "detail": "orient names the moved catalog and it resolves"}
 {"check": "the workflow kernel imports from its new home", "ok": true, "detail": "hooks.workflow imports; both hook call sites re-pointed"}

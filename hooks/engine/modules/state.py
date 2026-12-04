@@ -51,7 +51,7 @@ from collections import Counter
 # The id space, owned here because every reader asks this module: the duplicate
 # gate, the number allocator, the doctor and the digest all count "records"
 # over these roots. Keys follow the E → IR → SP → S → QR → PR chain.
-RECORD_SCAN_ROOTS = ("docs", "bmad-output", "_bmad-output", "design-artifacts")
+RECORD_SCAN_ROOTS = ("docs", "metodoloji-output", "_metodoloji-output", "design-artifacts")
 _RECORD_KINDS = ("E", "IR", "SP", "S", "QR", "PR")
 
 
@@ -60,7 +60,7 @@ def record_scan_files(project_root: str | pathlib.Path) -> list[pathlib.Path]:
 
     A record home is any file the write gate would treat as an id claim: the
     canonical directories, but also an archive subdir, `docs/development/native`
-    and a pre-migration `bmad-output/` tree. A reader that walks only the
+    and a pre-migration `metodoloji-output/` tree. A reader that walks only the
     canonical directories answers "no records" for a project the gate already
     refuses duplicates in. Unreadable roots are skipped (the gate fails open the
     same way); identity is still decided by `record_id_of_stem`, not the path.
@@ -260,8 +260,8 @@ def record_files(project_root, record_id, rel_dirs, cache=None):
 _DEFERRED_WORK_CANDIDATES = (
     "docs/development/native/deferred-work.md",
     "docs/development/deferred-work.md",
-    "bmad-output/implementation-artifacts/deferred-work.md",
-    "_bmad-output/implementation-artifacts/deferred-work.md",
+    "metodoloji-output/implementation-artifacts/deferred-work.md",
+    "_metodoloji-output/implementation-artifacts/deferred-work.md",
 )
 _DW_ENTRY_RE = re.compile(r"^###\s+DW-(\d+)\s*:", re.MULTILINE)
 _DW_STATUS_RE = re.compile(r"^status:[ \t]*(\S+)", re.MULTILINE | re.IGNORECASE)
@@ -571,8 +571,8 @@ def mcp_steering_line(inventory: dict) -> str:
 # {implementation_artifacts}/sprint-status.yaml); the rest are legacy fallbacks.
 _SPRINT_STATUS_CANDIDATES = (
     "docs/development/native/sprint-status.yaml",
-    "bmad-output/implementation-artifacts/sprint-status.yaml",
-    "_bmad-output/implementation-artifacts/sprint-status.yaml",
+    "metodoloji-output/implementation-artifacts/sprint-status.yaml",
+    "_metodoloji-output/implementation-artifacts/sprint-status.yaml",
     ".metodoloji/sprint-status.yaml",
 )
 
@@ -606,9 +606,9 @@ _STORY_STATUSES = ("backlog", "ready-for-dev", "in-progress", "review",
 _PLAN_CANDIDATES = (
     "docs/planning/epics.md",
     "docs/planning/*epic*.md",
-    "bmad-output/planning-artifacts/epics.md",
-    "_bmad-output/planning-artifacts/epics.md",
-    "bmad-output/planning-artifacts/*epic*.md",
+    "metodoloji-output/planning-artifacts/epics.md",
+    "_metodoloji-output/planning-artifacts/epics.md",
+    "metodoloji-output/planning-artifacts/*epic*.md",
 )
 _EPIC_SECTION_RE = re.compile(r"^##\s+(?:EP|Epic)[\s\-]*(\d+)\b", re.MULTILINE)
 _PLAN_SLICE_RE = re.compile(r"^###\s+(S-\d+)\b", re.MULTILINE)

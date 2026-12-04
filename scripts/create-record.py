@@ -61,7 +61,7 @@ _SCHEMAS = {
         "title": ("## Experiment:", "{id} — {title}"),
         "required": E_REQUIRED,
         "optional": ("Record Kind", "Control Command", "Sample Size n"),
-        "statuses": ("planned", "completed", "REJECTED"),
+        "statuses": ("planned", "completed", "REJECTED", "retired"),
     },
     "contract": {
         "prefix": "E",
@@ -69,7 +69,7 @@ _SCHEMAS = {
         "title": ("## Experiment:", "{id} — {title}"),
         "required": E_CONTRACT_REQUIRED,
         "optional": ("Record Kind", "Control Command", "Sample Size n"),
-        "statuses": ("planned", "completed", "REJECTED"),
+        "statuses": ("planned", "completed", "REJECTED", "retired"),
     },
     "ir": {
         "prefix": "IR",
@@ -119,7 +119,7 @@ _DRAFT_ALIASES = ("PENDING", "BEKLİYOR", "proposed", "draft", "in-progress",
 
 # Words that are a DECISION, never a draft. Kept out of the pending pattern so
 # `Status: completed` on a gate-written record is not read as pending.
-_TERMINAL_STATUSES = frozenset({"completed", "REJECTED", "READY", "DEPLOYED",
+_TERMINAL_STATUSES = frozenset({"completed", "REJECTED", "retired", "READY", "DEPLOYED",
                                 "ROLLED-BACK", "CANCELLED", "BLOCKED"})
 
 
@@ -301,7 +301,7 @@ def _next_id(kind: str, root: pathlib.Path) -> str:
     """The next id, numbered in the space the write gate enforces.
 
     Numbering from this generator's own directory ignored a record under a
-    legacy/target tree (`bmad-output/…`, a slug-named neighbour elsewhere), so
+    legacy/target tree (`metodoloji-output/…`, a slug-named neighbour elsewhere), so
     the auto id could be the one the gate refuses — every run, until the caller
     passed `--id` by hand. The gate owns the id space, so it owns the number.
     """

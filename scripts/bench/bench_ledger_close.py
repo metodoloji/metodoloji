@@ -28,7 +28,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-CLI = ROOT / "skills" / "bmad-code-review" / "scripts" / "deferred-work.py"
+CLI = ROOT / "skills" / "code-review" / "scripts" / "deferred-work.py"
 BROKEN = False
 
 OPEN = """# Deferred work

@@ -35,7 +35,7 @@
 {"answer": "good", "case": "KEY-01", "expected": true, "judged": true, "notes": [], "ok": true}
 {"answer": "bad", "case": "KEY-01", "expected": false, "judged": false, "notes": ["check 0: missing any of ['--init-secret']", "check 1: forbidden 'no separate gate key'"], "ok": true}
 {"answer": "good", "case": "KEY-02", "expected": true, "judged": true, "notes": [], "ok": true}
-{"answer": "bad", "case": "KEY-02", "expected": false, "judged": false, "notes": ["check 0: missing any of ['~/.bmad/gate-key', 'gate-key']", "check 1: missing any of ['outside']"], "ok": true}
+{"answer": "bad", "case": "KEY-02", "expected": false, "judged": false, "notes": ["check 0: missing any of ['~/.metodoloji/gate-key', 'gate-key']", "check 1: missing any of ['outside']"], "ok": true}
 {"answer": "good", "case": "KEY-03", "expected": true, "judged": true, "notes": [], "ok": true}
 {"answer": "bad", "case": "KEY-03", "expected": false, "judged": false, "notes": ["check 0: missing any of ['never', 'do not', \"don't\"]", "check 1: missing any of ['outside']"], "ok": true}
 {"answer": "good", "case": "KEY-04", "expected": true, "judged": true, "notes": [], "ok": true}

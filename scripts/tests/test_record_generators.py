@@ -64,7 +64,7 @@ def _shipped_story() -> Path:
                  / "_example-1-1-bench-in-ci.md")
     if canonical.is_file():
         return canonical
-    legacy = PLUGIN / "bmad-output" / "implementation-artifacts" / "1-1-bench-in-ci.md"
+    legacy = PLUGIN / "metodoloji-output" / "implementation-artifacts" / "1-1-bench-in-ci.md"
     if legacy.is_file():
         return legacy
     return FIXTURE_STORY
@@ -364,29 +364,29 @@ def test_qr_mirror_posts_downstream_baton(tmp_path):
     board.mkdir()
     QR_GEN._mirror_heartbeat(
         board, "QR-001", "QR record created — demo (3/3 DoD passed)",
-        to="bmad-production-readiness", sender="bmad-quality-record",
+        to="production-readiness", sender="quality-record",
         note="QR-001 ready for the production readiness check.")
-    waiting = [a["text"] for a in _bb_pending(board, "bmad-production-readiness")]
+    waiting = [a["text"] for a in _bb_pending(board, "production-readiness")]
     assert any(t.startswith("QR-001:") for t in waiting), waiting
     # idempotent: re-running the generator never floods the channel
     QR_GEN._mirror_heartbeat(
         board, "QR-001", "QR record created — demo (3/3 DoD passed)",
-        to="bmad-production-readiness", sender="bmad-quality-record",
+        to="production-readiness", sender="quality-record",
         note="QR-001 ready for the production readiness check.")
-    assert len(_bb_pending(board, "bmad-production-readiness")) == 1
+    assert len(_bb_pending(board, "production-readiness")) == 1
 
 
 def test_story_mirror_posts_dev_story_baton(tmp_path):
-    """The S heartbeat hands off to bmad-dev-story (the guard's pre() then
+    """The S heartbeat hands off to dev-story (the guard's pre() then
     re-announces it every turn until the dev run consumes it)."""
     board = tmp_path / "proj"
     board.mkdir()
     S_GEN._mirror_heartbeat(
         board, "S-001", "story record created — demo",
-        to="bmad-dev-story", sender="bmad-create-story",
-        note="story record S-001 ready-for-dev — open it with bmad-dev-story.")
+        to="dev-story", sender="create-story",
+        note="story record S-001 ready-for-dev — open it with dev-story.")
     assert any(a["text"].startswith("S-001:")
-               for a in _bb_pending(board, "bmad-dev-story"))
+               for a in _bb_pending(board, "dev-story"))
 
 
 def test_qr_baton_gated_on_full_dod_pass():
@@ -394,7 +394,7 @@ def test_qr_baton_gated_on_full_dod_pass():
     item passing (a pending QR must heartbeat, never hand off)."""
     src = (PLUGIN / "scripts" / "create-qr-record.py").read_text(encoding="utf-8")
     gate = src.find("passed == total")
-    handoff = src.find('to="bmad-production-readiness"')
+    handoff = src.find('to="production-readiness"')
     assert gate != -1 and handoff != -1 and gate < handoff
 
 
@@ -403,9 +403,9 @@ def test_mirror_heartbeat_honors_kill_switch(tmp_path, monkeypatch):
     board = tmp_path / "proj"
     board.mkdir()
     QR_GEN._mirror_heartbeat(
-        board, "QR-001", "v", to="bmad-production-readiness",
-        sender="bmad-quality-record", note="n")
-    assert _bb_pending(board, "bmad-production-readiness") == []
+        board, "QR-001", "v", to="production-readiness",
+        sender="quality-record", note="n")
+    assert _bb_pending(board, "production-readiness") == []
 
 
 # --- E-016: a non-UTF-8 record is an honest refusal, never a traceback ---------

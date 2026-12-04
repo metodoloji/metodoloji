@@ -20,7 +20,7 @@ import re
 import pytest
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = PLUGIN / "skills" / "bmad-code-review" / "scripts" / "deferred-work.py"
+SCRIPT = PLUGIN / "skills" / "code-review" / "scripts" / "deferred-work.py"
 LEDGER_REL = "docs/development/native/deferred-work.md"
 
 

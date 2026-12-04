@@ -72,10 +72,10 @@ def _resolve_at(script: pathlib.Path, skill: pathlib.Path, cwd: pathlib.Path) ->
 
 def _prefix_resolver() -> pathlib.Path:
     out = subprocess.run(
-        ["git", "-C", str(ROOT), "show", f"{PREFIX_REV}:bmad/scripts/resolve_customization.py"],
+        ["git", "-C", str(ROOT), "show", f"{PREFIX_REV}:metodoloji/scripts/resolve_customization.py"],
         capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
     if out.returncode != 0:
-        raise RuntimeError(f"cannot read {PREFIX_REV}:bmad/scripts/resolve_customization.py")
+        raise RuntimeError(f"cannot read {PREFIX_REV}:metodoloji/scripts/resolve_customization.py")
     tmp = pathlib.Path(tempfile.mkdtemp()) / "resolve_customization.py"
     tmp.write_text(out.stdout, encoding="utf-8")
     return tmp
@@ -119,7 +119,7 @@ def _case_every_skill_unchanged() -> tuple[bool, str]:
         old_reader = base / "pre_fold_resolver.py"
         # One line on purpose: the retired-tree probe strips `git … "show"` lines,
         # so the historical path must sit on the same line as the invocation.
-        old_reader.write_text(subprocess.run(["git", "-C", str(ROOT), "show", f"{PRE_FOLD_REV}:bmad/scripts/resolve_customization.py"], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL).stdout, encoding="utf-8")
+        old_reader.write_text(subprocess.run(["git", "-C", str(ROOT), "show", f"{PRE_FOLD_REV}:metodoloji/scripts/resolve_customization.py"], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL).stdout, encoding="utf-8")
         new_reader = post / "hooks" / "engine" / "resolve_customization.py"
         drift = []
         for skill in sorted(p for p in (pre / "skills").iterdir() if p.is_dir()):
@@ -163,10 +163,10 @@ def _case_project_override_applies() -> tuple[bool, str]:
     with tempfile.TemporaryDirectory() as td:
         project = pathlib.Path(td)
         (project / "custom").mkdir()
-        (project / "custom" / "bmad-dev-story.toml").write_text(
+        (project / "custom" / "dev-story.toml").write_text(
             '[workflow]\nactivation_steps_append = ["PROJECT-OVERRIDE"]\n',
             encoding="utf-8")
-        skill = ROOT / "skills" / "bmad-dev-story"
+        skill = ROOT / "skills" / "dev-story"
         if BROKEN:
             got = _resolve(_prefix_resolver(), skill, "--project-root", str(project),
                            "--key", "workflow.activation_steps_append")

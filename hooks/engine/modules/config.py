@@ -1,4 +1,4 @@
-"""Configuration constants for BMAD hooks engine."""
+"""Configuration constants for METODOLOJI hooks engine."""
 
 import os
 import pathlib
@@ -28,7 +28,7 @@ def _first_existing(cands: list[pathlib.Path]) -> pathlib.Path | None:
     return None
 
 GATE_DIR = _first_existing([
-    _METHODOLOGY_ROOT / "skills" / "bmad-research-experiment" / "scripts",
+    _METHODOLOGY_ROOT / "skills" / "research-experiment" / "scripts",
 ])
 
 # Shared story status reader (DRY: guard metadata, chain, and gate-record
@@ -151,7 +151,7 @@ SCOPE_GIT_TIMEOUT_SECONDS = 8
 # the first VERIFIED scope lands, then returns to hard — see KILAVUZ #7.
 #
 # NOTE (deliberate): this reads the plugin's own config, NOT the
-# bmad resolve_config.py merge (plugin + {project-root} layers, plus the legacy
+# metodoloji resolve_config.py merge (plugin + {project-root} layers, plus the legacy
 # per-module config.yaml bridge — see hooks/scripts/resolve_config.py). Hook
 # enforcement is plugin policy, not project configuration: the layers above let
 # a PROJECT override its own behavior, but a target project must never be able
@@ -473,14 +473,14 @@ EXEC_CONFIG_NAME = re.compile(
 # Those are plugin source trees and stay protected by the experiment gate in any
 # ordinary project; see PLUGIN_FREE_PREFIXES for the self-modification exemption.
 FREE_PREFIXES = (
-    "_bmad/", "scratch/", "graft/", ".git/", "tmp/", "temp/",
+    "_metodoloji/", "scratch/", "graft/", ".git/", "tmp/", "temp/",
     "openhands/", ".metodoloji/",
 )
 
 # Plugin source trees that are free ONLY when the plugin root resolves to the
 # methodology root (i.e. this repository running as its own project). Resolved
 # per-call in utils.is_free(); under test it is monkeypatched via config._METHODOLOGY_ROOT.
-# E-149: bmad/ is gone, so there is no gated plugin tree left to special-case.
+# E-149: metodoloji/ is gone, so there is no gated plugin tree left to special-case.
 # Every plugin source tree — code, kernel and the gate's own tests — is free
 # in self-modification and gated in an ordinary project.
 #
@@ -540,15 +540,15 @@ TAR_ARG_OPTS = frozenset({
 })
 
 # Secret protection
-_BMD_DIR = re.compile(r"(?i)(?:^|[\\/~\s\"'=])\.bmad(?=[\\/\s\"'*?\[\]]|$)")
+_BMD_DIR = re.compile(r"(?i)(?:^|[\\/~\s\"'=])\.metodoloji(?=[\\/\s\"'*?\[\]]|$)")
 _AGENT_ZONES = ("scratch/", "tmp/", "temp/")
 # Secret access needs an access context (assignment, env read, file open),
 # not a bare substring — "secret_env" alone appears in ordinary prose.
 _KEY_ACCESS_IN_CONTENT = re.compile(
     r"(?i)(?:"
-    r"\.bmad(?=[\\/\s\"'*?\[\]]|$)|"  # .bmad dir reference (path boundary)
+    r"\.metodoloji(?=[\\/\s\"'*?\[\]]|$)|"  # .metodoloji dir reference (path boundary)
     r"gate-key|"                       # key filename — specific enough bare
-    r"bmad_gate_key|gate_token|"        # exact key/token identifiers
+    r"metodoloji_gate_key|gate_token|"        # exact key/token identifiers
     r"(?:load_secret|secret_file|secret_env)\s*[(=:\[]"  # call/assign/open context
     r")"
 )

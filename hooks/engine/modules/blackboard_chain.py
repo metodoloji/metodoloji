@@ -18,31 +18,31 @@ def sub_chain_skills() -> set:
 # Run-key namespace prefix → the skill that owns the hand-off (sender attribution).
 _KEY_PREFIX_TO_SKILL = [
     # METHODOLOGY CHAIN prefixes
-    ("E-", "bmad-research-experiment"),
-    ("IR-", "bmad-check-implementation-readiness"),
-    ("SP-", "bmad-sprint-planning"),
-    ("S-", "bmad-create-story"),
-    ("QR-", "bmad-quality-record"),
-    ("PR-", "bmad-production-readiness"),
+    ("E-", "research-experiment"),
+    ("IR-", "check-implementation-readiness"),
+    ("SP-", "sprint-planning"),
+    ("S-", "create-story"),
+    ("QR-", "quality-record"),
+    ("PR-", "production-readiness"),
     # DISCOVERY CHAIN prefixes
-    ("forge.", "bmad-forge-idea"),
-    ("brainstorm.", "bmad-brainstorming"),
-    ("brief.", "bmad-product-brief"),
-    ("prfaq.", "bmad-prfaq"),
-    ("research.market.", "bmad-market-research"),
-    ("research.domain.", "bmad-domain-research"),
-    ("research.tech.", "bmad-technical-research"),
-    ("retro.", "bmad-retrospective"),
-    ("change.", "bmad-correct-course"),
+    ("forge.", "forge-idea"),
+    ("brainstorm.", "brainstorming"),
+    ("brief.", "product-brief"),
+    ("prfaq.", "prfaq"),
+    ("research.market.", "market-research"),
+    ("research.domain.", "domain-research"),
+    ("research.tech.", "technical-research"),
+    ("retro.", "retrospective"),
+    ("change.", "correct-course"),
     # ALT DEV BRANCH prefixes (alternative implementations of the dev stage)
-    ("quickdev.", "bmad-quick-dev"),
-    ("devauto.", "bmad-dev-auto"),
-    ("prd.", "bmad-prd"),
-    ("ux.", "bmad-ux"),
-    ("architecture.", "bmad-architecture"),
-    ("spec.", "bmad-spec"),
-    ("epics.", "bmad-create-epics-and-stories"),
-    ("story.", "bmad-create-story"),
+    ("quickdev.", "quick-dev"),
+    ("devauto.", "dev-auto"),
+    ("prd.", "prd"),
+    ("ux.", "ux"),
+    ("architecture.", "architecture"),
+    ("spec.", "spec"),
+    ("epics.", "create-epics-and-stories"),
+    ("story.", "create-story"),
 ]
 
 def _skill_for_run_key(key: str) -> str | None:
@@ -201,7 +201,7 @@ def chain_health(project_root: str, *, now: float | None = None) -> dict:
     methodology_chain = [hop_rows(a, b) for a, b in zip(METHODOLOGY_CHAIN, METHODOLOGY_CHAIN[1:])]
     sub_chains = {name: [hop_rows(a, b) for a, b in hops]
                   for name, hops in SUB_CHAINS.items()}
-    # NOTE: bmad-create-story is the bridge (present in both ordered relays);
+    # NOTE: create-story is the bridge (present in both ordered relays);
     # its fan-out to quality-record is a METHODOLOGY_CHAIN hop (S->QR). Every
     # declared relay feeds 'seen', so only genuinely unknown receivers land in
     # 'extra'.

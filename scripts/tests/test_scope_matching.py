@@ -15,7 +15,7 @@ import importlib.util
 import pathlib
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[2]
-GATE = PLUGIN / "skills/bmad-research-experiment/scripts/run_experiment.py"
+GATE = PLUGIN / "skills/research-experiment/scripts/run_experiment.py"
 
 J = "/".join
 

@@ -8,7 +8,7 @@ Measured 2026-11-15 on this tree: six shipped benches reported red at e18a677
 while the code they measure was correct. Two distinct causes, one shape — the
 instrument, not the subject:
 
-  * BASELINE ROT. `bench_bmad_fold` and `bench_bridge_fold` compare today's tree
+  * BASELINE ROT. `bench_fold` and `bench_bridge_fold` compare today's tree
     against a JSON fixture captured before the E-148/E-149 moves. Later records
     (E-150/E-151) legitimately repointed the skill activation text at the chain
     spec, so the fixture compared live text against retired text and read every
@@ -62,13 +62,18 @@ _AGG_RE = re.compile(r"^(?P<label>[a-z_]+accuracy)=(?P<rate>[0-9.]+) "
 # The record's subject: the six benches that read red at the base commit.
 _BASE_REV = "e18a677"
 _POPULATION = (
-    "bench_bmad_fold.py",
+    "bench_fold.py",
     "bench_bridge_fold.py",
     "bench_config_consolidation.py",
     "bench_deferred_work_integration.py",
     "bench_loop_removal.py",
     "bench_techdebt_reporting.py",
 )
+
+# Members whose filename changed after the base commit: the control finds the
+# file under the name it had at `_BASE_REV` by pattern, while the live probes
+# read today's name.
+_BASE_GLOB = {"bench_fold.py": "bench_*_fold.py"}
 
 
 def _measure(script: pathlib.Path) -> tuple[float | None, str]:
@@ -118,6 +123,16 @@ def _base_tree(dest: pathlib.Path) -> pathlib.Path:
     return dest
 
 
+def _base_script(base: pathlib.Path, name: str) -> pathlib.Path:
+    """The base tree's path for a member whose filename changed since then."""
+    pattern = _BASE_GLOB.get(name)
+    if pattern:
+        matches = sorted((base / "scripts" / "bench").glob(pattern))
+        if matches:
+            return matches[0]
+    return base / "scripts" / "bench" / name
+
+
 def _case_the_population_is_intact() -> tuple[bool, str]:
     """Every member still ships and still differs from the base commit."""
     changed = _changed_since_base()
@@ -139,7 +154,9 @@ def _case_every_repaired_bench_is_green() -> tuple[bool, str]:
         root = _base_tree(pathlib.Path(td)) if BROKEN else ROOT
         red = []
         for name in _POPULATION:
-            rate, detail = _measure(root / "scripts" / "bench" / name)
+            script = (_base_script(root, name) if BROKEN
+                      else root / "scripts" / "bench" / name)
+            rate, detail = _measure(script)
             if rate is None or rate < 1.0:
                 red.append(f"{name} ({detail})")
     if red:
@@ -158,7 +175,7 @@ def _case_the_pre_repair_source_was_red() -> tuple[bool, str]:
     with tempfile.TemporaryDirectory(prefix="fixture-control-") as td:
         base = _base_tree(pathlib.Path(td))
         for name in _POPULATION:
-            rate, detail = _measure(base / "scripts" / "bench" / name)
+            rate, detail = _measure(_base_script(base, name))
             if rate is None or rate < 1.0:
                 red.append(f"{name} ({detail})")
             else:

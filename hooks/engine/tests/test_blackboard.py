@@ -191,7 +191,7 @@ def test_write_mirror_never_double_stamps_the_run_key(root):
 
 def test_hot_write_corrects_a_finished_bridge_status(root):
     # Real session 2026-09-21: the previous run closed with status=complete,
-    # then the UX run went hot without touching status — bmad-help read
+    # then the UX run went hot without touching status — help read
     # "work is done" mid-discovery. Opening a run (hot key) must stop the
     # finished status from claiming the new run is finished.
     bb.write_key(root, "status", "complete", type_="state")
@@ -281,7 +281,7 @@ def test_the_doctor_panel_counts_the_orphans_its_report_withholds(root):
 def test_the_doctor_panel_counts_the_unclear_signals_it_withholds(root):
     """E-206: three unclear rows printed, the other three vanished silently."""
     for i in range(6):
-        bb.post_handoff(root, "bmad-create-story", f"sprint-{i}", f"ready {i}")
+        bb.post_handoff(root, "create-story", f"sprint-{i}", f"ready {i}")
     assert bb.doctor(root)["checks"]["freshness"]["unclear_total"] == 6
     panel = _run_cli(root, "doctor").stdout
     assert panel.count("no code-state anchor") == 3
@@ -731,7 +731,7 @@ def test_stop_report_names_story_without_board_notice(tmp_path, monkeypatch):
     audit_mod, stop_mod, config_mod = _engine(monkeypatch, str(tmp_path))
     monkeypatch.setattr(config_mod, "hook_gate_mode", lambda key: "hard")
     # seed: in-progress story (fresh sprint-status) + hot board key
-    sprint = tmp_path / "bmad-output" / "implementation-artifacts"
+    sprint = tmp_path / "metodoloji-output" / "implementation-artifacts"
     sprint.mkdir(parents=True)
     (sprint / "sprint-status.yaml").write_text(
         "stories:\n  1-1-alpha: in-progress\n", encoding="utf-8")
@@ -983,11 +983,11 @@ def test_canvas_touch_feeds_watching_canvas(root):
     """The skill-side feed entry point lands auto cells (engine is blackboard-free)."""
     bb.canvas_create(root, "doc-map")
     bb.canvas_watch(root, "doc-map", "docs/")
-    out = bb.canvas_touch(root, "docs/design/spec.md", tool="bmad-architecture")
+    out = bb.canvas_touch(root, "docs/design/spec.md", tool="architecture")
     assert out["touched"] == 1 and out["canvases"] == ["doc-map"]
     cell = bb.read_canvas(root, "doc-map")["cells"]["docs/design/spec.md"]
     assert cell["kind"] == "auto"
-    assert cell["content"] == "bmad-architecture: spec.md"
+    assert cell["content"] == "architecture: spec.md"
 
 
 def test_canvas_touch_requires_path(root):
@@ -1004,7 +1004,7 @@ def test_canvas_touch_cli_roundtrip(tmp_path):
     assert _run_cli(str(tmp_path), "canvas", "watch", "--name", "c",
                     "--path", "docs/").returncode == 0
     r = _run_cli(str(tmp_path), "canvas", "touch", "--path", "docs/a.md",
-                 "--tool", "bmad-ux")
+                 "--tool", "ux")
     assert r.returncode == 0
     ack = json.loads(r.stdout)
     assert ack["touched"] == 1 and ack["canvases"] == ["c"]
@@ -1366,7 +1366,7 @@ def test_stop_ignores_canvas_and_announces_stop_alerts(tmp_path, monkeypatch):
     # unconsumed: alerts stay on the board for the addressed watcher's CLI.
     audit_mod, stop_mod, config_mod = _engine(monkeypatch, str(tmp_path))
     monkeypatch.setattr(config_mod, "hook_gate_mode", lambda key: "hard")
-    sprint = tmp_path / "bmad-output" / "implementation-artifacts"
+    sprint = tmp_path / "metodoloji-output" / "implementation-artifacts"
     sprint.mkdir(parents=True)
     (sprint / "sprint-status.yaml").write_text(
         "stories:\n  1-1-alpha: in-progress\n", encoding="utf-8")
@@ -1383,7 +1383,7 @@ def test_stop_ignores_canvas_and_announces_stop_alerts(tmp_path, monkeypatch):
 
 def _seed_block_story(tmp_path):
     """Seed an in-progress story that stop reports (hard gate)."""
-    sprint = tmp_path / "bmad-output" / "implementation-artifacts"
+    sprint = tmp_path / "metodoloji-output" / "implementation-artifacts"
     sprint.mkdir(parents=True, exist_ok=True)
     (sprint / "sprint-status.yaml").write_text(
         "stories:\n  1-1-alpha: in-progress\n", encoding="utf-8")
@@ -1395,12 +1395,12 @@ def test_stop_reports_story_and_ignores_handoffs(tmp_path, monkeypatch):
     audit_mod, stop_mod, config_mod = _engine(monkeypatch, str(tmp_path))
     monkeypatch.setattr(config_mod, "hook_gate_mode", lambda key: "hard")
     _seed_block_story(tmp_path)
-    bb.post_handoff(str(tmp_path), "bmad-ux", "prd.acme", "PRD final")
+    bb.post_handoff(str(tmp_path), "ux", "prd.acme", "PRD final")
     out = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert out["decision"] == "allow"
     assert "1-1-alpha" in out.get("reason", "")
     assert "PROACTIVE" not in out.get("reason", "")
-    assert len(bb.pending_handoffs(str(tmp_path), "bmad-ux")) == 1
+    assert len(bb.pending_handoffs(str(tmp_path), "ux")) == 1
 
 
 def test_stop_allow_when_handoffs_all_claimed(tmp_path, monkeypatch):
@@ -1408,17 +1408,17 @@ def test_stop_allow_when_handoffs_all_claimed(tmp_path, monkeypatch):
     monkeypatch.setattr(config_mod, "hook_gate_mode", lambda key: "hard")
     out = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert out["decision"] == "allow"
-    bb.post_handoff(str(tmp_path), "bmad-ux", "prd.acme", "PRD final")
-    bb.consume_alerts(str(tmp_path), "handoff.bmad-ux")  # shake completed
+    bb.post_handoff(str(tmp_path), "ux", "prd.acme", "PRD final")
+    bb.consume_alerts(str(tmp_path), "handoff.ux")  # shake completed
     out2 = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert "PROACTIVE" not in out2.get("reason", "")
 
 
-def test_stop_handoff_warning_excludes_bmad_help(tmp_path, monkeypatch):
+def test_stop_handoff_warning_excludes_metodoloji_help(tmp_path, monkeypatch):
     audit_mod, stop_mod, config_mod = _engine(monkeypatch, str(tmp_path))
     monkeypatch.setattr(config_mod, "hook_gate_mode", lambda key: "hard")
     _seed_block_story(tmp_path)
-    bb.post_handoff(str(tmp_path), "bmad-help", "anything", "n")
+    bb.post_handoff(str(tmp_path), "help", "anything", "n")
     out = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert "PROACTIVE" not in out.get("reason", "")  # help-only waiting never warns
 
@@ -1427,7 +1427,7 @@ def test_stop_handoff_warning_does_not_block_alone(tmp_path, monkeypatch):
     """The warning is a nudge, never a block: allow stays allow with it."""
     audit_mod, stop_mod, config_mod = _engine(monkeypatch, str(tmp_path))
     monkeypatch.setattr(config_mod, "hook_gate_mode", lambda key: "hard")
-    bb.post_handoff(str(tmp_path), "bmad-ux", "prd.acme", "PRD final")
+    bb.post_handoff(str(tmp_path), "ux", "prd.acme", "PRD final")
     out = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert out["decision"] == "allow"  # nothing else to deny on
     assert out.get("reason") is None
@@ -1476,10 +1476,10 @@ def test_unicode_in_lists_and_canvas_cells(root):
 # v2.1 — hand-off chain handshake (prd → ux → architecture)
 # ==============================================================================
 def test_handoff_routes_to_skill_channel(root):
-    ack = bb.post_handoff(root, "bmad-ux", "prd.acme",
+    ack = bb.post_handoff(root, "ux", "prd.acme",
                           note="PRD final — see prd.md")
     assert ack["ok"] is True
-    pending = bb.pending_handoffs(root, "bmad-ux")
+    pending = bb.pending_handoffs(root, "ux")
     assert len(pending) == 1
     assert pending[0]["kind"] == "handoff"
     assert pending[0]["text"].startswith("prd.acme:")
@@ -1487,51 +1487,51 @@ def test_handoff_routes_to_skill_channel(root):
 
 
 def test_handoff_channels_isolated_per_skill(root):
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n1")
-    bb.post_handoff(root, "bmad-architecture", "ux.acme", "n2")
-    assert bb.pending_handoffs(root, "bmad-architecture")[0]["text"].startswith("ux.acme")
-    assert bb.pending_handoffs(root, "bmad-ux")[0]["text"].startswith("prd.acme")
-    assert bb.pending_handoffs(root, "bmad-dev-story") == []
+    bb.post_handoff(root, "ux", "prd.acme", "n1")
+    bb.post_handoff(root, "architecture", "ux.acme", "n2")
+    assert bb.pending_handoffs(root, "architecture")[0]["text"].startswith("ux.acme")
+    assert bb.pending_handoffs(root, "ux")[0]["text"].startswith("prd.acme")
+    assert bb.pending_handoffs(root, "dev-story") == []
 
 
 def test_handoff_waiting_counts_and_consume_once(root):
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n1")
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n2")
-    bb.post_handoff(root, "bmad-architecture", "ux.acme", "n3")
+    bb.post_handoff(root, "ux", "prd.acme", "n1")
+    bb.post_handoff(root, "ux", "prd.acme", "n2")
+    bb.post_handoff(root, "architecture", "ux.acme", "n3")
     waiting = bb.pending_handoff_channels(root)
-    assert waiting == {"bmad-ux": 2, "bmad-architecture": 1}
-    take = bb.consume_alerts(root, "handoff.bmad-ux")
+    assert waiting == {"ux": 2, "architecture": 1}
+    take = bb.consume_alerts(root, "handoff.ux")
     assert len(take) == 2
-    assert bb.pending_handoff_channels(root) == {"bmad-architecture": 1}
+    assert bb.pending_handoff_channels(root) == {"architecture": 1}
 
 
 def test_handoff_requires_to_and_from_key(root):
     assert bb.post_handoff(root, "", "k", "n")["ok"] is False
-    assert bb.post_handoff(root, "bmad-ux", " ", "n")["ok"] is False
+    assert bb.post_handoff(root, "ux", " ", "n")["ok"] is False
 
 
 def test_handoff_survives_rebuild_and_does_not_resurrect(root):
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n1")
+    bb.post_handoff(root, "ux", "prd.acme", "n1")
     os.remove(bb.board_paths(root)["snapshot"])
-    assert len(bb.pending_handoffs(root, "bmad-ux")) == 1  # rebuild keeps it
-    bb.consume_alerts(root, "handoff.bmad-ux")
+    assert len(bb.pending_handoffs(root, "ux")) == 1  # rebuild keeps it
+    bb.consume_alerts(root, "handoff.ux")
     os.remove(bb.board_paths(root)["snapshot"])
-    assert bb.pending_handoffs(root, "bmad-ux") == []  # consumption evented
+    assert bb.pending_handoffs(root, "ux") == []  # consumption evented
 
 
 def test_chain_prd_to_arch_full_handshake(root):
     """The full prd→ux→arch relay on one board."""
     # prd run closes → signals ux
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "PRD final")
+    bb.post_handoff(root, "ux", "prd.acme", "PRD final")
     # ux run opens, sees the signal, consumes it (shake 1)
-    assert bb.pending_handoff_channels(root) == {"bmad-ux": 1}
-    bb.consume_alerts(root, "handoff.bmad-ux")
+    assert bb.pending_handoff_channels(root) == {"ux": 1}
+    bb.consume_alerts(root, "handoff.ux")
     assert bb.pending_handoff_channels(root) == {}
     # ux run closes → signals architecture
-    bb.post_handoff(root, "bmad-architecture", "ux.acme", "UX final")
+    bb.post_handoff(root, "architecture", "ux.acme", "UX final")
     # arch run opens, sees it, consumes (shake 2)
-    assert bb.pending_handoffs(root, "bmad-architecture")[0]["text"].startswith("ux.acme")
-    bb.consume_alerts(root, "handoff.bmad-architecture")
+    assert bb.pending_handoffs(root, "architecture")[0]["text"].startswith("ux.acme")
+    bb.consume_alerts(root, "handoff.architecture")
     assert bb.pending_handoff_channels(root) == {}
 
 
@@ -1540,12 +1540,12 @@ def test_session_start_announces_waiting_relay_handoffs(tmp_path, monkeypatch):
     # delivery-relay signal is announced in the session-start context —
     # announce-only: the signal still waits for its addressed skill.
     audit_mod, _, _ = _engine(monkeypatch, str(tmp_path))
-    bb.post_handoff(str(tmp_path), "bmad-ux", "prd.acme", "PRD final")
+    bb.post_handoff(str(tmp_path), "ux", "prd.acme", "PRD final")
     out = audit_mod.session_start({"cwd": str(tmp_path)})
     assert "PROACTIVE — hand-off waiting" in out["additionalContext"]
-    assert "bmad-ux (1)" in out["additionalContext"]
+    assert "ux (1)" in out["additionalContext"]
     # announce-only invariant preserved at the board level: signal still waits
-    assert len(bb.pending_handoffs(str(tmp_path), "bmad-ux")) == 1
+    assert len(bb.pending_handoffs(str(tmp_path), "ux")) == 1
 
 
 def test_session_start_injects_hot_neighborhood(tmp_path, monkeypatch):
@@ -1570,29 +1570,29 @@ def test_session_start_silent_graph_without_links(tmp_path, monkeypatch):
     assert "Graph —" not in ctx
 
 
-def test_session_start_announces_bmad_help_result_channel(tmp_path, monkeypatch):
-    # bmad-help routes the claim to the operator, it never produces — its
+def test_session_start_announces_metodoloji_help_result_channel(tmp_path, monkeypatch):
+    # help routes the claim to the operator, it never produces — its
     # result-reporting channel must still surface or the baton rots silently.
     audit_mod, _, _ = _engine(monkeypatch, str(tmp_path))
-    bb.post_handoff(str(tmp_path), "bmad-help", "anything", "n")
+    bb.post_handoff(str(tmp_path), "help", "anything", "n")
     out = audit_mod.session_start({"cwd": str(tmp_path)})
-    assert "bmad-help (1)" in out["additionalContext"]
+    assert "help (1)" in out["additionalContext"]
 
 
 def test_session_start_carries_proactive_warning_for_relay_signals(tmp_path, monkeypatch):
     audit_mod, _, _ = _engine(monkeypatch, str(tmp_path))
-    bb.post_handoff(str(tmp_path), "bmad-ux", "prd.acme", "PRD final")
-    bb.post_handoff(str(tmp_path), "bmad-architecture", "ux.acme", "UX final")
+    bb.post_handoff(str(tmp_path), "ux", "prd.acme", "PRD final")
+    bb.post_handoff(str(tmp_path), "architecture", "ux.acme", "UX final")
     ctx = audit_mod.session_start({"cwd": str(tmp_path)})["additionalContext"]
     assert "PROACTIVE" in ctx
     assert "unclaimed" in ctx
-    assert "bmad-ux (1)" in ctx and "bmad-architecture (1)" in ctx
+    assert "ux (1)" in ctx and "architecture (1)" in ctx
 
 
 def test_session_start_no_proactive_warning_when_clear(tmp_path, monkeypatch):
     audit_mod, _, _ = _engine(monkeypatch, str(tmp_path))
-    bb.post_handoff(str(tmp_path), "bmad-ux", "prd.acme", "PRD final")
-    bb.consume_alerts(str(tmp_path), "handoff.bmad-ux")  # handshake completed
+    bb.post_handoff(str(tmp_path), "ux", "prd.acme", "PRD final")
+    bb.consume_alerts(str(tmp_path), "handoff.ux")  # handshake completed
     ctx = audit_mod.session_start({"cwd": str(tmp_path)})["additionalContext"]
     assert "PROACTIVE" not in ctx
     assert "hand-off waiting" not in ctx
@@ -1602,20 +1602,20 @@ def test_session_start_ignores_off_relay_handoffs(tmp_path, monkeypatch):
     # Off-relay receivers stay out of the session-start nudge by design —
     # the CLI (`handoffs` without --skill) is the full waiting table.
     audit_mod, _, _ = _engine(monkeypatch, str(tmp_path))
-    bb.post_handoff(str(tmp_path), "bmad-NOT-a-skill", "eval.x", "n")
+    bb.post_handoff(str(tmp_path), "NOT-a-skill", "eval.x", "n")
     ctx = audit_mod.session_start({"cwd": str(tmp_path)})["additionalContext"]
     assert "PROACTIVE" not in ctx  # off-relay waiting never warns
 
 
 def test_cli_handoff_roundtrip(tmp_path):
-    r = _run_cli(str(tmp_path), "handoff", "--to", "bmad-ux",
+    r = _run_cli(str(tmp_path), "handoff", "--to", "ux",
                  "--from-key", "prd.acme", "--note", "PRD final")
     assert json.loads(r.stdout)["ok"] is True
     r = _run_cli(str(tmp_path), "handoffs")
-    assert json.loads(r.stdout)["waiting"] == {"bmad-ux": 1}
-    r = _run_cli(str(tmp_path), "handoffs", "--skill", "bmad-ux")
+    assert json.loads(r.stdout)["waiting"] == {"ux": 1}
+    r = _run_cli(str(tmp_path), "handoffs", "--skill", "ux")
     assert "prd.acme" in r.stdout
-    r = _run_cli(str(tmp_path), "consume", "--channel", "handoff.bmad-ux")
+    r = _run_cli(str(tmp_path), "consume", "--channel", "handoff.ux")
     assert len(json.loads(r.stdout)["alerts"]) == 1
     r = _run_cli(str(tmp_path), "handoffs")
     assert json.loads(r.stdout)["waiting"] == {}
@@ -1624,7 +1624,7 @@ def test_cli_handoff_roundtrip(tmp_path):
 def test_cli_handoff_requires_to_and_from_key(tmp_path):
     r = _run_cli(str(tmp_path), "handoff", "--to", "", "--from-key", "k")
     assert r.returncode == 1 and json.loads(r.stdout)["ok"] is False
-    r = _run_cli(str(tmp_path), "handoff", "--to", "bmad-ux")  # missing --from-key
+    r = _run_cli(str(tmp_path), "handoff", "--to", "ux")  # missing --from-key
     assert r.returncode != 0  # argparse usage error (rc=2)
     assert not r.stdout.strip()  # no partial output
 
@@ -1643,25 +1643,25 @@ def test_chain_health_idle_when_no_signals(root):
 
 
 def test_chain_health_counts_waiting_and_consumed_per_hop(root):
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n1")
-    bb.consume_alerts(root, "handoff.bmad-ux")          # prd->ux consumed
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n2")
-    bb.consume_alerts(root, "handoff.bmad-ux")
-    bb.post_handoff(root, "bmad-ux", "prd.new", "n3")   # still waiting
-    bb.post_handoff(root, "bmad-architecture", "ux.acme", "n4")  # ux->arch waiting
+    bb.post_handoff(root, "ux", "prd.acme", "n1")
+    bb.consume_alerts(root, "handoff.ux")          # prd->ux consumed
+    bb.post_handoff(root, "ux", "prd.acme", "n2")
+    bb.consume_alerts(root, "handoff.ux")
+    bb.post_handoff(root, "ux", "prd.new", "n3")   # still waiting
+    bb.post_handoff(root, "architecture", "ux.acme", "n4")  # ux->arch waiting
     h = bb.chain_health(root)
     hops = {(hop["from"], hop["to"]): hop for hop in h["chain"]}
-    assert hops[("bmad-prd", "bmad-ux")]["consumed"] == 2
-    assert hops[("bmad-prd", "bmad-ux")]["waiting"] == 1
-    assert hops[("bmad-prd", "bmad-ux")]["status"] == "waiting"
-    assert hops[("bmad-ux", "bmad-architecture")]["waiting"] == 1
-    assert hops[("bmad-architecture", "bmad-spec")]["status"] == "idle"
+    assert hops[("prd", "ux")]["consumed"] == 2
+    assert hops[("prd", "ux")]["waiting"] == 1
+    assert hops[("prd", "ux")]["status"] == "waiting"
+    assert hops[("ux", "architecture")]["waiting"] == 1
+    assert hops[("architecture", "spec")]["status"] == "idle"
     assert h["total_waiting"] == 2
 
 
 def test_chain_health_clear_status_all_consumed(root):
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n1")
-    bb.consume_alerts(root, "handoff.bmad-ux")
+    bb.post_handoff(root, "ux", "prd.acme", "n1")
+    bb.consume_alerts(root, "handoff.ux")
     h = bb.chain_health(root)
     assert h["chain"][0]["status"] == "clear"
     assert h["chain"][0]["waiting"] == 0 and h["chain"][0]["consumed"] == 1
@@ -1674,16 +1674,16 @@ def test_declared_terminal_hop_is_first_class_not_extra(root):
     off-chain 'extra' noise — extra is reserved for genuinely unknown
     receivers. It is also claimable: the gate consumes it like any other hop.
     """
-    bb.post_handoff(root, "bmad-code-review", "story.1-1-x", "dev complete",
-                    sender="bmad-dev-story")
+    bb.post_handoff(root, "code-review", "story.1-1-x", "dev complete",
+                    sender="dev-story")
     h = bb.chain_health(root)
     terminal = [r for r in h["chain"] if r.get("terminal")]
     assert [(r["from"], r["to"]) for r in terminal] == [
-        ("bmad-dev-story", "bmad-code-review")]
+        ("dev-story", "code-review")]
     assert terminal[0]["waiting"] == 1 and terminal[0]["status"] == "waiting"
     assert h["extra"] == [] and h["total_waiting"] == 1
-    assert bb.pending_handoff_channels(root) == {"bmad-code-review": 1}
-    bb.consume_alerts(root, "handoff.bmad-code-review")
+    assert bb.pending_handoff_channels(root) == {"code-review": 1}
+    bb.consume_alerts(root, "handoff.code-review")
     h = bb.chain_health(root)
     assert [r for r in h["chain"] if r.get("terminal")][0]["status"] == "clear"
 
@@ -1693,15 +1693,15 @@ def test_explicit_sender_beats_the_shared_run_key_prefix(root):
     alone mis-credits the dev close-out. An explicit sender wins; a malformed
     one is ignored (fail-open back to the prefix, never trusted verbatim)."""
     text = "story.1-1-x: dev complete"
-    assert bb._signal_sender(text) == "bmad-create-story"
-    assert bb._signal_sender(text, explicit="bmad-dev-story") == "bmad-dev-story"
-    assert bb._signal_sender(text, explicit="not a skill") == "bmad-create-story"
+    assert bb._signal_sender(text) == "create-story"
+    assert bb._signal_sender(text, explicit="dev-story") == "dev-story"
+    assert bb._signal_sender(text, explicit="not a skill") == "create-story"
 
-    bb.post_handoff(root, "bmad-code-review", "story.1-1-x", "dev complete",
-                    sender="bmad-dev-story")
+    bb.post_handoff(root, "code-review", "story.1-1-x", "dev complete",
+                    sender="dev-story")
     h = bb.chain_health(root)
     hops = {(r["from"], r["to"]): r for r in h["chain"]}
-    assert hops[("bmad-dev-story", "bmad-code-review")]["waiting"] == 1
+    assert hops[("dev-story", "code-review")]["waiting"] == 1
     assert h["extra"] == []
 
 
@@ -1709,13 +1709,13 @@ def test_governance_return_edge_is_claimable(root):
     """The loop's return edge (retro → experiment) carries a REAL baton: the
     experiment stage peeks its channel, so a lesson can be claimed instead of
     waiting until it goes stale."""
-    bb.post_handoff(root, "bmad-research-experiment", "retro.4",
+    bb.post_handoff(root, "research-experiment", "retro.4",
                     "lesson: raise the cache TTL")
-    assert len(bb.pending_handoffs(root, "bmad-research-experiment")) == 1
-    bb.consume_alerts(root, "handoff.bmad-research-experiment")
+    assert len(bb.pending_handoffs(root, "research-experiment")) == 1
+    bb.consume_alerts(root, "handoff.research-experiment")
     h = bb.chain_health(root)
     hops = {(r["from"], r["to"]): r for r in h["sub_chains"]["governance"]}
-    assert hops[("bmad-retrospective", "bmad-research-experiment")]["status"] == "clear"
+    assert hops[("retrospective", "research-experiment")]["status"] == "clear"
     assert h["total_waiting"] == 0
 
 
@@ -1724,7 +1724,7 @@ def test_chain_health_surfaces_unknown_receivers_as_extra(root):
     h = bb.chain_health(root)
     assert h["chain"][0]["waiting"] == 0  # ux->arch hop untouched
     assert len(h["extra"]) == 1
-    assert h["extra"][0] == {"from": "bmad-ux", "to": "some-future-skill",
+    assert h["extra"][0] == {"from": "ux", "to": "some-future-skill",
                              "waiting": 1, "consumed": 0, "status": "waiting"}
     assert h["total_waiting"] == 1
 
@@ -1733,26 +1733,26 @@ def test_chain_health_unknown_sender_attributes_and_never_crashes(root):
     # A from-key outside every known namespace (e.g. the QR skill's plain
     # 'quality-record' key) must attribute to 'unknown' — not crash the
     # tuple sort on None.
-    ack = bb.post_handoff(root, "bmad-production-readiness", "quality-record", "QR-001 approved")
+    ack = bb.post_handoff(root, "production-readiness", "quality-record", "QR-001 approved")
     assert ack["ok"] is True
     h = bb.chain_health(root)  # must not raise TypeError
     assert h["ok"] is True
     assert len(h["extra"]) == 1
-    assert h["extra"][0] == {"from": "unknown", "to": "bmad-production-readiness",
+    assert h["extra"][0] == {"from": "unknown", "to": "production-readiness",
                              "waiting": 1, "consumed": 0, "status": "waiting"}
     assert h["total_waiting"] == 1
 
 
 def test_handoff_channel_fits_longest_skill_name(root):
-    # 'handoff.' + bmad-check-implementation-readiness (35 chars) = 43 chars —
-    # the old generic 40-char channel cap truncated the receiver's name out of
+    # 'handoff.' + check-implementation-readiness (30 chars) = 38 chars —
+    # the old generic 32-char channel cap truncated the receiver's name out of
     # its own reach (pending_handoffs never matched, stop never saw the stage).
-    long_skill = "bmad-check-implementation-readiness"
-    assert len(long_skill) > 32  # guards the cap at the source
+    long_skill = "check-implementation-readiness"
+    assert len(f"handoff.{long_skill}") > 32  # guards the cap at the source
     bb.post_handoff(root, long_skill, "E-001", "approved")
     assert bb.pending_handoffs(root, long_skill), "signal must reach its own receiver"
     h = bb.chain_health(root)
-    # E- prefix attributes to bmad-research-experiment: first-class
+    # E- prefix attributes to research-experiment: first-class
     # methodology hop now, no longer 'extra'.
     assert h["methodology_chain"][0]["to"] == long_skill
     assert h["methodology_chain"][0]["waiting"] == 1
@@ -1762,9 +1762,9 @@ def test_handoff_channel_fits_longest_skill_name(root):
 
 
 def test_chain_health_consumption_is_not_double_counted(root):
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n1")
-    bb.consume_alerts(root, "handoff.bmad-ux")
-    bb.consume_alerts(root, "handoff.bmad-ux")  # second consume of empty channel
+    bb.post_handoff(root, "ux", "prd.acme", "n1")
+    bb.consume_alerts(root, "handoff.ux")
+    bb.consume_alerts(root, "handoff.ux")  # second consume of empty channel
     h = bb.chain_health(root)
     assert h["chain"][0]["consumed"] == 1  # not 2
 
@@ -1772,28 +1772,28 @@ def test_chain_health_consumption_is_not_double_counted(root):
 def test_chain_health_methodology_relay_first_class(root):
     """METHODOLOGY_CHAIN is a first-class ordered relay (E->IR->SP->S->QR->PR),
     not just prefix attribution under 'extra'."""
-    bb.post_handoff(root, "bmad-check-implementation-readiness", "E-001", "approved")
-    bb.post_handoff(root, "bmad-sprint-planning", "IR-2026-01-01", "READY")
-    bb.consume_alerts(root, "handoff.bmad-sprint-planning")
+    bb.post_handoff(root, "check-implementation-readiness", "E-001", "approved")
+    bb.post_handoff(root, "sprint-planning", "IR-2026-01-01", "READY")
+    bb.consume_alerts(root, "handoff.sprint-planning")
     h = bb.chain_health(root)
     assert len(h["methodology_chain"]) == 5
     hops = {(hop["from"], hop["to"]): hop for hop in h["methodology_chain"]}
-    assert ("bmad-research-experiment",
-            "bmad-check-implementation-readiness") in hops
-    assert hops[("bmad-research-experiment",
-                 "bmad-check-implementation-readiness")]["waiting"] == 1
-    assert hops[("bmad-research-experiment",
-                 "bmad-check-implementation-readiness")]["status"] == "waiting"
+    assert ("research-experiment",
+            "check-implementation-readiness") in hops
+    assert hops[("research-experiment",
+                 "check-implementation-readiness")]["waiting"] == 1
+    assert hops[("research-experiment",
+                 "check-implementation-readiness")]["status"] == "waiting"
     # sprint-planning hop: one consumed, none waiting -> clear
-    assert hops[("bmad-check-implementation-readiness",
-                 "bmad-sprint-planning")]["consumed"] == 1
-    assert hops[("bmad-check-implementation-readiness",
-                 "bmad-sprint-planning")]["waiting"] == 0
-    assert hops[("bmad-check-implementation-readiness",
-                 "bmad-sprint-planning")]["status"] == "clear"
+    assert hops[("check-implementation-readiness",
+                 "sprint-planning")]["consumed"] == 1
+    assert hops[("check-implementation-readiness",
+                 "sprint-planning")]["waiting"] == 0
+    assert hops[("check-implementation-readiness",
+                 "sprint-planning")]["status"] == "clear"
     assert h["total_waiting"] == 1
     # no methodology signal leaks into extra
-    assert all(e["to"] != "bmad-sprint-planning" for e in h["extra"])
+    assert all(e["to"] != "sprint-planning" for e in h["extra"])
 
 
 def test_methodology_relay_end_to_end_pins_proactive_path(tmp_path, monkeypatch):
@@ -1817,26 +1817,26 @@ def test_methodology_relay_end_to_end_pins_proactive_path(tmp_path, monkeypatch)
 
     # E closes: bind the run key, signal readiness
     bb.write_key(root, "E-013", "APPROVED: m=1.0")
-    bb.post_handoff(root, "bmad-check-implementation-readiness", "E-013", "approved")
+    bb.post_handoff(root, "check-implementation-readiness", "E-013", "approved")
 
     for skill, run_key, to_skill in (
-            ("bmad-check-implementation-readiness", "IR-1", "bmad-sprint-planning"),
-            ("bmad-sprint-planning", "SP-1", "bmad-create-story")):
+            ("check-implementation-readiness", "IR-1", "sprint-planning"),
+            ("sprint-planning", "SP-1", "create-story")):
         assert len(bb.pending_handoffs(root, skill)) == 1   # peek
         bb.consume_alerts(root, f"handoff.{skill}")         # consume IS the shake
         bb.write_key(root, run_key, "stage close-out")      # bind + relay mirror
         bb.post_handoff(root, to_skill, run_key, "next stage")
 
     # S (the bridge) fans out: delivery (dev-story) + methodology (QR)
-    bb.consume_alerts(root, "handoff.bmad-create-story")
+    bb.consume_alerts(root, "handoff.create-story")
     bb.write_key(root, "story.EX-9", "context ready")
-    bb.post_handoff(root, "bmad-dev-story", "story.EX-9", "ready-for-dev")
-    bb.post_handoff(root, "bmad-quality-record", "story.EX-9", "queued for QR")
+    bb.post_handoff(root, "dev-story", "story.EX-9", "ready-for-dev")
+    bb.post_handoff(root, "quality-record", "story.EX-9", "queued for QR")
 
-    bb.consume_alerts(root, "handoff.bmad-quality-record")
+    bb.consume_alerts(root, "handoff.quality-record")
     bb.write_key(root, "QR-1", "APPROVED")
-    bb.post_handoff(root, "bmad-production-readiness", "QR-1", "approved")
-    bb.consume_alerts(root, "handoff.bmad-production-readiness")
+    bb.post_handoff(root, "production-readiness", "QR-1", "approved")
+    bb.consume_alerts(root, "handoff.production-readiness")
     bb.write_key(root, "PR-1", "READY")
 
     h = bb.chain_health(root)
@@ -1844,7 +1844,7 @@ def test_methodology_relay_end_to_end_pins_proactive_path(tmp_path, monkeypatch)
                for hop in h["methodology_chain"])
     # only unclaimed baton left is the bridge's delivery fan-out
     assert [f"{x['from']}->{x['to']}" for x in h["chain"] if x["waiting"]] == [
-        "bmad-create-story->bmad-dev-story"]
+        "create-story->dev-story"]
     # the relay mirror shows the chain position in E→IR→SP→S→QR→PR order
     assert list(bb.compact_context(root)["methodology"].keys()) == [
         "E", "IR", "SP", "S", "QR", "PR"]
@@ -1853,22 +1853,22 @@ def test_methodology_relay_end_to_end_pins_proactive_path(tmp_path, monkeypatch)
     # SIGNAL, not health (verdict stays HEALTHY while the relay waits)
     assert d["verdict"] == "HEALTHY"
     assert d["checks"]["chain"]["verdict"] == "SIGNAL"
-    assert any("bmad-create-story->bmad-dev-story" in w for w in d["signal_warnings"])
+    assert any("create-story->dev-story" in w for w in d["signal_warnings"])
 
     # proactive surfaces: a waiting methodology baton is announced, not consumed
-    bb.post_handoff(root, "bmad-quality-record", "S-9", "second story queued")
+    bb.post_handoff(root, "quality-record", "S-9", "second story queued")
     out = stop_mod.stop({"cwd": root, "hook_event_name": "Stop"})
     assert "PROACTIVE — hand-off waiting" in out["reason"]
-    assert "bmad-quality-record (1)" in out["reason"]
+    assert "quality-record (1)" in out["reason"]
     ss = audit_mod.session_start({"cwd": root})["additionalContext"]
     assert "PROACTIVE — hand-off waiting" in ss
-    assert "bmad-quality-record (1)" in ss
-    assert len(bb.pending_handoffs(root, "bmad-quality-record")) == 1  # untouched
+    assert "quality-record (1)" in ss
+    assert len(bb.pending_handoffs(root, "quality-record")) == 1  # untouched
 
     # every shake complete → PROACTIVE nudge quiet, doctor healthy; the
     # chain progress stays visible (read-only relay position, not a nudge)
-    bb.consume_alerts(root, "handoff.bmad-quality-record")
-    bb.consume_alerts(root, "handoff.bmad-dev-story")
+    bb.consume_alerts(root, "handoff.quality-record")
+    bb.consume_alerts(root, "handoff.dev-story")
     ss2 = audit_mod.session_start({"cwd": root})["additionalContext"]
     assert ss2.startswith(
         "METODOLOJI session started. Record chain: E → IR → SP → S → QR → PR.")
@@ -1881,12 +1881,12 @@ def test_methodology_relay_end_to_end_pins_proactive_path(tmp_path, monkeypatch)
 def test_chain_health_stale_escalation_runtime_path(root):
     """Stale escalation is computed off the real event log (chain_health),
     not a manually aged dict — the Stop/session_start path calls this."""
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "fresh")
+    bb.post_handoff(root, "ux", "prd.acme", "fresh")
     old = bb.HANDOFF_SIGNAL_TTL_SECONDS + 3600
     import time as _time
     h = bb.chain_health(root, now=_time.time() + old)
     assert len(h["stale"]) == 1
-    assert h["stale"][0]["to"] == "bmad-ux"
+    assert h["stale"][0]["to"] == "ux"
     assert h["stale"][0]["age_seconds"] >= int(old)
     # doctor on the same board (fresh now): no stale yet. A genuinely old
     # signal (backdated event AND snapshot ts — TD-014: snapshot is the
@@ -1908,23 +1908,23 @@ def test_chain_health_stale_escalation_runtime_path(root):
     with open(paths["snapshot"], encoding="utf-8") as f:
         _snap = _json.load(f)
     for _a in _snap.get("alerts", []):
-        if _a.get("channel") == "handoff.bmad-ux":
+        if _a.get("channel") == "handoff.ux":
             _a["ts"] = _old
     with open(paths["snapshot"], "w", encoding="utf-8") as f:
         _json.dump(_snap, f)
     d = bb.doctor(root)
     assert any("STALE" in w for w in d["warnings"])
     assert d["checks"]["chain"]["stale"] != []
-    assert d["checks"]["chain"]["stale"][0]["to"] == "bmad-ux"
+    assert d["checks"]["chain"]["stale"][0]["to"] == "ux"
 
 
 def test_chain_health_bridge_fanout_first_class(root):
     """create-story -> quality-record is the documented bridge fan-out and a
     first-class methodology hop (S->QR): it must NOT leak into 'extra'."""
-    bb.post_handoff(root, "bmad-quality-record", "S-001", "queued")
+    bb.post_handoff(root, "quality-record", "S-001", "queued")
     h = bb.chain_health(root)
     hops = {(hop["from"], hop["to"]): hop for hop in h["methodology_chain"]}
-    assert hops[("bmad-create-story", "bmad-quality-record")]["waiting"] == 1
+    assert hops[("create-story", "quality-record")]["waiting"] == 1
     assert h["extra"] == []
     assert h["total_waiting"] == 1
 
@@ -1947,8 +1947,8 @@ def test_chain_adjacent_is_known_but_relay_free():
     'extra' noise and its skills are lint-checked — but it declares no hop: a
     tool that produced a chain hop would be a wiring bug (installers build
     modules, not methodology records). Every name must be a real skill."""
-    assert "bmad-help" in bb.CHAIN_ADJACENT
-    assert "bmad-workflow-builder" in bb.CHAIN_ADJACENT
+    assert "help" in bb.CHAIN_ADJACENT
+    assert "workflow-builder" in bb.CHAIN_ADJACENT
     assert not (bb.CHAIN_ADJACENT & set(bb.sub_chain_skills()))  # disjoint from relays
     for skill in bb.CHAIN_ADJACENT:
         assert (Path(bb.__file__).parents[3] / "skills" / skill
@@ -1960,14 +1960,14 @@ def test_chain_adjacent_signals_surface_not_extra_noise(root):
     first-class diagnostic data: it surfaces in chain-health under a
     'chain-adjacent' sender row and in the session-start nudge — it is NOT
     'extra' noise. Only genuinely unknown receivers land in 'extra'."""
-    bb.post_handoff(root, "bmad-eval-runner", "eval.x", "eval done")
-    bb.post_handoff(root, "bmad-NOT-a-skill", "x.y", "unknown")
+    bb.post_handoff(root, "eval-runner", "eval.x", "eval done")
+    bb.post_handoff(root, "NOT-a-skill", "x.y", "unknown")
     h = bb.chain_health(root)
     adjacent = {e["to"]: e for e in h["extra"] if e["from"] == "chain-adjacent"}
-    assert adjacent["bmad-eval-runner"]["waiting"] == 1
+    assert adjacent["eval-runner"]["waiting"] == 1
     unknown = {e["to"]: e for e in h["extra"] if e["from"] == "unknown"}
-    assert unknown["bmad-NOT-a-skill"]["waiting"] == 1
-    assert bb.pending_handoff_channels(root) == {"bmad-eval-runner": 1}
+    assert unknown["NOT-a-skill"]["waiting"] == 1
+    assert bb.pending_handoff_channels(root) == {"eval-runner": 1}
 
 
 def test_sub_chain_signals_are_first_class_not_extra(root):
@@ -1975,26 +1975,26 @@ def test_sub_chain_signals_are_first_class_not_extra(root):
     and never as off-chain 'extra' noise — the same guarantee the delivery and
     methodology relays give. It is also NOT part of the E→IR→SP→S→QR→PR
     relay, so it must not stamp a methodology position."""
-    bb.post_handoff(root, "bmad-code-review", "quickdev.3-2-digest", "quick-dev done")
+    bb.post_handoff(root, "code-review", "quickdev.3-2-digest", "quick-dev done")
     h = bb.chain_health(root)
     hops = {(hop["from"], hop["to"]): hop for hop in h["sub_chains"]["alt_dev"]}
-    assert hops[("bmad-quick-dev", "bmad-code-review")]["waiting"] == 1
-    assert hops[("bmad-quick-dev", "bmad-code-review")]["status"] == "waiting"
+    assert hops[("quick-dev", "code-review")]["waiting"] == 1
+    assert hops[("quick-dev", "code-review")]["status"] == "waiting"
     assert h["extra"] == []
     assert h["total_waiting"] == 1
     # the sender attributes via its run-key namespace, not as 'unknown'
-    assert bb._signal_sender("quickdev.3-2-digest: quick-dev done") == "bmad-quick-dev"
-    assert bb._signal_sender("devauto.slug: dev-auto done") == "bmad-dev-auto"
+    assert bb._signal_sender("quickdev.3-2-digest: quick-dev done") == "quick-dev"
+    assert bb._signal_sender("devauto.slug: dev-auto done") == "dev-auto"
 
 
 
 def test_sub_chain_hop_drains_when_consumed(root):
-    bb.post_handoff(root, "bmad-code-review", "devauto.slug", "dev-auto done")
-    bb.consume_alerts(root, "handoff.bmad-code-review")
+    bb.post_handoff(root, "code-review", "devauto.slug", "dev-auto done")
+    bb.consume_alerts(root, "handoff.code-review")
     h = bb.chain_health(root)
     hops = {(hop["from"], hop["to"]): hop for hop in h["sub_chains"]["alt_dev"]}
-    assert hops[("bmad-dev-auto", "bmad-code-review")]["consumed"] == 1
-    assert hops[("bmad-dev-auto", "bmad-code-review")]["status"] == "clear"
+    assert hops[("dev-auto", "code-review")]["consumed"] == 1
+    assert hops[("dev-auto", "code-review")]["status"] == "clear"
     assert h["total_waiting"] == 0
 
 
@@ -2003,21 +2003,21 @@ def test_governance_sub_chain_closes_the_methodology_loop(root):
     retrospective hands its lessons back to the experiment origin, and a course
     correction lands on sprint planning, which owns the backlog. Both surface
     under their own phase (never as off-chain 'extra')."""
-    bb.post_handoff(root, "bmad-research-experiment", "retro.4", "retro complete")
-    bb.post_handoff(root, "bmad-sprint-planning", "change.2026-09-17",
+    bb.post_handoff(root, "research-experiment", "retro.4", "retro complete")
+    bb.post_handoff(root, "sprint-planning", "change.2026-09-17",
                     "Sprint change proposal: Major scope")
     h = bb.chain_health(root)
     hops = {(hop["from"], hop["to"]): hop for hop in h["sub_chains"]["governance"]}
-    assert hops[("bmad-retrospective", "bmad-research-experiment")]["waiting"] == 1
-    assert hops[("bmad-correct-course", "bmad-sprint-planning")]["waiting"] == 1
+    assert hops[("retrospective", "research-experiment")]["waiting"] == 1
+    assert hops[("correct-course", "sprint-planning")]["waiting"] == 1
     assert h["extra"] == []
     assert h["total_waiting"] == 2
     # a governance hop re-enters at an existing relay skill; it must NOT be
     # counted as an extra position in the E→IR→SP→S→QR→PR relay itself
     assert not [k for k in bb.read_board(root)["keys"]
                 if k.startswith("methodology.last_")]
-    assert bb._signal_sender("retro.4: done") == "bmad-retrospective"
-    assert bb._signal_sender("change.2026-09-17: proposal") == "bmad-correct-course"
+    assert bb._signal_sender("retro.4: done") == "retrospective"
+    assert bb._signal_sender("change.2026-09-17: proposal") == "correct-course"
 
 
 # ==============================================================================
@@ -2078,14 +2078,14 @@ def test_scenario_full_chain_prd_to_deploy_signals_flow(tmp_path, monkeypatch):
     #       architecture → spec → epics → story. Each run key is the skill's
     #       own (`prd.<slug>`, `ux.<slug>`, …); each baton waits exactly one
     #       handshake and drains on consume.
-    prev = "bmad-prd"
+    prev = "prd"
     for key, to, note in [
-        ("prd.acme", "bmad-ux", "PRD final — see prd.md"),
-        ("ux.acme", "bmad-architecture", "UX final — DESIGN.md/EXPERIENCE.md"),
-        ("architecture.acme", "bmad-spec", "Spine final — 4 ADs adopted"),
-        ("spec.acme", "bmad-create-epics-and-stories",
+        ("prd.acme", "ux", "PRD final — see prd.md"),
+        ("ux.acme", "architecture", "UX final — DESIGN.md/EXPERIENCE.md"),
+        ("architecture.acme", "spec", "Spine final — 4 ADs adopted"),
+        ("spec.acme", "create-epics-and-stories",
          "SPEC.md final — 5 capabilities"),
-        ("epics.acme", "bmad-create-story",
+        ("epics.acme", "create-story",
          "epics.md final — start with Epic 1 Story 1"),
     ]:
         mirror(key, note, to, note)
@@ -2098,39 +2098,39 @@ def test_scenario_full_chain_prd_to_deploy_signals_flow(tmp_path, monkeypatch):
     # 6. The bridge: create-story's close-out is ONE heartbeat with TWO
     #    signals — dev gets the story, quality-record queues the QR.
     story = "story.1-1-auth"
-    mirror(story, "context ready — story file final", "bmad-dev-story",
+    mirror(story, "context ready — story file final", "dev-story",
            "story ready-for-dev — file: docs/stories/1-1-auth.md")
-    mirror(story, "context ready — story file final", "bmad-quality-record",
+    mirror(story, "context ready — story file final", "quality-record",
            "story 1-1-auth queued — create the QR record once review/done")
-    assert hop("bmad-create-story", "bmad-dev-story")["waiting"] == 1
-    assert hop("bmad-create-story", "bmad-quality-record")["waiting"] == 1
+    assert hop("create-story", "dev-story")["waiting"] == 1
+    assert hop("create-story", "quality-record")["waiting"] == 1
     assert "1-1-auth" in bb.read_board(root)["keys"][
         "methodology.last_story"]["value"]
     audit_mod, _, _ = _engine(monkeypatch, root)
     ctx = audit_mod.session_start({"cwd": root})["additionalContext"]
     assert "PROACTIVE — hand-off waiting" in ctx
-    assert "bmad-dev-story (1)" in ctx and "bmad-quality-record (1)" in ctx
-    handshake("bmad-dev-story")
-    handshake("bmad-quality-record")
+    assert "dev-story (1)" in ctx and "quality-record (1)" in ctx
+    handshake("dev-story")
+    handshake("quality-record")
 
     # 7. The terminal gate: dev-story hands off with --sender, because `story.`
     #    is create-story's namespace too — without the stamp the baton would
     #    land in 'extra' as an unknown sender instead of the declared hop.
     mirror(story, "dev complete — story in review, QR created",
-           "bmad-code-review",
+           "code-review",
            "Dev complete — story 1-1-auth in review, QR created",
-           sender="bmad-dev-story")
-    gate = hop("bmad-dev-story", "bmad-code-review")
+           sender="dev-story")
+    gate = hop("dev-story", "code-review")
     assert gate["waiting"] == 1 and gate.get("terminal") is True
     assert bb.chain_health(root)["extra"] == []  # attributed, not orphaned
-    handshake("bmad-code-review")
+    handshake("code-review")
 
     # 8-9. The methodology relay closes: QR approval hands off to production
     #      readiness; the PR heartbeat is write-only — the deploy is the end.
     mirror("QR-001", "APPROVED for S-001 — record: docs/quality/QR-001.md",
-           "bmad-production-readiness",
+           "production-readiness",
            "QR-001 approved for S-001. Ready for production readiness check.")
-    handshake("bmad-production-readiness")
+    handshake("production-readiness")
     out = json.loads(_run_cli(root, "mirror", "--key", "PR-2026-09-18",
                               "--value",
                               "READY: v1.0.0 — record: docs/deployment/PR-001.md").stdout)
@@ -2146,8 +2146,8 @@ def test_scenario_full_chain_prd_to_deploy_signals_flow(tmp_path, monkeypatch):
     # waiting) — 'clear' would mean a handshake happened, which it did not.
     assert not any(r["waiting"] for r in h["methodology_chain"])
     by_pair = {(r["from"], r["to"]): r for r in h["methodology_chain"]}
-    assert by_pair[("bmad-create-story", "bmad-quality-record")]["status"] == "clear"
-    assert by_pair[("bmad-quality-record", "bmad-production-readiness")]["status"] == "clear"
+    assert by_pair[("create-story", "quality-record")]["status"] == "clear"
+    assert by_pair[("quality-record", "production-readiness")]["status"] == "clear"
     progress = bb.doctor(root)["checks"]["methodology"]["progress"]
     assert progress["S"].startswith("story.1-1-auth")
     assert progress["QR"].startswith("QR-001")
@@ -2180,60 +2180,60 @@ def test_scenario_discovery_fan_in_converges_on_the_prd_entry(tmp_path, monkeypa
         ("research.tech.relay-stack", "tech synthesis — see research/tech.md"),
     ]
     for key, value in sources:
-        mirror(key, value, "bmad-product-brief", f"{value}")
+        mirror(key, value, "product-brief", f"{value}")
 
     # the discovery sub-chain holds all five; ONE receiver accumulates them
-    sender_of = {"brainstorm.": "bmad-brainstorming",
-                 "forge.": "bmad-forge-idea",
-                 "research.market.": "bmad-market-research",
-                 "research.domain.": "bmad-domain-research",
-                 "research.tech.": "bmad-technical-research"}
+    sender_of = {"brainstorm.": "brainstorming",
+                 "forge.": "forge-idea",
+                 "research.market.": "market-research",
+                 "research.domain.": "domain-research",
+                 "research.tech.": "technical-research"}
     h = bb.chain_health(root)
     hops = {(r["from"], r["to"]): r for r in h["sub_chains"]["discovery"]}
     for key, _ in sources:
         sender = sender_of[next(p for p in sender_of if key.startswith(p))]
-        assert hops[(sender, "bmad-product-brief")]["waiting"] == 1
+        assert hops[(sender, "product-brief")]["waiting"] == 1
     assert h["extra"] == []
-    assert bb.pending_handoff_channels(root) == {"bmad-product-brief": 5}
+    assert bb.pending_handoff_channels(root) == {"product-brief": 5}
 
     # session_start announces the pile, then the brief run claims it in ONE
     # handshake — the channel drains whole, five hops clear at once
     audit_mod, _, _ = _engine(monkeypatch, root)
     ctx = audit_mod.session_start({"cwd": root})["additionalContext"]
-    assert "bmad-product-brief (5)" in ctx
+    assert "product-brief (5)" in ctx
     peek = json.loads(_run_cli(
-        root, "handoffs", "--skill", "bmad-product-brief").stdout)
+        root, "handoffs", "--skill", "product-brief").stdout)
     texts = sorted(h["text"] for h in peek["handoffs"])
     assert len(texts) == 5
     assert all(texts[i].startswith(key)
                for i, (key, _) in enumerate(sorted(sources)))
-    _run_cli(root, "consume", "--channel", "handoff.bmad-product-brief")
+    _run_cli(root, "consume", "--channel", "handoff.product-brief")
     h = bb.chain_health(root)
     assert h["total_waiting"] == 0
     # the five exercised hops are clear; the untouched CIS facilitator hops
     # report idle (no handshake happened there — 'clear' would be a lie)
-    exercised = {(s, "bmad-product-brief") for s in sender_of.values()}
+    exercised = {(s, "product-brief") for s in sender_of.values()}
     for r in h["sub_chains"]["discovery"]:
         pair = (r["from"], r["to"])
         assert r["status"] == ("clear" if pair in exercised else "idle")
 
     # --- 2. the merge at the chain entry: brief + PRFAQ's direct line --------
     mirror("brief.relay-product", "brief hardened — see brief.md",
-           "bmad-prd", "brief final — the five discovery inputs are folded in")
+           "prd", "brief final — the five discovery inputs are folded in")
     mirror("prfaq.relay-product", "verdict: GO — see prfaq.md",
-           "bmad-prd", "PRFAQ verdict — pull the market framing from prfaq.md")
-    assert bb.pending_handoff_channels(root) == {"bmad-prd": 2}
+           "prd", "PRFAQ verdict — pull the market framing from prfaq.md")
+    assert bb.pending_handoff_channels(root) == {"prd": 2}
     ctx = audit_mod.session_start({"cwd": root})["additionalContext"]
-    assert "bmad-prd (2)" in ctx
-    _run_cli(root, "consume", "--channel", "handoff.bmad-prd")
+    assert "prd (2)" in ctx
+    _run_cli(root, "consume", "--channel", "handoff.prd")
 
     # --- 3. the merged entry hands off into the canonical chain --------------
-    mirror("prd.relay-product", "PRD final — see prd.md", "bmad-ux",
+    mirror("prd.relay-product", "PRD final — see prd.md", "ux",
            "PRD final — see prd.md; discovery findings live in the brief")
     hop = next(r for r in bb.chain_health(root)["chain"]
-               if (r["from"], r["to"]) == ("bmad-prd", "bmad-ux"))
+               if (r["from"], r["to"]) == ("prd", "ux"))
     assert hop["waiting"] == 1
-    _run_cli(root, "consume", "--channel", "handoff.bmad-ux")
+    _run_cli(root, "consume", "--channel", "handoff.ux")
 
     # everything landed: board drained, discovery stamped no methodology
     # position (brainstorm./forge./brief./prfaq./research.* are not stage
@@ -2250,48 +2250,48 @@ def test_scenario_discovery_fan_in_converges_on_the_prd_entry(tmp_path, monkeypa
 def test_sub_chain_receivers_surface_in_pending_channels(root):
     """Session-start routing follows the registry: a waiting brief (discovery
     fan-in) and a waiting review gate (alt-dev fan-in) are both announced."""
-    bb.post_handoff(root, "bmad-product-brief", "brainstorm.topic", "final")
-    bb.post_handoff(root, "bmad-code-review", "quickdev.x", "done")
-    assert bb.pending_handoff_channels(root) == {"bmad-product-brief": 1,
-                                                "bmad-code-review": 1}
-    assert bb.sub_chain_skills() >= {"bmad-product-brief", "bmad-code-review",
-                                     "bmad-quick-dev", "bmad-dev-auto"}
+    bb.post_handoff(root, "product-brief", "brainstorm.topic", "final")
+    bb.post_handoff(root, "code-review", "quickdev.x", "done")
+    assert bb.pending_handoff_channels(root) == {"product-brief": 1,
+                                                "code-review": 1}
+    assert bb.sub_chain_skills() >= {"product-brief", "code-review",
+                                     "quick-dev", "dev-auto"}
 
 
 def test_doctor_lists_sub_chain_waiting_hops(root):
     """doctor aggregates waiting hops from EVERY declared relay, sub-chains
     included — adding a phase needs no diagnostic change. A waiting baton is
     the designed post-close state: it is SIGNAL, not a health warning."""
-    bb.post_handoff(root, "bmad-code-review", "quickdev.x", "done")
+    bb.post_handoff(root, "code-review", "quickdev.x", "done")
     d = bb.doctor(root)
     hops = d["checks"]["chain"]["waiting_hops"]
-    assert any(h["from"] == "bmad-quick-dev" and h["to"] == "bmad-code-review"
+    assert any(h["from"] == "quick-dev" and h["to"] == "code-review"
                for h in hops)
     assert d["checks"]["chain"]["total_waiting"] == 1
     assert d["checks"]["chain"]["verdict"] == "SIGNAL"
     assert d["checks"]["chain"]["status"] == "signal"
-    assert any("bmad-quick-dev->bmad-code-review" in w for w in d["signal_warnings"])
-    assert not any("bmad-quick-dev->bmad-code-review" in w for w in d["warnings"])
+    assert any("quick-dev->code-review" in w for w in d["signal_warnings"])
+    assert not any("quick-dev->code-review" in w for w in d["warnings"])
     assert d["verdict"] == "HEALTHY"
 
 
 def test_chain_methodology_end_to_end_full_handshake(root):
     """The full E->IR->SP->S->QR->PR relay on one board: every hop posts,
     peeks and consumes in order; methodology_chain drains to clear."""
-    bb.post_handoff(root, "bmad-check-implementation-readiness", "E-001", "approved")
-    assert bb.pending_handoff_channels(root) == {"bmad-check-implementation-readiness": 1}
-    bb.consume_alerts(root, "handoff.bmad-check-implementation-readiness")
-    bb.post_handoff(root, "bmad-sprint-planning", "IR-2026-01-01", "READY")
-    assert bb.pending_handoffs(root, "bmad-sprint-planning")[0]["text"].startswith("IR-2026-01-01")
-    bb.consume_alerts(root, "handoff.bmad-sprint-planning")
-    bb.post_handoff(root, "bmad-create-story", "SP-2026-01-01", "queue ready")
-    bb.consume_alerts(root, "handoff.bmad-create-story")
-    bb.post_handoff(root, "bmad-dev-story", "story.1-1-x", "ready-for-dev")
-    bb.post_handoff(root, "bmad-quality-record", "story.1-1-x", "queued")
-    bb.consume_alerts(root, "handoff.bmad-dev-story")
-    bb.consume_alerts(root, "handoff.bmad-quality-record")
-    bb.post_handoff(root, "bmad-production-readiness", "QR-001", "approved")
-    bb.consume_alerts(root, "handoff.bmad-production-readiness")
+    bb.post_handoff(root, "check-implementation-readiness", "E-001", "approved")
+    assert bb.pending_handoff_channels(root) == {"check-implementation-readiness": 1}
+    bb.consume_alerts(root, "handoff.check-implementation-readiness")
+    bb.post_handoff(root, "sprint-planning", "IR-2026-01-01", "READY")
+    assert bb.pending_handoffs(root, "sprint-planning")[0]["text"].startswith("IR-2026-01-01")
+    bb.consume_alerts(root, "handoff.sprint-planning")
+    bb.post_handoff(root, "create-story", "SP-2026-01-01", "queue ready")
+    bb.consume_alerts(root, "handoff.create-story")
+    bb.post_handoff(root, "dev-story", "story.1-1-x", "ready-for-dev")
+    bb.post_handoff(root, "quality-record", "story.1-1-x", "queued")
+    bb.consume_alerts(root, "handoff.dev-story")
+    bb.consume_alerts(root, "handoff.quality-record")
+    bb.post_handoff(root, "production-readiness", "QR-001", "approved")
+    bb.consume_alerts(root, "handoff.production-readiness")
     h = bb.chain_health(root)
     assert h["total_waiting"] == 0
     assert all(hop["status"] == "clear" for hop in h["methodology_chain"])
@@ -2303,7 +2303,7 @@ def test_cli_chain_health(tmp_path):
     r = _run_cli(str(tmp_path), "chain-health")
     h = json.loads(r.stdout)
     assert h["ok"] is True and len(h["chain"]) == 6 + len(bb.CHAIN_TERMINAL)
-    _run_cli(str(tmp_path), "handoff", "--to", "bmad-ux",
+    _run_cli(str(tmp_path), "handoff", "--to", "ux",
              "--from-key", "prd.acme", "--note", "n")
     r = _run_cli(str(tmp_path), "chain-health")
     h = json.loads(r.stdout)
@@ -2318,10 +2318,10 @@ def test_replace_handoff_corrects_note_in_place(root):
     """The 2026-09-30 opencode session corrected a close-out note by consuming
     the channel and re-posting — the bridge silently disappeared for every
     downstream reader in between. replace_handoff keeps the signal waiting."""
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "PRD final — Q1... no, Q6")
-    r = bb.replace_handoff(root, "bmad-ux", "prd.acme", "PRD final — Q6")
+    bb.post_handoff(root, "ux", "prd.acme", "PRD final — Q1... no, Q6")
+    r = bb.replace_handoff(root, "ux", "prd.acme", "PRD final — Q6")
     assert r["ok"] is True and r["replaced"] is True
-    waiting = bb.pending_handoffs(root, "bmad-ux")
+    waiting = bb.pending_handoffs(root, "ux")
     assert len(waiting) == 1  # the bridge never dropped
     assert waiting[0]["text"] == "prd.acme: PRD final — Q6"
 
@@ -2330,10 +2330,10 @@ def test_replace_handoff_survives_snapshot_rebuild(root):
     """The edit is event-sourced (alert-edit): replay folds it back, so the
     corrected note — not the original — survives a snapshot rebuild."""
     import os
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "typo note")
-    bb.replace_handoff(root, "bmad-ux", "prd.acme", "fixed note")
+    bb.post_handoff(root, "ux", "prd.acme", "typo note")
+    bb.replace_handoff(root, "ux", "prd.acme", "fixed note")
     os.remove(bb.board_paths(root)["snapshot"])
-    waiting = bb.pending_handoffs(root, "bmad-ux")
+    waiting = bb.pending_handoffs(root, "ux")
     assert len(waiting) == 1 and waiting[0]["text"] == "prd.acme: fixed note"
 
 
@@ -2341,19 +2341,19 @@ def test_replace_handoff_with_no_waiting_signal_posts_fresh(root):
     """First-write semantics: a correction against an empty channel posts the
     signal (replaced False). A consumed handshake is never resurrected — a
     replacement must not bring a finished handshake back to waiting."""
-    r = bb.replace_handoff(root, "bmad-ux", "prd.acme", "note")
+    r = bb.replace_handoff(root, "ux", "prd.acme", "note")
     assert r["ok"] is True and r["replaced"] is False
-    assert len(bb.pending_handoffs(root, "bmad-ux")) == 1
-    bb.post_handoff(root, "bmad-spec", "prd.acme", "x")
-    bb.consume_alerts(root, "handoff.bmad-spec")
+    assert len(bb.pending_handoffs(root, "ux")) == 1
+    bb.post_handoff(root, "spec", "prd.acme", "x")
+    bb.consume_alerts(root, "handoff.spec")
     # a consumed handshake is never resurrected: a replace against an empty
     # channel would post fresh — asserted above — so this names a DIFFERENT
-    # key than the consumed one (prd.acme has no waiting bmad-spec signal)
+    # key than the consumed one (prd.acme has no waiting spec signal)
     # and checks the empty-channel path stays first-write, not resurrection.
-    r2 = bb.replace_handoff(root, "bmad-spec", "other.run", "y")
+    r2 = bb.replace_handoff(root, "spec", "other.run", "y")
     assert r2["ok"] is True and r2["replaced"] is False
     # the consumed prd.acme bridge stays consumed; only the fresh signal waits
-    texts = [a["text"] for a in bb.pending_handoffs(root, "bmad-spec")]
+    texts = [a["text"] for a in bb.pending_handoffs(root, "spec")]
     assert texts == ["other.run: y"]
 
 
@@ -2361,24 +2361,24 @@ def test_replace_handoff_keeps_original_ts(root):
     """The corrected signal keeps its original timestamp — staleness/age stays
     truthful instead of resetting on every correction."""
     import time as _time
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "original")
-    original_ts = bb.pending_handoffs(root, "bmad-ux")[0]["ts"]
+    bb.post_handoff(root, "ux", "prd.acme", "original")
+    original_ts = bb.pending_handoffs(root, "ux")[0]["ts"]
     _time.sleep(0.01)
-    bb.replace_handoff(root, "bmad-ux", "prd.acme", "corrected")
-    assert bb.pending_handoffs(root, "bmad-ux")[0]["ts"] == original_ts
+    bb.replace_handoff(root, "ux", "prd.acme", "corrected")
+    assert bb.pending_handoffs(root, "ux")[0]["ts"] == original_ts
 
 
 def test_replace_handoff_cli_roundtrip(tmp_path):
     import json as _json
     cli = (Path(__file__).resolve().parent.parent.parent.parent
            / "hooks" / "scripts" / "blackboard.py")
-    _run_cli(str(tmp_path), "handoff", "--to", "bmad-ux",
+    _run_cli(str(tmp_path), "handoff", "--to", "ux",
              "--from-key", "prd.acme", "--note", "drafting typo")
-    r = _run_cli(str(tmp_path), "handoff-replace", "--to", "bmad-ux",
+    r = _run_cli(str(tmp_path), "handoff-replace", "--to", "ux",
                  "--from-key", "prd.acme", "--note", "corrected note")
     ack = _json.loads(r.stdout)
     assert r.returncode == 0 and ack["ok"] is True and ack["replaced"] is True
-    assert bb.pending_handoffs(str(tmp_path), "bmad-ux")[0]["text"].endswith("corrected note")
+    assert bb.pending_handoffs(str(tmp_path), "ux")[0]["text"].endswith("corrected note")
 
 
 def test_doctor_healthy_on_empty_board(root):
@@ -2406,8 +2406,8 @@ def test_doctor_healthy_on_lived_in_board(root):
     bb.canvas_set(root, "m", "A1", "x")
     bb.list_add(root, "prd.acme.pending", "t")
     bb.link(root, "prd.acme", "arch.acme")
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n")
-    bb.consume_alerts(root, "handoff.bmad-ux")  # complete the shake
+    bb.post_handoff(root, "ux", "prd.acme", "n")
+    bb.consume_alerts(root, "handoff.ux")  # complete the shake
     d = bb.doctor(root)
     assert d["verdict"] == "HEALTHY"
     assert d["checks"]["focus"]["hot"] == "prd.acme"
@@ -2418,7 +2418,7 @@ def test_doctor_healthy_on_lived_in_board(root):
 def test_doctor_drift_treats_an_expired_handoff_as_time_not_divergence(root):
     """E-117: an idle board's expired handoff is pruned by the replay but not
     by the snapshot; the doctor must apply the same TTL before calling drift."""
-    bb.post_alert(root, "handoff.bmad-ux", "handoff", "E-999: signal")
+    bb.post_alert(root, "handoff.ux", "handoff", "E-999: signal")
     paths = bb.board_paths(root)
     old = time.time() - (bb.HANDOFF_SIGNAL_TTL_SECONDS + 3600)
     snap_path = pathlib.Path(paths["snapshot"])
@@ -2502,7 +2502,7 @@ def test_doctor_warns_on_unclaimed_handoffs(root):
     2026-09-30 PRD close-out surfaced NEEDS ATTENTION whose only warning was
     its own deliberate hand-off. Waiting signals are report-only
     (signal_warnings + chain verdict SIGNAL) — verdict stays HEALTHY."""
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n")
+    bb.post_handoff(root, "ux", "prd.acme", "n")
     d = bb.doctor(root)
     assert d["verdict"] == "HEALTHY"  # a deliberate signal is not a health failure
     assert d["checks"]["chain"]["verdict"] == "SIGNAL"
@@ -2514,7 +2514,7 @@ def test_doctor_stale_signal_is_health_warning(root):
     """Stale (TTL-expired) batons DO poison the verdict — a >24h unclaimed
     signal means a crashed/hung skill, unlike a fresh deliberate hand-off."""
     import time as _time
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "n")
+    bb.post_handoff(root, "ux", "prd.acme", "n")
     _old = _time.time() - (bb.HANDOFF_SIGNAL_TTL_SECONDS + 7200)
     paths = bb.board_paths(root)
     with open(paths["events"], encoding="utf-8") as f:
@@ -2527,7 +2527,7 @@ def test_doctor_stale_signal_is_health_warning(root):
     with open(paths["snapshot"], encoding="utf-8") as f:
         snap = json.load(f)
     for a in snap.get("alerts", []):
-        if a.get("channel") == "handoff.bmad-ux":
+        if a.get("channel") == "handoff.ux":
             a["ts"] = _old
     with open(paths["snapshot"], "w", encoding="utf-8") as f:
         json.dump(snap, f)
@@ -2545,12 +2545,12 @@ def test_hot_run_key_write_stamps_watcher(root):
     touches (record_watcher's producer side). Bridge keys stamp nothing."""
     ack = bb.write_key(root, "prd.acme", "PRD v1 discovery", type_="state", hot=True)
     assert ack["ok"] is True
-    assert "bmad-prd" in ack.get("watchers", [])
+    assert "prd" in ack.get("watchers", [])
     board = bb.read_board(root)
-    assert "bmad-prd" in board["watchers"]
+    assert "prd" in board["watchers"]
     # event-sourced: the stamp survives a snapshot rebuild
     os.remove(bb.board_paths(root)["snapshot"])
-    assert "bmad-prd" in bb.read_board(root)["watchers"]
+    assert "prd" in bb.read_board(root)["watchers"]
 
 
 def test_hot_non_stage_key_stamps_no_watcher(root):
@@ -2565,7 +2565,7 @@ def test_methodology_stage_watch_stamp_via_mirror_heartbeat(root):
     skill-side activation contract (write --hot) is the stamped path. A
     methodology run key still resolves its stage when hot."""
     bb.write_key(root, "IR-20260928", "readiness: READY", type_="state", hot=True)
-    assert "bmad-check-implementation-readiness" in bb.read_board(root)["watchers"]
+    assert "check-implementation-readiness" in bb.read_board(root)["watchers"]
 
 
 # --- graph plane: focused canvas binds its hot run key -----------------------
@@ -2827,20 +2827,20 @@ def test_v1_snapshot_upgrade_keeps_data(root):
 # ==============================================================================
 def test_pending_handoff_channels_routed_skills_only(root):
     # Routed: the methodology relay, the delivery relay (incl. terminal
-    # receiver), bmad-help's report channel AND the chain-adjacent surfaces
+    # receiver), help's report channel AND the chain-adjacent surfaces
     # (a known skill's waiting signal always surfaces — extra is only for
     # genuinely unknown receivers). Off-relay channels are
     # the session-start nudge's blind spot by design (the CLI lists all).
-    bb.post_handoff(root, "bmad-create-story", "SP-001", "sprint ready")
-    bb.post_handoff(root, "bmad-ux", "prd.acme", "delivery relay — announced")
-    bb.post_handoff(root, "bmad-code-review", "bmad-dev-story", "review ready")
-    bb.post_handoff(root, "bmad-help", "PR-001", "PR done — report to user")
-    bb.post_handoff(root, "bmad-eval-runner", "eval.x", "chain-adjacent — announced")
-    bb.post_handoff(root, "bmad-NOT-a-skill", "x.y", "unknown — silent")
+    bb.post_handoff(root, "create-story", "SP-001", "sprint ready")
+    bb.post_handoff(root, "ux", "prd.acme", "delivery relay — announced")
+    bb.post_handoff(root, "code-review", "dev-story", "review ready")
+    bb.post_handoff(root, "help", "PR-001", "PR done — report to user")
+    bb.post_handoff(root, "eval-runner", "eval.x", "chain-adjacent — announced")
+    bb.post_handoff(root, "NOT-a-skill", "x.y", "unknown — silent")
     counts = bb.pending_handoff_channels(root)
-    assert counts == {"bmad-create-story": 1, "bmad-ux": 1,
-                      "bmad-code-review": 1, "bmad-help": 1,
-                      "bmad-eval-runner": 1}
+    assert counts == {"create-story": 1, "ux": 1,
+                      "code-review": 1, "help": 1,
+                      "eval-runner": 1}
 
 
 def _stop_engine(tmp_path, monkeypatch):
@@ -2855,32 +2855,32 @@ def _stop_engine(tmp_path, monkeypatch):
 
 def test_stop_surface_methodology_handoffs(tmp_path, monkeypatch):
     stop_mod = _stop_engine(tmp_path, monkeypatch)
-    bb.post_handoff(tmp_path, "bmad-create-story", "SP-001", "sprint ready")
+    bb.post_handoff(tmp_path, "create-story", "SP-001", "sprint ready")
     out = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert out["decision"] == "allow"
     assert "PROACTIVE — hand-off waiting" in out["reason"]
-    assert "bmad-create-story (1)" in out["reason"]
+    assert "create-story (1)" in out["reason"]
     # announce-only: the signal still waits for its addressed skill
-    assert len(bb.pending_handoffs(tmp_path, "bmad-create-story")) == 1
+    assert len(bb.pending_handoffs(tmp_path, "create-story")) == 1
 
 
 def test_stop_handoff_warning_excludes_tool_chain(tmp_path, monkeypatch):
     stop_mod = _stop_engine(tmp_path, monkeypatch)
-    bb.post_handoff(tmp_path, "bmad-ux", "prd.acme", "PRD final")
+    bb.post_handoff(tmp_path, "ux", "prd.acme", "PRD final")
     out = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert "PROACTIVE" not in out.get("reason", "")
 
 
-def test_stop_handoff_warning_excludes_bmad_help(tmp_path, monkeypatch):
+def test_stop_handoff_warning_excludes_metodoloji_help(tmp_path, monkeypatch):
     stop_mod = _stop_engine(tmp_path, monkeypatch)
-    bb.post_handoff(tmp_path, "bmad-help", "PR-001", "PR ready")
+    bb.post_handoff(tmp_path, "help", "PR-001", "PR ready")
     out = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert "PROACTIVE" not in out.get("reason", "")
 
 
 def test_stop_ignores_kind_stop_alerts_as_handoffs(tmp_path, monkeypatch):
     stop_mod = _stop_engine(tmp_path, monkeypatch)
-    bb.post_alert(tmp_path, "handoff.bmad-create-story", "stop", "diagnostic only")
+    bb.post_alert(tmp_path, "handoff.create-story", "stop", "diagnostic only")
     out = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert "PROACTIVE" not in out.get("reason", "")
 
@@ -2888,7 +2888,7 @@ def test_stop_ignores_kind_stop_alerts_as_handoffs(tmp_path, monkeypatch):
 def test_stop_handoff_warning_does_not_block_alone_methodology(tmp_path, monkeypatch):
     """The nudge rides the allow report; it never blocks by itself."""
     stop_mod = _stop_engine(tmp_path, monkeypatch)
-    bb.post_handoff(tmp_path, "bmad-quality-record", "S-001", "story queued")
+    bb.post_handoff(tmp_path, "quality-record", "S-001", "story queued")
     out = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert out["decision"] == "allow"
     assert "PROACTIVE" in out["reason"]
@@ -2917,7 +2917,7 @@ def test_doctor_detects_duplicate_record_ids_real_layout(tmp_path):
 def test_doctor_sees_the_id_space_the_write_gate_scans(tmp_path):
     """The doctor must not be narrower than the gate.
 
-    A duplicate in a legacy tree (`bmad-output/…`) or a nested dir (an archive,
+    A duplicate in a legacy tree (`metodoloji-output/…`) or a nested dir (an archive,
     `docs/development/native`) was refused by the write gate while the flat
     four-directory scan reported nothing — the observer and the gate disagreed
     about whether the project was sound.
@@ -2925,7 +2925,7 @@ def test_doctor_sees_the_id_space_the_write_gate_scans(tmp_path):
     (tmp_path / "docs" / "experiments").mkdir(parents=True)
     (tmp_path / "docs" / "experiments" / "E-001.md").write_text(
         "# E-001", encoding="utf-8")
-    legacy = tmp_path / "bmad-output" / "docs" / "experiments" / "E-001.md"
+    legacy = tmp_path / "metodoloji-output" / "docs" / "experiments" / "E-001.md"
     legacy.parent.mkdir(parents=True)
     legacy.write_text("# E-001 legacy", encoding="utf-8")
     (tmp_path / "docs" / "development" / "native").mkdir(parents=True)
@@ -2934,7 +2934,7 @@ def test_doctor_sees_the_id_space_the_write_gate_scans(tmp_path):
     (tmp_path / "docs" / "development" / "native" / "IR-001.md").write_text(
         "# IR-001 archive copy", encoding="utf-8")
     d = bb.doctor(str(tmp_path))
-    assert any("Duplicate record ID 'E-001'" in w and "bmad-output" in w
+    assert any("Duplicate record ID 'E-001'" in w and "metodoloji-output" in w
                for w in d["warnings"])
     assert any("Duplicate record ID 'IR-001'" in w and "native" in w
                for w in d["warnings"])

@@ -1,7 +1,7 @@
 """E-159: a `{metodoloji-root}` path a shipped surface names must exist.
 
-The defect these tests pin: bmad-customize's preflight stopped on
-`{metodoloji-root}/bmad/`, a tree E-149 retired, so the skill could never
+The defect these tests pin: customize's preflight stopped on
+`{metodoloji-root}/metodoloji/`, a tree E-149 retired, so the skill could never
 activate; five more shipped surfaces spelled example paths under the same dead
 tree or under the plugin root where the PROJECT root is meant. The probes are
 driven on throwaway trees so the rule is falsifiable without touching the
@@ -28,9 +28,9 @@ def _tree(tmp_path: pathlib.Path, files: dict[str, str]) -> pathlib.Path:
 
 def test_a_dead_target_is_caught(tmp_path):
     tree = _tree(tmp_path, {"skills/x/SKILL.md":
-                            "Stop unless `{metodoloji-root}/bmad/` exists.\n"})
+                            "Stop unless `{metodoloji-root}/metodoloji/` exists.\n"})
     ok, detail = bench._case_family(tree, "skills", ("skills/**/*",))
-    assert not ok and "bmad/" in detail
+    assert not ok and "metodoloji/" in detail
 
 def test_a_live_target_passes(tmp_path):
     tree = _tree(tmp_path, {"skills/x/SKILL.md":

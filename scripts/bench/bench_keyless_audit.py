@@ -9,7 +9,7 @@ Measured 2026-11-15 on this tree: `.github/workflows/quality.yml` runs
 any machine without a gate key. Two independent causes, both structural:
 
   1. §0 made a missing key a hard ERROR. The HMAC key lives OUTSIDE the repo
-     (`~/.bmad/gate-key`), so no fresh clone and no CI runner can have one, and
+     (`~/.metodoloji/gate-key`), so no fresh clone and no CI runner can have one, and
      every approved record consequently reads UNVERIFIABLE — which the audit's
      own header already declares a WARNING class.
   2. §3b builds its approved-scope union from records that VERIFY under this
@@ -75,7 +75,7 @@ def _tree() -> pathlib.Path:
 
 
 def _home_without_keys() -> str:
-    """A HOME with no `.bmad` — exactly what a CI runner has.
+    """A HOME with no `.metodoloji` — exactly what a CI runner has.
 
     One directory per process, not per call: every keyless probe measures the
     SAME empty HOME, so a fresh tempdir per probe bought nothing and made the
@@ -93,8 +93,8 @@ def _run_audit(tree: pathlib.Path, home: str, *extra: str) -> subprocess.Complet
     if cached is not None:
         return cached
     env = {**os.environ, "HOME": home, "USERPROFILE": home}
-    env.pop("BMAD_GATE_KEY", None)
-    env.pop("BMAD_PEER_GATE_KEY", None)
+    env.pop("METODOLOJI_GATE_KEY", None)
+    env.pop("METODOLOJI_PEER_GATE_KEY", None)
     proc = subprocess.run(["sh", str(tree / AUDIT_REL), *extra], cwd=str(tree),
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=900, stdin=subprocess.DEVNULL,

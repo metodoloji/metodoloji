@@ -507,23 +507,23 @@ def main(argv: list | None = None) -> int:
     lc.set_defaults(fn=cmd_list_clear)
 
     ho = sub.add_parser("handoff", help="Post a hand-off signal to a downstream skill")
-    ho.add_argument("--to", required=True, help="downstream skill name (e.g. bmad-ux)")
+    ho.add_argument("--to", required=True, help="downstream skill name (e.g. ux)")
     ho.add_argument("--from-key", required=True, help="the run key handing off (e.g. prd.acme)")
     ho.add_argument("--note", default="", help="one-line note carried with the signal")
     ho.add_argument("--sender", default=None,
                     help="posting skill, when the run-key namespace is shared "
-                         "(e.g. bmad-dev-story posting under story.*)")
+                         "(e.g. dev-story posting under story.*)")
     common(ho)
     ho.set_defaults(fn=cmd_handoff)
 
     hr = sub.add_parser("handoff-replace", help="Correct the note on a waiting "
                                                "hand-off signal without dropping it")
-    hr.add_argument("--to", required=True, help="downstream skill name (e.g. bmad-ux)")
+    hr.add_argument("--to", required=True, help="downstream skill name (e.g. ux)")
     hr.add_argument("--from-key", required=True, help="the run key handing off (e.g. prd.acme)")
     hr.add_argument("--note", default="", help="corrected one-line note carried with the signal")
     hr.add_argument("--sender", default=None,
                     help="posting skill, when the run-key namespace is shared "
-                         "(e.g. bmad-dev-story posting under story.*)")
+                         "(e.g. dev-story posting under story.*)")
     common(hr)
     hr.set_defaults(fn=cmd_handoff_replace)
 
@@ -533,11 +533,11 @@ def main(argv: list | None = None) -> int:
     mi.add_argument("--value", required=True, help="one-line run state")
     mi.add_argument("--type", default="state", help="type tag (default: state)")
     mi.add_argument("--to", default=None,
-                    help="downstream skill to signal (e.g. bmad-sprint-planning)")
+                    help="downstream skill to signal (e.g. sprint-planning)")
     mi.add_argument("--note", default="", help="one-line note carried with the signal")
     mi.add_argument("--sender", default=None,
                     help="posting skill, when the run-key namespace is shared "
-                         "(e.g. bmad-dev-story posting under story.*)")
+                         "(e.g. dev-story posting under story.*)")
     common(mi)
     mi.set_defaults(fn=cmd_mirror)
 

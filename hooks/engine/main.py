@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BMAD hooks engine — main entry point.
+"""METODOLOJI hooks engine — main entry point.
 
 This module provides the entry point for OpenHands hooks.
 It delegates to the appropriate handler based on the hook type.

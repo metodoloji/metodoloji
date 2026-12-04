@@ -8,7 +8,7 @@ Ground truth measured live on this tree, 2026-11-21:
     on disk (9 pending) — extend an operation's plan with …
 
 Three experiments that had been decided (`Status: completed`) were announced at
-every SessionStart as live work, and their planned paths (`bmad/...`) had since
+every SessionStart as live work, and their planned paths (`metodoloji/...`) had since
 moved to `hooks/...`, so the counts could never fall to zero. Enumerating the
 whole record tree: 122 records had pending planned files, and every one of them
 was decided (120 completed, 2 REJECTED) — zero open operations. The open list is
@@ -103,7 +103,7 @@ def _clause(ctx: str) -> str:
 
 # ---------------------------------------------------------------- probes
 def _probe(name: str, tree: pathlib.Path, base: pathlib.Path) -> tuple[bool, str]:
-    os.environ.pop("BMAD_GATE_KEY", None)
+    os.environ.pop("METODOLOJI_GATE_KEY", None)
     _imports(tree)
     from modules import plan
 

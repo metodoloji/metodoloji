@@ -419,7 +419,7 @@ def record_path(root: str, run_key: str) -> pathlib.Path | None:
 
     `E-048` → the one file in the project that claims that id, wherever the
     layout keeps it (canonical, an archive subdir, a pre-migration
-    `bmad-output/` tree) and however it is named (`E-048.md` or a title-slug
+    `metodoloji-output/` tree) and however it is named (`E-048.md` or a title-slug
     sibling). None when the key names no record (then the claim has no
     code-state anchor and reads UNKNOWN) or when two files claim one id — an
     ambiguous anchor is not an anchor.

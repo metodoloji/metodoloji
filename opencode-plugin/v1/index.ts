@@ -126,7 +126,7 @@ export default async function metodolojiOpenCodeV1(ctx: Ctx) {
         },
         async execute(args: Ctx) {
           const result = runPluginScript(
-            "skills/bmad-research-experiment/scripts/run_experiment.py",
+            "skills/research-experiment/scripts/run_experiment.py",
             ["--verify", "--record", String(args?.record ?? "")],
           )
           return { output: result.output }

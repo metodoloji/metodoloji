@@ -6,7 +6,7 @@ the agent can never disagree about what "APPROVED" or "HEALTHY" means:
 
     metodoloji_orient   hooks/scripts/orient.py --json        (read-only digest)
     metodoloji_init     hooks/scripts/skeleton.py --install   (idempotent)
-    metodoloji_verify   skills/bmad-research-experiment/scripts/run_experiment.py
+    metodoloji_verify   skills/research-experiment/scripts/run_experiment.py
     metodoloji_audit    scripts/check-plugin.sh              (optional, slow)
 
 Every handler returns a JSON string, which is what Hermes' tool registry
@@ -30,7 +30,7 @@ except ImportError:  # standalone import (tests, ad-hoc probes)
         PLUGIN_ROOT, EngineUnavailable, agent_cwd, run_plugin_script,
     )
 
-GATE_SCRIPT = "skills/bmad-research-experiment/scripts/run_experiment.py"
+GATE_SCRIPT = "skills/research-experiment/scripts/run_experiment.py"
 
 _GATE_TOOLSET = "metodoloji"
 
@@ -104,7 +104,7 @@ KEY_SCHEMA = {
     "name": "metodoloji_key",
     "description": (
         "Inspect or create the machine-local HMAC gate key that signs APPROVED "
-        "records (~/.bmad/gate-key, outside the repo, never printed). action=status "
+        "records (~/.metodoloji/gate-key, outside the repo, never printed). action=status "
         "reports key + trust-ring state; action=init generates the key ONCE per "
         "machine (a second key silently invalidates every token the first issued). "
         "Never shell-probe the key path — the guard denies those references on purpose."

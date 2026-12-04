@@ -63,7 +63,7 @@ def deferred_work_warning(root: str) -> str:
     parts.append(f"{open_total} open")
     if legacy_items:
         parts.append(f"{legacy_items} legacy/unparsed")
-    remedy = ("migrate them: python3 {metodoloji-root}/skills/bmad-code-review/"
+    remedy = ("migrate them: python3 {metodoloji-root}/skills/code-review/"
               "scripts/deferred-work.py --migrate --write"
               if legacy_items else
               "close them in a later story or set `status: done <date>`")

@@ -13,4 +13,4 @@ import sys
 from bench_skill_removal import main
 
 if __name__ == "__main__":
-    sys.exit(main(["--skill", "bmad-module-builder", *sys.argv[1:]]))
+    sys.exit(main(["--skill", "module-builder", *sys.argv[1:]]))

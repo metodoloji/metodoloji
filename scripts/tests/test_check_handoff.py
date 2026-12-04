@@ -45,17 +45,17 @@ def test_lint_flags_a_missing_hop(tmp_path, capsys, monkeypatch):
     """A green linter that cannot go red proves nothing: an upstream that peeks
     but never posts must be reported as a broken hop."""
     mod = _load_lint()
-    skill = tmp_path / "bmad-upstream"
+    skill = tmp_path / "upstream"
     skill.mkdir()
-    (skill / "SKILL.md").write_text("peek: handoffs --skill bmad-upstream\n",
+    (skill / "SKILL.md").write_text("peek: handoffs --skill upstream\n",
                                     encoding="utf-8")
     monkeypatch.setattr(mod, "PLUGIN", tmp_path)   # no custom/ layer here
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
-    monkeypatch.setattr(mod, "EXPECTED_POSTS", {"bmad-upstream": ["bmad-downstream"]})
+    monkeypatch.setattr(mod, "EXPECTED_POSTS", {"upstream": ["downstream"]})
     assert mod.check() != 0  # nonzero = the lint went red (it reports the count)
     out = capsys.readouterr().out
-    assert "missing post 'handoff --to bmad-downstream'" in out
-    assert "peeks handoffs --skill bmad-upstream" in out  # the half that IS wired
+    assert "missing post 'handoff --to downstream'" in out
+    assert "peeks handoffs --skill upstream" in out  # the half that IS wired
 
 
 def test_graph_and_radar_gaps_warn_without_failing(tmp_path, capsys, monkeypatch):
@@ -64,27 +64,27 @@ def test_graph_and_radar_gaps_warn_without_failing(tmp_path, capsys, monkeypatch
     the lint — a missing edge degrades traceability, it never breaks the
     chain the way a missing handoff does."""
     mod = _load_lint()
-    producer = tmp_path / "bmad-producer"
+    producer = tmp_path / "producer"
     producer.mkdir()
-    consumer = tmp_path / "bmad-next"
+    consumer = tmp_path / "next"
     consumer.mkdir()
     (consumer / "SKILL.md").write_text("terminal skill, consumes the baton\n",
                                        encoding="utf-8")
     monkeypatch.setattr(mod, "PLUGIN", tmp_path)   # no custom/ layer here
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
     monkeypatch.setattr(mod, "EXPECTED_POSTS",
-                        {"bmad-producer": ["bmad-next"], "bmad-next": []})
-    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"bmad-next": "terminal"})
+                        {"producer": ["next"], "next": []})
+    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"next": "terminal"})
     monkeypatch.setattr(mod, "FORWARDERS", {})
     monkeypatch.setattr(mod, "DIGEST_FIRST", ())
     monkeypatch.setattr(mod, "EXPECTED_LINKS",
-                        {"bmad-producer": (("x.", "y.", "informs"),)})
+                        {"producer": (("x.", "y.", "informs"),)})
     monkeypatch.setattr(mod, "EXPECTED_SUBSCRIPTIONS",
-                        {"bmad-producer": (("x.*", "session"),)})
+                        {"producer": (("x.*", "session"),)})
     # 1) peek + post wired, traceability missing → WARNING, exit 0
     (producer / "SKILL.md").write_text(
-        "peek: handoffs --skill bmad-producer\n"
-        "close: mirror --key x --value y --to bmad-next\n",
+        "peek: handoffs --skill producer\n"
+        "close: mirror --key x --value y --to next\n",
         encoding="utf-8")
     assert mod.check() == 0
     out = capsys.readouterr().out
@@ -92,10 +92,10 @@ def test_graph_and_radar_gaps_warn_without_failing(tmp_path, capsys, monkeypatch
     assert "change-radar subscription missing" in out
     # 2) fully wired → green
     (producer / "SKILL.md").write_text(
-        "peek: handoffs --skill bmad-producer\n"
-        "close: mirror --key x --value y --to bmad-next\n"
+        "peek: handoffs --skill producer\n"
+        "close: mirror --key x --value y --to next\n"
         "trace: link --a x.1 --b y.1 --relation informs\n"
-        "watch: subscribe --watcher bmad-producer --pattern \"x.*\" --channel session\n",
+        "watch: subscribe --watcher producer --pattern \"x.*\" --channel session\n",
         encoding="utf-8")
     assert mod.check() == 0
     out = capsys.readouterr().out
@@ -109,17 +109,17 @@ def test_relay_graph_edge_requires_the_full_target_and_relation(tmp_path, capsys
     (or ships a relation the runbook never documents) is drift, not a pass — the
     class the source-only first cut could not see."""
     mod = _load_lint()
-    producer = tmp_path / "bmad-producer"
+    producer = tmp_path / "producer"
     producer.mkdir()
     monkeypatch.setattr(mod, "PLUGIN", tmp_path)
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
-    monkeypatch.setattr(mod, "EXPECTED_POSTS", {"bmad-producer": []})
-    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"bmad-producer": "terminal"})
+    monkeypatch.setattr(mod, "EXPECTED_POSTS", {"producer": []})
+    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"producer": "terminal"})
     monkeypatch.setattr(mod, "FORWARDERS", {})
     monkeypatch.setattr(mod, "DIGEST_FIRST", ())
     monkeypatch.setattr(mod, "EXPECTED_SUBSCRIPTIONS", {})
     monkeypatch.setattr(mod, "EXPECTED_LINKS",
-                        {"bmad-producer": (("prd.", "ux.", "informs"),)})
+                        {"producer": (("prd.", "ux.", "informs"),)})
 
     def _write(edge_line):
         (producer / "SKILL.md").write_text(
@@ -149,33 +149,33 @@ def test_relay_graph_edge_requires_the_full_target_and_relation(tmp_path, capsys
 def test_radar_contract_requires_the_full_pattern_and_channel(tmp_path, capsys, monkeypatch):
     """E-043: the change radar is the FULL (pattern, channel) triple, not the
     watcher name. A skill that watches the right watcher but the WRONG pattern
-    (or the wrong channel) is drifting, not passing — the bmad-spec gap the
+    (or the wrong channel) is drifting, not passing — the spec gap the
     watcher-name-only first cut could not see."""
     mod = _load_lint()
-    producer = tmp_path / "bmad-producer"
+    producer = tmp_path / "producer"
     producer.mkdir()
     monkeypatch.setattr(mod, "PLUGIN", tmp_path)
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
-    monkeypatch.setattr(mod, "EXPECTED_POSTS", {"bmad-producer": []})
-    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"bmad-producer": "terminal"})
+    monkeypatch.setattr(mod, "EXPECTED_POSTS", {"producer": []})
+    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"producer": "terminal"})
     monkeypatch.setattr(mod, "FORWARDERS", {})
     monkeypatch.setattr(mod, "DIGEST_FIRST", ())
     monkeypatch.setattr(mod, "EXPECTED_LINKS", {})
     monkeypatch.setattr(mod, "EXPECTED_SUBSCRIPTIONS",
-                        {"bmad-producer": (("prd.*", "session"),)})
+                        {"producer": (("prd.*", "session"),)})
 
     def _write(sub_line):
         (producer / "SKILL.md").write_text(
             "peek: handoffs --skill x\n" + sub_line + "\n", encoding="utf-8")
 
     # right watcher, wrong pattern → flagged (missing contract + extra watch)
-    _write('watch: subscribe --watcher bmad-producer --pattern "ux.*" --channel session')
+    _write('watch: subscribe --watcher producer --pattern "ux.*" --channel session')
     assert mod.check() == 0
     out = capsys.readouterr().out
     assert "change-radar subscription missing" in out
     assert "not in the declared contract" in out
     # right pattern, wrong channel → flagged
-    _write('watch: subscribe --watcher bmad-producer --pattern "prd.*" --channel stop')
+    _write('watch: subscribe --watcher producer --pattern "prd.*" --channel stop')
     assert mod.check() == 0
     assert "change-radar subscription missing" in capsys.readouterr().out
     # foreign watcher → flagged
@@ -183,7 +183,7 @@ def test_radar_contract_requires_the_full_pattern_and_channel(tmp_path, capsys, 
     assert mod.check() == 0
     assert "foreign watcher" in capsys.readouterr().out
     # exactly the contract → green
-    _write('watch: subscribe --watcher bmad-producer --pattern "prd.*" --channel session')
+    _write('watch: subscribe --watcher producer --pattern "prd.*" --channel session')
     assert mod.check() == 0
     assert "watches its upstreams (prd.*)" in capsys.readouterr().out
 
@@ -193,11 +193,11 @@ def test_subscribe_re_reads_only_the_subscribe_form(tmp_path):
     closing code-span backtick is not part of the channel."""
     mod = _load_lint()
     got = mod.actual_subscriptions(
-        'subscribe --watcher bmad-x --pattern "prd.*" --channel=stop\n'
-        'unsubscribe --watcher bmad-x --pattern "story.*" --channel session\n'
-        'subscribe --watcher bmad-y --pattern "ux.*" --channel session`\n')
-    assert got == {("bmad-x", "prd.*", "stop"),
-                   ("bmad-y", "ux.*", "session")}
+        'subscribe --watcher x --pattern "prd.*" --channel=stop\n'
+        'unsubscribe --watcher x --pattern "story.*" --channel session\n'
+        'subscribe --watcher y --pattern "ux.*" --channel session`\n')
+    assert got == {("x", "prd.*", "stop"),
+                   ("y", "ux.*", "session")}
 
 
 def test_run_openers_start_from_the_digest(tmp_path, capsys, monkeypatch):
@@ -209,11 +209,11 @@ def test_run_openers_start_from_the_digest(tmp_path, capsys, monkeypatch):
     activation without the digest, and an activation that still calls the dump.
     """
     mod = _load_lint()
-    skill = tmp_path / "bmad-opener"
+    skill = tmp_path / "opener"
     skill.mkdir()
     monkeypatch.setattr(mod, "PLUGIN", tmp_path)
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
-    monkeypatch.setattr(mod, "DIGEST_FIRST", ("bmad-opener",))
+    monkeypatch.setattr(mod, "DIGEST_FIRST", ("opener",))
 
     # 1) no digest in the activation → red
     (skill / "SKILL.md").write_text("## On Activation\n\n1. greet the user\n",
@@ -251,24 +251,24 @@ def test_digest_first_covers_the_chain_run_openers():
     mod = _load_lint()
     assert set(mod.DIGEST_FIRST) >= {
         # planning chain, discovery entry points and what they feed
-        "bmad-prd", "bmad-ux", "bmad-spec", "bmad-architecture",
-        "bmad-create-epics-and-stories", "bmad-brainstorming",
-        "bmad-forge-idea", "bmad-prfaq", "bmad-product-brief",
-        "bmad-domain-research", "bmad-technical-research",
-        "bmad-market-research",
+        "prd", "ux", "spec", "architecture",
+        "create-epics-and-stories", "brainstorming",
+        "forge-idea", "prfaq", "product-brief",
+        "domain-research", "technical-research",
+        "market-research",
         # every stage opener of E → IR → SP → S → dev → review → QR → PR
-        "bmad-research-experiment", "bmad-check-implementation-readiness",
-        "bmad-sprint-planning", "bmad-create-story", "bmad-dev-story",
-        "bmad-quick-dev", "bmad-dev-auto",
-        "bmad-code-review", "bmad-quality-record", "bmad-production-readiness",
+        "research-experiment", "check-implementation-readiness",
+        "sprint-planning", "create-story", "dev-story",
+        "quick-dev", "dev-auto",
+        "code-review", "quality-record", "production-readiness",
         # the governance openers that re-enter the chain
-        "bmad-retrospective", "bmad-correct-course",
+        "retrospective", "correct-course",
         # front doors: personas/routers, the contributor and the reporter whose
         # read side is a promise (their grounding IS the digest)
-        "bmad-party-mode", "bmad-sprint-status",
+        "party-mode", "sprint-status",
         # a human-decision entry point: opens a review session, so it needs the
         # relay position and the waiting batons (one call, where it made three)
-        "bmad-checkpoint-preview",
+        "checkpoint-preview",
     }
     assert mod.check_digest_first() == 0
     assert mod.check_targeted_config_reads() == 0
@@ -288,9 +288,9 @@ def test_front_door_grounding_is_the_digest(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
     monkeypatch.setattr(mod, "FORWARDERS", {})
     monkeypatch.setattr(mod, "DIGEST_FIRST", ())
-    monkeypatch.setattr(mod, "EXPECTED_POSTS", {"bmad-door": []})
-    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"bmad-door": "router"})
-    skill = tmp_path / "bmad-door"
+    monkeypatch.setattr(mod, "EXPECTED_POSTS", {"door": []})
+    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"door": "router"})
+    skill = tmp_path / "door"
     skill.mkdir()
 
     # 1) an activation that promises grounding but never reads anything → red
@@ -320,7 +320,7 @@ def test_front_door_grounding_is_the_digest(tmp_path, capsys, monkeypatch):
 
     # 5) a guest contributor grounds with ONE bounded read — and the lowercase
     #    header counts as an activation (it used to hide the whole section)
-    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"bmad-door": "contributor"})
+    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"door": "contributor"})
     (skill / "SKILL.md").write_text(
         "## On activation\n\n1. blackboard.py read --context\n", encoding="utf-8")
     assert mod.check() == 0
@@ -341,11 +341,11 @@ def test_config_dumps_are_flagged_everywhere(tmp_path, capsys, monkeypatch):
     prints every key of every layer (240 lines / 13.7 KB here) — the shape that
     truncated in a real session — and `--module bmm` (449 B) hands a surface
     keys it never reads. Both are refused now; the extractor is case-tolerant
-    too, because `## On activation` (bmad-eval-runner's spelling until
+    too, because `## On activation` (eval-runner's spelling until
     2026-09-23) hid a whole activation from this check.
     """
     mod = _load_lint()
-    skill = tmp_path / "bmad-feeder"
+    skill = tmp_path / "feeder"
     skill.mkdir()
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
     header = "## On Activation\n\n"
@@ -386,7 +386,7 @@ def test_module_dump_is_banned_across_the_skill_package(tmp_path, capsys,
     outside the activation bodies until 2026-09-23 (TEA workflow YAMLs, the WDS
     phase steps and XML manifest, the builder templates)."""
     mod = _load_lint()
-    skill = tmp_path / "bmad-tool"
+    skill = tmp_path / "tool"
     (skill / "steps-c").mkdir(parents=True)
     monkeypatch.setattr(mod, "PLUGIN", tmp_path)
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
@@ -411,10 +411,10 @@ def test_board_reads_are_bounded_to_one_call(tmp_path, capsys, monkeypatch):
     `read --context` — and the targeted `handoffs --skill` peek is never confused
     with the raw listing."""
     mod = _load_lint()
-    skill = tmp_path / "bmad-door"
+    skill = tmp_path / "door"
     skill.mkdir()
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
-    monkeypatch.setattr(mod, "DIGEST_FIRST", ("bmad-door",))
+    monkeypatch.setattr(mod, "DIGEST_FIRST", ("door",))
 
     # 1) the raw pair → red, even with the digest in place
     (skill / "SKILL.md").write_text(
@@ -438,7 +438,7 @@ def test_board_reads_are_bounded_to_one_call(tmp_path, capsys, monkeypatch):
     (skill / "SKILL.md").write_text(
         "## On Activation\n\n1. orient.py --project-root {project-root}\n"
         "2. blackboard.py handoffs --project-root {project-root}\n"
-        "3. blackboard.py handoffs --skill bmad-door --project-root {project-root}\n",
+        "3. blackboard.py handoffs --skill door --project-root {project-root}\n",
         encoding="utf-8")
     assert mod.check_bounded_board_reads() == 0
 
@@ -454,13 +454,13 @@ def test_router_must_ground_in_the_board(tmp_path, capsys, monkeypatch):
     """A persona's read side is mandatory: the reason string alone is a promise
     the lint refuses to take on faith."""
     mod = _load_lint()
-    skill = tmp_path / "bmad-persona"
+    skill = tmp_path / "persona"
     skill.mkdir()
     (skill / "SKILL.md").write_text("# persona, no board read\n", encoding="utf-8")
     monkeypatch.setattr(mod, "PLUGIN", tmp_path)
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
-    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"bmad-persona": "router"})
-    monkeypatch.setattr(mod, "EXPECTED_POSTS", {"bmad-persona": []})
+    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"persona": "router"})
+    monkeypatch.setattr(mod, "EXPECTED_POSTS", {"persona": []})
     assert mod.check() != 0
     assert "a router must ground in the board" in capsys.readouterr().out
 
@@ -473,7 +473,7 @@ def test_grounded_reason_alone_is_not_enough(tmp_path, capsys, monkeypatch):
     # bounded read — either way the reason string alone is not enough
     reasons = mod.BOARD_GROUNDED_REASONS + mod.BOARD_GROUNDED_GUESTS
     for reason in reasons:
-        skill_dir = tmp_path / f"bmad-{reason}-thing"
+        skill_dir = tmp_path / f"{reason}-thing"
         skill_dir.mkdir(exist_ok=True)
         (skill_dir / "SKILL.md").write_text("# no board read\n", encoding="utf-8")
     monkeypatch.setattr(mod, "PLUGIN", tmp_path)
@@ -481,9 +481,9 @@ def test_grounded_reason_alone_is_not_enough(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(mod, "FORWARDERS", {})  # keep the count about the read side
     monkeypatch.setattr(mod, "DIGEST_FIRST", ())  # synthetic tree holds no run openers
     monkeypatch.setattr(mod, "EXPECTED_POSTS",
-                        {f"bmad-{r}-thing": [] for r in reasons})
+                        {f"{r}-thing": [] for r in reasons})
     monkeypatch.setattr(mod, "PEEK_EXEMPT",
-                        {f"bmad-{r}-thing": r for r in reasons})
+                        {f"{r}-thing": r for r in reasons})
     assert mod.check() != 0
     out = capsys.readouterr().out
     assert f"handoff wiring: {len(reasons)} problem(s)" in out
@@ -496,7 +496,7 @@ def test_entry_point_reasons_that_review_humans_must_ground(tmp_path, capsys, mo
     a board read — a verdict made without chain context is a vacuum verdict."""
     mod = _load_lint()
     routes = (mod.BOARD_GROUNDED_MARKER,) + tuple(mod.BOARD_GROUNDED_LEGACY)
-    for skill in ("bmad-checkpoint-preview",):
+    for skill in ("checkpoint-preview",):
         assert mod.PEEK_EXEMPT.get(skill) == "entry point", skill
         text = (mod.SKILLS / skill / "SKILL.md").read_text(encoding="utf-8")
         # Not run openers (they review, they don't start runs), so either route
@@ -509,9 +509,9 @@ def test_discovery_entry_points_promise_no_unclaimable_peek():
     they are entry points — like their CIS siblings. The dead peek is gone
     (an instruction nothing could ever satisfy)."""
     mod = _load_lint()
-    for skill in ("bmad-brainstorming", "bmad-forge-idea", "bmad-prfaq",
-                  "bmad-market-research", "bmad-domain-research",
-                  "bmad-technical-research"):
+    for skill in ("brainstorming", "forge-idea", "prfaq",
+                  "market-research", "domain-research",
+                  "technical-research"):
         assert mod.PEEK_EXEMPT.get(skill) == "entry point", skill
         text = (mod.SKILLS / skill / "SKILL.md").read_text(encoding="utf-8")
         assert f"handoffs --skill {skill}" not in text, skill
@@ -523,14 +523,14 @@ def test_receiver_may_not_claim_nothing_hands_off_to_it(tmp_path, capsys, monkey
     stale. check_receivers() must catch it (and an unregistered receiver)."""
     mod = _load_lint()
     monkeypatch.setattr(mod, "EXPECTED_POSTS", {
-        "bmad-upstream": ["bmad-downstream", "bmad-ghost"],
-        "bmad-downstream": [],
+        "upstream": ["downstream", "ghost"],
+        "downstream": [],
     })
-    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"bmad-downstream": "entry point"})
+    monkeypatch.setattr(mod, "PEEK_EXEMPT", {"downstream": "entry point"})
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
     assert mod.check_receivers() == 2
     out = capsys.readouterr().out
-    assert "declared 'entry point' but ['bmad-upstream'] hand off to it" in out
+    assert "declared 'entry point' but ['upstream'] hand off to it" in out
     assert "not a registered chain member" in out
 
 
@@ -538,16 +538,16 @@ def test_shared_run_key_namespace_must_be_stamped(tmp_path, capsys, monkeypatch)
     """Two stages write `story.`; the prefix credits the first, so the other
     must stamp `--sender`. Unstamped, the diagnostic silently mis-credits it."""
     mod = _load_lint()
-    skill = tmp_path / "bmad-dev-story"
+    skill = tmp_path / "dev-story"
     skill.mkdir()
-    (skill / "SKILL.md").write_text("mirror --key story.x --to bmad-code-review\n",
+    (skill / "SKILL.md").write_text("mirror --key story.x --to code-review\n",
                                     encoding="utf-8")
     monkeypatch.setattr(mod, "PLUGIN", tmp_path)
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
     assert mod.check_sender_attribution() == 1
-    assert "without '--sender bmad-dev-story'" in capsys.readouterr().out
+    assert "without '--sender dev-story'" in capsys.readouterr().out
     (skill / "SKILL.md").write_text(
-        "mirror --key story.x --to bmad-code-review --sender bmad-dev-story\n",
+        "mirror --key story.x --to code-review --sender dev-story\n",
         encoding="utf-8")
     assert mod.check_sender_attribution() == 0
     assert "stamps --sender" in capsys.readouterr().out
@@ -592,11 +592,11 @@ def test_forwarder_must_name_its_canonical_skill(tmp_path, capsys, monkeypatch):
     """A shim that forwards nowhere is a dead end: DEPRECATED alone is not a
     forwarding contract."""
     mod = _load_lint()
-    shim = tmp_path / "bmad-old-thing"
+    shim = tmp_path / "old-thing"
     shim.mkdir()
     (shim / "SKILL.md").write_text("DEPRECATED — forwards somewhere\n",
                                    encoding="utf-8")
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
-    monkeypatch.setattr(mod, "FORWARDERS", {"bmad-old-thing": "bmad-thing"})
+    monkeypatch.setattr(mod, "FORWARDERS", {"old-thing": "thing"})
     assert mod.check_forwarders() == 1
-    assert "never names its canonical skill bmad-thing" in capsys.readouterr().out
+    assert "never names its canonical skill thing" in capsys.readouterr().out

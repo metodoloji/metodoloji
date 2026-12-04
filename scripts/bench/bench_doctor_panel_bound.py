@@ -51,7 +51,7 @@ def _board(tree: pathlib.Path, base: pathlib.Path, edges: int,
     for i in range(edges):
         bb.link(str(root), "prd.acme", f"ux.ghost{i:02d}", relation="informs")
     for i in range(signals):
-        bb.post_handoff(str(root), "bmad-create-story", f"sprint-{i}", f"ready {i}")
+        bb.post_handoff(str(root), "create-story", f"sprint-{i}", f"ready {i}")
     return root
 
 

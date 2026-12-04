@@ -130,9 +130,9 @@ def _prefix_tree(tmp: pathlib.Path) -> pathlib.Path:
     for rel in ("hooks/scripts/skeleton.py", "commands/init.md"):
         text = _git_show(rel)
         if text is None:
-            # E-149 moved the CLIs out of bmad/; at PREFIX_REV the file sits at
+            # E-149 moved the CLIs out of metodoloji/; at PREFIX_REV the file sits at
             # its old home. The control measures that tree, so read it there.
-            text = _git_show(rel.replace("hooks/", "bmad/", 1))
+            text = _git_show(rel.replace("hooks/", "metodoloji/", 1))
         if text is None:
             raise RuntimeError(f"cannot read {PREFIX_REV}:{rel}")
         target = dest / rel
@@ -372,7 +372,7 @@ def _cli_checks(tmp: pathlib.Path,
     CLI against fixture ledgers; the `--broken` arm asserts its absence from the
     pre-fix tree rather than scoring a pasted number.
     """
-    script = ROOT / "skills" / "bmad-code-review" / "scripts" / "deferred-work.py"
+    script = ROOT / "skills" / "code-review" / "scripts" / "deferred-work.py"
     if broken:
         return [
             ("cli_exists", False, "pre-fix: no deferred-work CLI"),
@@ -423,23 +423,23 @@ def _cli_checks(tmp: pathlib.Path,
 
 def _doc_checks(broken: bool) -> list[tuple[str, bool, str]]:
     if broken:
-        doc = _git_show("docs/bmad/development-methodology.md")
+        doc = _git_show("docs/metodoloji/development-methodology.md")
         if doc is None:
             raise RuntimeError(
-                f"cannot read {PREFIX_REV}:docs/bmad/development-methodology.md")
+                f"cannot read {PREFIX_REV}:docs/metodoloji/development-methodology.md")
         tpl = _git_show("templates/deferred-work.md") or ""
         template_exists = bool(tpl)
     else:
         # The manifesto is retired; the deferred-work contract's live owner is
         # the shipped format reference (the chain spec names no other).
-        doc = (ROOT / "skills" / "bmad-code-review" / "references"
+        doc = (ROOT / "skills" / "code-review" / "references"
                / "deferred-work-format.md").read_text(
             encoding="utf-8", errors="replace")
         template = ROOT / "templates" / "deferred-work.md"
         template_exists = template.is_file()
         tpl = (template.read_text(encoding="utf-8", errors="replace")
                if template_exists else "")
-    canonical = ROOT / "skills" / "bmad-code-review" / "references" / "deferred-work-format.md"
+    canonical = ROOT / "skills" / "code-review" / "references" / "deferred-work-format.md"
     # E-160: the entry-id spelling is `DW-<seq>` in the format owner (the ids
     # themselves are `DW-1`, `DW-2`, …), so `DW-N` never appears — the probe was
     # pinned to a spelling the owner stopped using. `status:` and `open` are the
@@ -449,7 +449,7 @@ def _doc_checks(broken: bool) -> list[tuple[str, bool, str]]:
         ("manifesto_names_ledger", "deferred-work.md" in doc, "deferred-work.md"),
         ("manifesto_states_entry_contract", entry_contract, "DW- / status: / open"),
         ("manifesto_names_writers",
-         all(s in doc for s in ("bmad-code-review", "bmad-quick-dev", "bmad-dev-auto")),
+         all(s in doc for s in ("code-review", "quick-dev", "dev-auto")),
          "three writers"),
         # The owner is the format file itself; naming itself is a self-reference,
         # not a pointer. What must hold is that the template and the chain spec

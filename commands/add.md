@@ -185,5 +185,5 @@ failure. Write paths with forward slashes on every OS. Call tools by their
 exact bare names with complete arguments; resolve `{metodoloji-root}` and
 `{project-root}` in text before issuing a call. Heredocs and multi-line shell
 blocks are not available — use the file editor for writes. Never `ls`/`cat`
-anything under `~/.bmad/`; gate state comes from `/metodoloji:verify` or
+anything under `~/.metodoloji/`; gate state comes from `/metodoloji:verify` or
 `--check-secret`.

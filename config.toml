@@ -12,7 +12,7 @@
 #   3. {project-root}/docs/config.toml       project team (canonical)
 #   4. {project-root}/docs/config.user.toml  project personal
 # Legacy fallback (read-only, below everything above):
-#   {project-root}/bmad-output/config.toml (+ .user.toml)
+#   {project-root}/metodoloji-output/config.toml (+ .user.toml)
 # ─────────────────────────────────────────────────────────────────
 
 [core]
@@ -28,10 +28,10 @@ output_folder = "{project-root}/docs"
 # When the plugin is installed, {metodoloji-root} = plugin dir, {project-root} = target repo.
 # Methodology outputs (story, experiment, planning, test artifacts) must ALWAYS be
 # created in the target repo — never on the plugin.
-# Seçenek A (docs-kanonik): native BMAD outputs live under {project-root}/docs
+# Seçenek A (docs-kanonik): native METODOLOJI outputs live under {project-root}/docs
 # (planning → docs/planning, stories → docs/development/native,
 # sprint-status → docs/development/native, test → docs/quality/...).
-# Legacy {project-root}/bmad-output paths are still READ as fallback
+# Legacy {project-root}/metodoloji-output paths are still READ as fallback
 # (see hooks/scripts/resolve_config.py) but never written.
 [modules.bmm]
 planning_artifacts = "{project-root}/docs/planning"
@@ -39,8 +39,8 @@ implementation_artifacts = "{project-root}/docs/development/native"
 project_knowledge = "{project-root}/docs"
 
 [modules.bmb]
-bmad_builder_output_folder = "{project-root}/skills"
-bmad_builder_reports = "{project-root}/skills/reports"
+builder_output_folder = "{project-root}/skills"
+builder_reports = "{project-root}/skills/reports"
 
 # --- Hook enforcement modu ---
 # GLOBAL SCOPE WARNING: this file is plugin policy shared by EVERY project

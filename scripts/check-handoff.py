@@ -7,8 +7,8 @@ Every chain member's SKILL.md must:
     PEEK_EXEMPT, which names each one's reason)
   - post the next hop:     "handoff --to <next>" or the one-call equivalent
     "mirror --to <next>" (the central heartbeat: run-key write + hand-off)
-    (terminal skills bmad-code-review / bmad-production-readiness are exempt)
-The bridge skill bmad-create-story fans out (dev-story + quality-record),
+    (terminal skills code-review / production-readiness are exempt)
+The bridge skill create-story fans out (dev-story + quality-record),
 so it must post BOTH.
 
 Chain members = the delivery relay, the methodology relay, and every
@@ -46,58 +46,58 @@ SKILLS = PLUGIN / "skills"
 # skill -> expected --to targets; [] = terminal (no post required)
 EXPECTED_POSTS = {
     # DISCOVERY CHAIN (sub-chain for ideation, research and brief formulation)
-    "bmad-brainstorming": ["bmad-product-brief"],
-    "bmad-forge-idea": ["bmad-product-brief"],
-    "bmad-product-brief": ["bmad-prd"],
-    "bmad-prfaq": ["bmad-prd"],
-    "bmad-market-research": ["bmad-product-brief"],
-    "bmad-domain-research": ["bmad-product-brief"],
-    "bmad-technical-research": ["bmad-product-brief"],
+    "brainstorming": ["product-brief"],
+    "forge-idea": ["product-brief"],
+    "product-brief": ["prd"],
+    "prfaq": ["prd"],
+    "market-research": ["product-brief"],
+    "domain-research": ["product-brief"],
+    "technical-research": ["product-brief"],
     # The inline technique amplifier: it reads the invoking run's board and
     # leaves exactly one `contribute` trace, then hands the enhancements back
     # to the caller's close-out. It owns no channel and posts no hop.
-    "bmad-advanced-elicitation": [],
+    "advanced-elicitation": [],
     # ALT-DEV SUB-CHAIN (alternative implementations of the dev stage — the
     # shortcut path and the unattended loop converge on the same formal
     # review gate the delivery relay terminates at)
-    "bmad-quick-dev": ["bmad-code-review"],
-    "bmad-dev-auto": ["bmad-code-review"],
+    "quick-dev": ["code-review"],
+    "dev-auto": ["code-review"],
     # GOVERNANCE SUB-CHAIN (the hops that close the methodology loop)
-    "bmad-retrospective": ["bmad-research-experiment"],
-    "bmad-correct-course": ["bmad-sprint-planning"],
-    "bmad-workflow-builder": [],
-    "bmad-customize": [],
-    "bmad-checkpoint-preview": [],
-    "bmad-eval-runner": [],
-    "bmad-party-mode": [],
-    "bmad-sprint-status": [],
+    "retrospective": ["research-experiment"],
+    "correct-course": ["sprint-planning"],
+    "workflow-builder": [],
+    "customize": [],
+    "checkpoint-preview": [],
+    "eval-runner": [],
+    "party-mode": [],
+    "sprint-status": [],
     # The help surface recommends the next skill; it never produces, so its
     # waiting signals must still surface (pending_handoff_channels special-
     # cases its result-reporting channel).
-    "bmad-help": [],
-    "bmad-document-project": [],
-    "bmad-generate-project-context": [],
-    "bmad-index-docs": [],
-    "bmad-shard-doc": [],
-    "bmad-editorial-review-prose": [],
-    "bmad-editorial-review-structure": [],
-    "bmad-review-adversarial-general": [],
-    "bmad-review-edge-case-hunter": [],
+    "help": [],
+    "document-project": [],
+    "generate-project-context": [],
+    "index-docs": [],
+    "shard-doc": [],
+    "editorial-review-prose": [],
+    "editorial-review-structure": [],
+    "review-adversarial-general": [],
+    "review-edge-case-hunter": [],
     # TOOL & DELIVERY CHAIN
-    "bmad-prd": ["bmad-ux"],
-    "bmad-ux": ["bmad-architecture"],
-    "bmad-architecture": ["bmad-spec"],
-    "bmad-spec": ["bmad-create-epics-and-stories"],
-    "bmad-create-epics-and-stories": ["bmad-create-story"],
-    "bmad-create-story": ["bmad-dev-story", "bmad-quality-record"],  # bridge fan-out
-    "bmad-dev-story": ["bmad-code-review"],
-    "bmad-code-review": [],  # terminal
+    "prd": ["ux"],
+    "ux": ["architecture"],
+    "architecture": ["spec"],
+    "spec": ["create-epics-and-stories"],
+    "create-epics-and-stories": ["create-story"],
+    "create-story": ["dev-story", "quality-record"],  # bridge fan-out
+    "dev-story": ["code-review"],
+    "code-review": [],  # terminal
     # METHODOLOGY CHAIN
-    "bmad-research-experiment": ["bmad-check-implementation-readiness"],  # origin
-    "bmad-check-implementation-readiness": ["bmad-sprint-planning"],
-    "bmad-sprint-planning": ["bmad-create-story"],
-    "bmad-quality-record": ["bmad-production-readiness"],
-    "bmad-production-readiness": [],  # terminal
+    "research-experiment": ["check-implementation-readiness"],  # origin
+    "check-implementation-readiness": ["sprint-planning"],
+    "sprint-planning": ["create-story"],
+    "quality-record": ["production-readiness"],
+    "production-readiness": [],  # terminal
 }
 # Skills with nothing upstream to peek, mapped to why:
 #  - entry point: invoked directly with user intent (an alternative to routing
@@ -111,53 +111,53 @@ EXPECTED_POSTS = {
 #    session. It reads the caller's board context and leaves one `contribute`
 #    trace; the caller's close-out folds the result in.
 #  - reporter: a status surface that reads the board and recommends the next
-#    step (bmad-sprint-status) — it must cross-check the file it summarizes
+#    step (sprint-status) — it must cross-check the file it summarizes
 #    against the live relay instead of trusting the file alone.
 #  - inline: invoked INSIDE another run as a subagent/tool; it returns findings
 #    to the caller and posts no hop. The blind reviewers must NOT read the
 #    caller's board context either — the information asymmetry is by design.
 #  - tool: a builder/standalone tool whose product is not a chain artifact
-#    (bmad-document-project emits docs, bmad-index-docs indexes them).
+#    (document-project emits docs, index-docs indexes them).
 PEEK_EXEMPT = {
-    # NOTE: bmad-research-experiment is deliberately NOT exempt. It opens the
+    # NOTE: research-experiment is deliberately NOT exempt. It opens the
     # methodology relay, but 'governance' sends a retrospective's lessons back
     # to it — so its activation half is real: it must claim that baton, or the
     # loop's return edge waits forever.
-    "bmad-quick-dev": "entry point",
-    "bmad-dev-auto": "entry point",
-    "bmad-advanced-elicitation": "contributor",
+    "quick-dev": "entry point",
+    "dev-auto": "entry point",
+    "advanced-elicitation": "contributor",
     # Discovery entry points: ideation and research start from user intent, and
     # the registry declares no hop into them — nothing can tell them a baton
-    "bmad-brainstorming": "entry point",
-    "bmad-forge-idea": "entry point",
-    "bmad-prfaq": "entry point",
-    "bmad-market-research": "entry point",
-    "bmad-domain-research": "entry point",
-    "bmad-technical-research": "entry point",
-    "bmad-sprint-status": "reporter",
-    "bmad-party-mode": "contributor",
-    "bmad-document-project": "tool",
-    "bmad-generate-project-context": "tool",
-    "bmad-index-docs": "tool",
-    "bmad-shard-doc": "tool",
-    "bmad-editorial-review-prose": "inline",
-    "bmad-editorial-review-structure": "inline",
-    "bmad-review-adversarial-general": "inline",
-    "bmad-review-edge-case-hunter": "inline",
-    "bmad-retrospective": "entry point",
-    "bmad-correct-course": "entry point",
+    "brainstorming": "entry point",
+    "forge-idea": "entry point",
+    "prfaq": "entry point",
+    "market-research": "entry point",
+    "domain-research": "entry point",
+    "technical-research": "entry point",
+    "sprint-status": "reporter",
+    "party-mode": "contributor",
+    "document-project": "tool",
+    "generate-project-context": "tool",
+    "index-docs": "tool",
+    "shard-doc": "tool",
+    "editorial-review-prose": "inline",
+    "editorial-review-structure": "inline",
+    "review-adversarial-general": "inline",
+    "review-edge-case-hunter": "inline",
+    "retrospective": "entry point",
+    "correct-course": "entry point",
     # Infrastructure: installers/builders whose product is an installed module
     # or a built skill (it inherits the methodology; the installer does not
     # relay) and customization authoring
-    "bmad-workflow-builder": "tool",
-    "bmad-customize": "tool",
+    "workflow-builder": "tool",
+    "customize": "tool",
     # Human-invoked on intent, each owns its interactive session:
-    "bmad-checkpoint-preview": "entry point",
+    "checkpoint-preview": "entry point",
     # Registered, not rewired: the eval runner's contributor contract lives in
     # its own SKILL.md (board read at activation, one close-out contribute,
     # all other writes forbidden) — the registry just makes it visible.
-    "bmad-eval-runner": "contributor",
-    "bmad-help": "router",
+    "eval-runner": "contributor",
+    "help": "router",
     # No upstream hands these off — direct entries into the vertical:
 }
 
@@ -172,7 +172,7 @@ NO_UPSTREAM_REASONS = ("entry point", "feeder", "origin")
 # `--sender <self>`. Index 0 owns the namespace (it may omit the stamp); every
 # later stage must carry it.
 SHARED_NAMESPACES = {
-    "story.": ["bmad-create-story", "bmad-dev-story"],
+    "story.": ["create-story", "dev-story"],
 }
 
 # Blackboard full-integration (graph + change radar, GUIDE §14): the producing
@@ -182,41 +182,41 @@ SHARED_NAMESPACES = {
 # (`subscribe --watcher <self>` — SKILL.md side). WARNING-level, not ERROR: a
 # missing edge degrades traceability but never breaks the chain the way a
 EXPECTED_LINKS = {
-    "bmad-prd": (("prd.", "ux.", "informs"),),
-    "bmad-ux": (("ux.", "architecture.", "informs"),),
-    "bmad-architecture": (("architecture.", "spec.", "constrains"),),
-    "bmad-spec": (("spec.", "epics.", "informs"),),
-    "bmad-create-epics-and-stories": (("spec.", "epics.", "informs"),),
-    "bmad-create-story": (("epics.", "story.", "informs"),),
-    "bmad-check-implementation-readiness": (("E-", "IR-", "informs"),),
-    "bmad-sprint-planning": (("IR-", "SP-", "informs"),),
-    "bmad-quality-record": (("story.", "QR-", "validates"),),
-    "bmad-production-readiness": (("QR-", "PR-", "validates"),),
+    "prd": (("prd.", "ux.", "informs"),),
+    "ux": (("ux.", "architecture.", "informs"),),
+    "architecture": (("architecture.", "spec.", "constrains"),),
+    "spec": (("spec.", "epics.", "informs"),),
+    "create-epics-and-stories": (("spec.", "epics.", "informs"),),
+    "create-story": (("epics.", "story.", "informs"),),
+    "check-implementation-readiness": (("E-", "IR-", "informs"),),
+    "sprint-planning": (("IR-", "SP-", "informs"),),
+    "quality-record": (("story.", "QR-", "validates"),),
+    "production-readiness": (("QR-", "PR-", "validates"),),
 }
 # The change radar (GUIDE/KILAVUZ §14): every subscribing skill watches a fixed
 # set of upstream patterns on ONE channel. The value is the FULL contract —
 # the (pattern, channel) pairs each skill must carry — because the first cut
 # checked only the watcher NAME (`subscribe --watcher <self>`), which let a
 # skill ship the WRONG pattern under the right watcher without the lint
-# noticing: bmad-spec shipped without its documented `prd.*` watch while the
+# noticing: spec shipped without its documented `prd.*` watch while the
 # runbook claimed it, and nothing could see the drift. This table is the one
 # declared truth: the skills must carry it exactly (checked below), and the two
 # runbooks must enumerate it exactly (bench_consistency
 # `_check_change_radar_contract_matches`, which re-derives the radar from the
 # skills independently so the table cannot quietly agree with itself).
 EXPECTED_SUBSCRIPTIONS = {
-    "bmad-architecture": (("prd.*", "session"), ("ux.*", "session")),
-    "bmad-spec": (("architecture.*", "session"), ("prd.*", "session")),
-    "bmad-create-epics-and-stories": (("spec.*", "session"),),
-    "bmad-create-story": (("epics.*", "session"), ("SP-*", "session")),
-    "bmad-dev-story": (("story.*", "session"),),
-    "bmad-check-implementation-readiness": (("E-*", "session"),
+    "architecture": (("prd.*", "session"), ("ux.*", "session")),
+    "spec": (("architecture.*", "session"), ("prd.*", "session")),
+    "create-epics-and-stories": (("spec.*", "session"),),
+    "create-story": (("epics.*", "session"), ("SP-*", "session")),
+    "dev-story": (("story.*", "session"),),
+    "check-implementation-readiness": (("E-*", "session"),
                                             ("prd.*", "session")),
-    "bmad-sprint-planning": (("IR-*", "session"),),
-    "bmad-quality-record": (("story.*", "stop"),),
-    "bmad-production-readiness": (("QR-*", "stop"),),
-    "bmad-research-experiment": (("retro.*", "session"),),
-    "bmad-correct-course": (("SP-*", "session"),),
+    "sprint-planning": (("IR-*", "session"),),
+    "quality-record": (("story.*", "stop"),),
+    "production-readiness": (("QR-*", "stop"),),
+    "research-experiment": (("retro.*", "session"),),
+    "correct-course": (("SP-*", "session"),),
 }
 
 # The exact CLI triple a SKILL.md ships for the radar. Anchored end to end so a
@@ -267,7 +267,7 @@ def _edge_declared(edge: tuple, declared) -> bool:
 # context before it can enhance it. Checked mechanically — the reason string
 # alone is a promise.
 BOARD_GROUNDED_REASONS = ("router", "reporter")
-# Guest contributors (`bmad-advanced-elicitation`, `bmad-eval-runner`) are called
+# Guest contributors (`advanced-elicitation`, `eval-runner`) are called
 # *inside* another skill's session and need only the invoking run's focus, not a
 # whole orientation: they ground with ONE bounded read — `read --context`, the
 # compact summary the board module calls its bounded-context contract.
@@ -281,10 +281,10 @@ BOARD_GROUNDED_GUESTS = ("contributor",)
 BOARD_GROUNDED_MARKER = "orient.py"
 # Legacy route, kept for exactly one shape: a surface with no activation section
 # at all (its grounding lives in a reference it loads on demand —
-# bmad-advanced-elicitation). It may still spell the raw read; nothing else may.
+# advanced-elicitation). It may still spell the raw read; nothing else may.
 BOARD_GROUNDED_LEGACY = ("read --context",)
 
-# The activation section, located case-insensitively. `bmad-eval-runner` spelled
+# The activation section, located case-insensitively. `eval-runner` spelled
 # it `## On activation` until 2026-09-23, which made a case-sensitive
 # `"## On Activation" in text` test return False — silently exempting the skill
 # from every activation rule (config dump, board grounding). One extractor, used
@@ -323,35 +323,35 @@ def activation_body(text: str) -> str:
 # (check_no_full_dump()), which is the half that actually truncates.
 DIGEST_FIRST = (
     # E → IR → SP → S → dev → review → QR → PR, plus the governance loop
-    "bmad-research-experiment", "bmad-check-implementation-readiness",
-    "bmad-sprint-planning", "bmad-create-story", "bmad-dev-story",
-    "bmad-quick-dev", "bmad-dev-auto", "bmad-code-review",
-    "bmad-quality-record", "bmad-production-readiness", "bmad-retrospective",
-    "bmad-correct-course",
+    "research-experiment", "check-implementation-readiness",
+    "sprint-planning", "create-story", "dev-story",
+    "quick-dev", "dev-auto", "code-review",
+    "quality-record", "production-readiness", "retrospective",
+    "correct-course",
     # planning chain + the spec/spine/epic openers it feeds
-    "bmad-prd", "bmad-ux", "bmad-spec", "bmad-architecture",
-    "bmad-create-epics-and-stories",
+    "prd", "ux", "spec", "architecture",
+    "create-epics-and-stories",
     # discovery entry points (they open a session and produce a brief)
-    "bmad-brainstorming", "bmad-forge-idea", "bmad-prfaq",
-    "bmad-product-brief", "bmad-domain-research", "bmad-technical-research",
-    "bmad-market-research",
+    "brainstorming", "forge-idea", "prfaq",
+    "product-brief", "domain-research", "technical-research",
+    "market-research",
     # FRONT DOORS (personas/routers, plus the contributor and reporter surfaces
     # whose read side is a promise): for these the digest IS the grounding, so
     # the older two-call board read (`read --context` + `handoffs`) is now the
     # fallback, not the contract.
-    "bmad-party-mode", "bmad-sprint-status",
+    "party-mode", "sprint-status",
     # A human-decision entry point: it opens a review session, so it needs the
     # roots, the config, the relay position and the waiting batons — one digest
     # call where the activation used to make three reads.
-    "bmad-checkpoint-preview",
+    "checkpoint-preview",
 )
 
 # Deprecated shims kept for backward compatibility: they hold no chain logic of
 # their own, they forward to the canonical skill that does.
 FORWARDERS = {
-    "bmad-create-prd": "bmad-prd",
-    "bmad-validate-prd": "bmad-prd",
-    "bmad-create-architecture": "bmad-architecture",
+    "create-prd": "prd",
+    "validate-prd": "prd",
+    "create-architecture": "architecture",
 }
 
 
@@ -459,7 +459,7 @@ def check() -> int:
         if skill in EXPECTED_SUBSCRIPTIONS:
             # Subscriptions are activation-side (SKILL.md), never steps/. The
             # contract is the FULL (pattern, channel) set, not the watcher name:
-            # a wrong pattern is drift, not a pass (the bmad-spec gap).
+            # a wrong pattern is drift, not a pass (the spec gap).
             want = {(skill, p, c) for p, c in EXPECTED_SUBSCRIPTIONS[skill]}
             got = actual_subscriptions(text)
             rogue = sorted(s for s in got if s[0] != skill)
@@ -537,7 +537,7 @@ def check_targeted_config_reads() -> int:
     reads and teaches "run the dump, read what lands" — the habit behind the
     loop. So every activation names the keys it reads, and a skill that needs
     three keys prints three keys. The extractor is case-tolerant on purpose:
-    bmad-eval-runner's `## On activation` was invisible to the old check.
+    eval-runner's `## On activation` was invisible to the old check.
     """
     problems = 0
     for md in sorted(SKILLS.glob("*/SKILL.md")):
@@ -652,7 +652,7 @@ def _freshness_scan_paths() -> list:
     return (sorted((engine / "modules").glob("*.py"))
             + [engine / "main.py"]
             + [PLUGIN / "hooks" / "scripts" / "blackboard.py",
-               PLUGIN / "skills" / "bmad-research-experiment" / "scripts" / "run_experiment.py"])
+               PLUGIN / "skills" / "research-experiment" / "scripts" / "run_experiment.py"])
 
 
 def _module_functions(source: str) -> list:
@@ -932,12 +932,12 @@ def negtest_freshness() -> int:
 
 
 def negtest() -> int:
-    skill = SKILLS / "bmad-ux" / "SKILL.md"
+    skill = SKILLS / "ux" / "SKILL.md"
     orig = skill.read_text(encoding="utf-8")
-    # Break the bmad-ux post in whichever command form it currently uses
+    # Break the ux post in whichever command form it currently uses
     # (handoff --to / mirror --to ... --to).
-    broken = orig.replace("--to bmad-architecture", "--to bmad-NOWHERE", 1)
-    assert broken != orig, "negtest premise gone: bmad-ux posts nowhere"
+    broken = orig.replace("--to architecture", "--to NOWHERE", 1)
+    assert broken != orig, "negtest premise gone: ux posts nowhere"
     try:
         skill.write_text(broken, encoding="utf-8")
         # stdin=DEVNULL: the negtest re-runs this script; the probe must not
@@ -946,7 +946,7 @@ def negtest() -> int:
                            capture_output=True, text=True, encoding="utf-8",
                            timeout=60, cwd=str(PLUGIN),
                            stdin=subprocess.DEVNULL)
-        if r.returncode == 1 and "bmad-ux" in r.stdout:
+        if r.returncode == 1 and "ux" in r.stdout:
             print("  [OK] wiring break caught, exit=1")
         else:
             print(f"  [ERROR] wiring break expected, rc={r.returncode} "

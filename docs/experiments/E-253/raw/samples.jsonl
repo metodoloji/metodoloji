@@ -1,0 +1,5 @@
+{"check": "freshness still holds", "ok": true, "detail": "stale_delivery_rate=0.0000", "impl": "reference"}
+{"check": "consistency still holds", "ok": true, "detail": "consistency_accuracy=0.98", "impl": "reference"}
+{"check": "epic advice still holds", "ok": true, "detail": "digest_epic_advice_accuracy=1.0000", "impl": "reference"}
+{"check": "the five records are retired", "ok": true, "detail": "all 5 retired", "impl": "reference"}
+{"check": "every citation names the replacement", "ok": true, "detail": "13/13 name the replacement", "impl": "reference"}

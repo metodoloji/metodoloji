@@ -31,7 +31,7 @@ BROKEN = False
 _PHANTOM = ROOT / "skills" / "gds-gdd" / "SKILL.md"
 
 _VERTICAL_MODULES = ("gds", "wds", "cis")
-_VERTICAL_SKILL_PREFIXES = ("gds-", "wds-", "bmad-cis-")
+_VERTICAL_SKILL_PREFIXES = ("gds-", "wds-", "cis-")
 _TOOL_SKILLS = ("memory", "sync")
 
 
@@ -67,8 +67,8 @@ def _case_custom_tomls() -> tuple[bool, str]:
 
 
 def _case_module_dirs() -> tuple[bool, str]:
-    hit = _exists(ROOT / "bmad")
-    return (not hit, "the bmad/ tree survives" if hit else "none")
+    hit = _exists(ROOT / "metodoloji")
+    return (not hit, "the metodoloji/ tree survives" if hit else "none")
 
 
 def _case_manifest_rows() -> tuple[bool, str]:
@@ -79,7 +79,7 @@ def _case_manifest_rows() -> tuple[bool, str]:
 
 
 def _case_help_rows() -> tuple[bool, str]:
-    path = ROOT / "skills" / "bmad-help" / "references" / "bmad-help.csv"
+    path = ROOT / "skills" / "help" / "references" / "help.csv"
     rows = list(csv.reader(path.open(encoding="utf-8")))
     header, data = rows[0], rows[1:]
     mod_idx = header.index("module")
@@ -119,7 +119,7 @@ def _case_handoff_lint() -> tuple[bool, str]:
 
 def _case_manifests_declare_the_surviving_count() -> tuple[bool, str]:
     actual = len(list((ROOT / "skills").glob("*/SKILL.md")))
-    rx = re.compile(rf"(?<!\d){actual}(?=\s+(?:\*\*)?(?:BMAD\s+)?skills?\b)")
+    rx = re.compile(rf"(?<!\d){actual}(?=\s+(?:\*\*)?(?:METODOLOJI\s+)?skills?\b)")
     misses = []
     for rel in ("README.md", "docs/OPENCODE.md", "docs/HERMES.md",
                 ".claude-plugin/plugin.json", ".plugin/plugin.json",
@@ -132,7 +132,7 @@ def _case_manifests_declare_the_surviving_count() -> tuple[bool, str]:
 CASES = (
     ("gds skill dirs removed", lambda: _case_skill_dirs(("gds-",))),
     ("wds skill dirs removed", lambda: _case_skill_dirs(("wds-",))),
-    ("cis skill dirs removed", lambda: _case_skill_dirs(("bmad-cis-",))),
+    ("cis skill dirs removed", lambda: _case_skill_dirs(("cis-",))),
     ("wds tool skills removed", _case_tool_skills),
     ("vertical TOMLs removed", _case_custom_tomls),
     ("vertical module data removed", _case_module_dirs),

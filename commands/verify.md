@@ -10,7 +10,7 @@ APPROVED and whether the gate token is not forged.
 ## Usage
 
 ```sh
-python3 {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py \
+python3 {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py \
   --verify --record {project-root}/docs/experiments/<experiment-id>.md
 ```
 
@@ -38,4 +38,4 @@ Bash, PowerShell and Python, while a `C:\...` path collapses in a POSIX
 shell). Make probes failure-proof in the dialect of the tool you call —
 `Bash`: `|| true`; `PowerShell`: a guarded statement. Never `ls`/`cat` the key
 file itself — gate state comes from this command's own output, not from shell
-inspection of `~/.bmad/`.
+inspection of `~/.metodoloji/`.

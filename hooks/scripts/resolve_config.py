@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Resolve BMad's central config using a four-layer merge.
+Resolve Metodoloji's central config using a four-layer merge.
 
 Reads from four layers (highest priority LAST):
 
@@ -13,25 +13,25 @@ Reads from four layers (highest priority LAST):
     4. {project-root}/docs/config.user.toml            (project user, gitignored)
 
   Legacy fallback (read-only, BELOW every layer above, never written):
-    L1. {project-root}/bmad-output/config.toml         (pre-migration team)
-    L2. {project-root}/bmad-output/config.user.toml    (pre-migration user)
+    L1. {project-root}/metodoloji-output/config.toml         (pre-migration team)
+    L2. {project-root}/metodoloji-output/config.user.toml    (pre-migration user)
 
   E-146 collapsed the plugin config into one owner (`/config.toml`); E-147
-  removed the old plugin paths and the `{project-root}/bmad/*.toml` project
+  removed the old plugin paths and the `{project-root}/metodoloji/*.toml` project
   layer outright. They are not read, not written, and not created: a project
   configures itself through `docs/` only. Do not reintroduce them.
 
-The project layers let a user configure BMad entirely from their own repo,
+The project layers let a user configure Metodoloji entirely from their own repo,
 without touching the plugin. Values set there override plugin defaults.
 
 Legacy YAML bridge (read-only): project-root per-module ``config.yaml`` files
-written by older installers (e.g. ``{project-root}/bmad/<module>/config.yaml``,
-``{project-root}/bmad/core/config.yaml``) are merged as one layer BETWEEN the
+written by older installers (e.g. ``{project-root}/metodoloji/<module>/config.yaml``,
+``{project-root}/metodoloji/core/config.yaml``) are merged as one layer BETWEEN the
 plugin layers and the project TOML layers — they are project settings, so
 they override plugin defaults and are overridden by any project TOML:
 
-  - ``core`` section      ← {project-root}/bmad/core/config.yaml (+ config.user.yaml)
-  - ``modules.<code>``    ← {project-root}/bmad/<code>/config.yaml (+ config.user.yaml)
+  - ``core`` section      ← {project-root}/metodoloji/core/config.yaml (+ config.user.yaml)
+  - ``modules.<code>``    ← {project-root}/metodoloji/<code>/config.yaml (+ config.user.yaml)
 
 Core keys stamped by the installer into module files (user_name,
 output_folder, …) are routed ONLY to the core merge; core/config.yaml is the
@@ -45,7 +45,7 @@ directories present); it never touches other sections.
 Outputs merged JSON to stdout. Errors go to stderr.
 
 Uses only the Python stdlib (`tomllib`) — no third-party dependencies.
-BMad is standardizing on `uv run` to invoke scripts (uv provisions a suitable
+Metodoloji is standardizing on `uv run` to invoke scripts (uv provisions a suitable
 interpreter for you); a plain `python3` on PATH still works during the
 transition. Either runner needs Python 3.11+ for `tomllib`.
 
@@ -61,7 +61,7 @@ the script FROM the project root. Safest: ``--project-root "$PWD"``.
 
 ``--module`` returns a FLAT object: shared ``core`` keys overlaid by that
 module's own keys — exactly the shape the legacy per-module config.yaml files
-had, so skills can migrate from "read bmad/<module>/config.yaml" to
+had, so skills can migrate from "read metodoloji/<module>/config.yaml" to
 "run resolve_config.py --module <module>" without restructuring their logic.
 
 Merge rules (same as resolve_customization.py):
@@ -227,7 +227,7 @@ def load_legacy_module_section(project_root: Path, module_code: str) -> tuple[di
     the module section, so a stale stamp can never shadow live core values
     in the --module flat output.
     """
-    mod_dir = project_root / "bmad" / module_code
+    mod_dir = project_root / "metodoloji" / module_code
     section: dict = {}
     core: dict = {}
     for name in ("config.yaml", "config.user.yaml"):
@@ -239,12 +239,12 @@ def load_legacy_module_section(project_root: Path, module_code: str) -> tuple[di
 
 
 def discover_legacy_modules(project_root: Path) -> list[str]:
-    """Module codes with legacy per-module YAML under {project-root}/bmad."""
-    bmad_dir = project_root / "bmad"
-    if not bmad_dir.is_dir():
+    """Module codes with legacy per-module YAML under {project-root}/metodoloji."""
+    legacy_dir = project_root / "metodoloji"
+    if not legacy_dir.is_dir():
         return []
     codes = []
-    for child in sorted(bmad_dir.iterdir()):
+    for child in sorted(legacy_dir.iterdir()):
         if not child.is_dir() or child.name in ("core", "scripts", "_config"):
             continue
         if (child / "config.yaml").exists() or (child / "config.user.yaml").exists():
@@ -254,7 +254,7 @@ def discover_legacy_modules(project_root: Path) -> list[str]:
 
 def load_legacy_core_section(project_root: Path) -> dict:
     """Legacy fallback for the core section: core/config.yaml (+user)."""
-    core_dir = project_root / "bmad" / "core"
+    core_dir = project_root / "metodoloji" / "core"
     core: dict = {}
     for name in ("config.yaml", "config.user.yaml"):
         data = load_legacy_yaml(core_dir / name)
@@ -422,14 +422,14 @@ def resolve(project_root: Path | str, *, modules=(), keys=()) -> dict:
     # {metodoloji-root} = derived from this script's location (plugin root).
     # The target project's own layers live under {project-root}/docs and
     # OVERRIDE the plugin layers — that is the point of the project layers.
-    # {project-root}/bmad-output/config.toml is the pre-migration legacy
+    # {project-root}/metodoloji-output/config.toml is the pre-migration legacy
     # fallback: read when present, always beaten by {project-root}/docs/.
-    # E-147: the plugin's bmad/ and custom/ config paths and the
-    # {project-root}/bmad/*.toml layer are gone — never read, never created.
+    # E-147: the plugin's metodoloji/ and custom/ config paths and the
+    # {project-root}/metodoloji/*.toml layer are gone — never read, never created.
     _script_dir = Path(__file__).resolve().parent  # .../hooks/scripts
     metodoloji_root = _script_dir.parent.parent     # plugin root
     project_output_dir = project_root / "docs"
-    legacy_output_dir = project_root / "bmad-output"
+    legacy_output_dir = project_root / "metodoloji-output"
 
     # One owner (E-146): the plugin config lives at the plugin root.
     base_team = load_toml(metodoloji_root / "config.toml", required=True)
@@ -466,7 +466,7 @@ def resolve(project_root: Path | str, *, modules=(), keys=()) -> dict:
             if section is None:
                 sys.stderr.write(
                     f"error: unknown module '{code}' — no [modules.{code}] table in any layer "
-                    f"and no legacy {project_root / 'bmad' / code / 'config.yaml'}\n"
+                    f"and no legacy {project_root / 'metodoloji' / code / 'config.yaml'}\n"
                 )
                 sys.exit(1)
             output[code] = build_module_flat(core_section, section)
@@ -484,7 +484,7 @@ def resolve(project_root: Path | str, *, modules=(), keys=()) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Resolve BMad central config: four plugin layers + four project layers (project wins).",
+        description="Resolve Metodoloji central config: four plugin layers + four project layers (project wins).",
     )
     parser.add_argument(
         "--project-root", "-p", required=True,

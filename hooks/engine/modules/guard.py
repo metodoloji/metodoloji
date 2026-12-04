@@ -62,16 +62,16 @@ def _secret_ref(s: str) -> bool:
     directory listing (fail-open).
 
     The key filename (`gate-key`, incl. the `gate-keys/` trust ring) and the
-    env identifier are always denied — `ls ~/.bmad/gate-key` included. A bare
-    `.bmad` mention without the key filename denies too, EXCEPT pure `ls`/`dir`
+    env identifier are always denied — `ls ~/.metodoloji/gate-key` included. A bare
+    `.metodoloji` mention without the key filename denies too, EXCEPT pure `ls`/`dir`
     segments and plain `echo` separators: listing the directory reveals only
     presence, which the orient digest already publishes (`gate_key: present`),
-    while `ls .bmad/` in an exploration chain must not kill the whole command
+    while `ls .metodoloji/` in an exploration chain must not kill the whole command
     (real-session false positive). Reads, copies, greps and chained consumers
-    of the dir (`cat ~/.bmad/*`, `cp -r ~/.bmad …`, `cd ~/.bmad`) stay denied.
+    of the dir (`cat ~/.metodoloji/*`, `cp -r ~/.metodoloji …`, `cd ~/.metodoloji`) stay denied.
     """
     low = s.lower()
-    if "gate-key" in low or "bmad_gate_key" in low:
+    if "gate-key" in low or "metodoloji_gate_key" in low:
         return True
     if not _BMD_DIR.search(s):
         return False
@@ -331,7 +331,7 @@ def _validate_story_experiment_refs(content: str, root: str = "") -> tuple[bool,
         rc, _ = verify_record(str(exp_file))
         if rc != 0:
             verify_command = _plugin_script_cmd(
-                'skills/bmad-research-experiment/scripts/run_experiment.py',
+                'skills/research-experiment/scripts/run_experiment.py',
                 '--verify', '--record', str(exp_file))
             return False, (
                 f"Experiment record {exp_id} is not verified (rc={rc}). "
@@ -375,7 +375,7 @@ def _validate_story_experiment_refs(content: str, root: str = "") -> tuple[bool,
 # `docs/` covers the canonical layout (docs/experiments, docs/development,
 # docs/development/stories, docs/quality, plus Seçenek A native outputs
 # docs/planning + docs/development/native) plus the legacy per-type dirs;
-# `bmad-output/` is the pre-migration artifacts tree, kept as legacy fallback.
+# `metodoloji-output/` is the pre-migration artifacts tree, kept as legacy fallback.
 # A project on either layout gets the check.
 #: The gate's id space. Owned by state (the module every reader already asks),
 #: re-exported here because this is the enforcement point callers cite.
@@ -493,7 +493,7 @@ def next_record_number(root: str, prefix: str) -> int:
     A generator used to number from its own canonical directory while the gate
     refused a second file for an id in ANY scan root. In a project that still
     keeps records under a legacy home (`docs/development/QR-001.md`, an
-    `bmad-output/` tree), auto-numbering therefore proposed the id the gate had
+    `metodoloji-output/` tree), auto-numbering therefore proposed the id the gate had
     just refused — on every run, so the default path could not create the
     record at all and only a hand-picked `--sira`/`--id` escaped it. Allocation
     now reads the same files the gate does, so the first number it proposes is
@@ -688,7 +688,7 @@ def _cited_experiment_problem(ref: str, root: str) -> str:
     """
     from .state import record_files  # noqa: PLC0415 (keep the guard import-light)
     # The id space, not one guessed directory: a project that migrated from
-    # `bmad-output/` (or archived the record) already has the file the gate
+    # `metodoloji-output/` (or archived the record) already has the file the gate
     # treats as E's one claim, and "no record exists at docs/experiments/…"
     # sent the reader looking in a directory the project never used.
     matches = record_files(root, ref, state_mod.RECORD_SCAN_ROOTS)
@@ -1275,7 +1275,7 @@ def guard(json_in: dict) -> dict:
                 staged, staged_msg = find_staged_instrument(rel, root=root)
                 if staged:
                     measurement_command = _plugin_script_cmd(
-                        'skills/bmad-research-experiment/scripts/run_experiment.py',
+                        'skills/research-experiment/scripts/run_experiment.py',
                         '--record', 'docs/experiments/E-XXX.md',
                         '--run', '<cmd>')
                     _soft_warnings.append(
@@ -1292,7 +1292,7 @@ def guard(json_in: dict) -> dict:
                         f"a QR must ratify the declaration before the story closes.")
                     continue
             run_command = _plugin_script_cmd(
-                'skills/bmad-research-experiment/scripts/run_experiment.py',
+                'skills/research-experiment/scripts/run_experiment.py',
                 '--record', 'docs/experiments/E-XXX.md', '--run', '<cmd>')
             msg = (f"No approved experiment record for {rel}: {detail}. "
                    f"Create a hypothesis, measure, and get approval with "
@@ -1314,7 +1314,7 @@ def guard(json_in: dict) -> dict:
             # (mechanically chained, HMAC-signed). Replaces the retry loop the
             # old static deny text fed (_prior_attempts history).
             amend_command = _plugin_script_cmd(
-                'skills/bmad-research-experiment/scripts/run_experiment.py',
+                'skills/research-experiment/scripts/run_experiment.py',
                 '--amend-plan', 'docs/experiments/E-XXX.md',
                 '--files', rel, '--reason', '"<why>"')
             msg += (f" Plan path (E-065): if '{rel}' belongs to this operation's "
@@ -1325,7 +1325,7 @@ def guard(json_in: dict) -> dict:
                 tries = _prior_attempts(root, rel)
                 if tries >= 3:
                     next_command = _plugin_script_cmd(
-                        'skills/bmad-research-experiment/scripts/run_experiment.py',
+                        'skills/research-experiment/scripts/run_experiment.py',
                         '--record', '<rec>', '--run', '<cmd>')
                     msg += (f" This is attempt #{tries + 1} on the same target — retrying "
                             f"the write cannot succeed. Next: create docs/experiments/E-XXX.md "
@@ -1556,7 +1556,7 @@ def _check_scope_coverage(root: str) -> tuple[list[str], bool]:
     carry skills/ at their root).
     """
     plugin_root = pathlib.Path(__file__).resolve().parents[3]
-    gate_scripts = plugin_root / "skills" / "bmad-research-experiment" / "scripts"
+    gate_scripts = plugin_root / "skills" / "research-experiment" / "scripts"
     if not (gate_scripts / "run_experiment.py").is_file():
         return [], False  # engine without its gate companion — fail-open
     sys.path.insert(0, str(gate_scripts))
@@ -1680,7 +1680,7 @@ def _check_gate_records(root: str, blocked_action: str, include_pr: bool = False
 
 # Workflow thresholds that deserve a human rather than an automatic step
 # (E-175): forcing a completion, blocking a run, and declaring one. Ordinary
-# `complete` calls flow, because `bmad-dev-auto` is deliberately unattended.
+# `complete` calls flow, because `dev-auto` is deliberately unattended.
 _WORKFLOW_THRESHOLDS = {
     "complete": "forcing a stage completion (`--force`)",
     "block": "blocking the run",

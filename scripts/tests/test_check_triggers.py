@@ -44,7 +44,7 @@ def test_clean_skills_still_pass(tmp_path):
     skill = tmp_path / "skills" / "one-skill"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text(
-        "---\ndescription: x (BMad Method)\ntriggers: []\n---\n# s\n",
+        "---\ndescription: x (Metodoloji)\ntriggers: []\n---\n# s\n",
         encoding="utf-8")
 
     r = _run(tmp_path)

@@ -251,6 +251,7 @@ EXP_COUNT=0
 EXP_APPROVED=0
 EXP_PENDING=0
 EXP_REJECTED=0
+EXP_RETIRED=0
 
 # Canonical fields are gate-written (see templates/_template_E.md): the gate
 # sets `- **Status:** completed` on approval and `- **Status:** REJECTED` on
@@ -286,6 +287,12 @@ for exp_file in "$PROJECT_ROOT"/docs/experiments/E-*.md; do
     elif grep -qE "(Status):[* ]*($EXP_PENDING_RE)\b" "$exp_file" 2>/dev/null; then
         EXP_PENDING=$((EXP_PENDING + 1))
         log_warn "$basename_exp is PENDING"
+    elif grep -qE "(Status):[* ]*retired\b" "$exp_file" 2>/dev/null; then
+        # A retired record was superseded by a replacement that re-measured its
+        # claim; it is neither approved nor pending, and it earns its own count
+        # so the audit can tell a deliberate retirement from a lost status.
+        EXP_RETIRED=$((EXP_RETIRED + 1))
+        log_ok "$basename_exp is RETIRED"
     else
         log_warn "$basename_exp status unknown"
     fi
@@ -297,6 +304,7 @@ else
     echo "  Total experiments: $EXP_COUNT"
     echo "  Approved: $EXP_APPROVED"
     echo "  Rejected: $EXP_REJECTED"
+    echo "  Retired: $EXP_RETIRED"
     echo "  Pending: $EXP_PENDING"
 fi
 fi
@@ -354,8 +362,8 @@ echo "════════════════════════�
 SPRINT_STATUS=""
 for candidate in \
     "$PROJECT_ROOT/docs/development/native/sprint-status.yaml" \
-    "$PROJECT_ROOT/bmad-output/implementation-artifacts/sprint-status.yaml" \
-    "$PROJECT_ROOT/_bmad-output/implementation-artifacts/sprint-status.yaml"; do
+    "$PROJECT_ROOT/metodoloji-output/implementation-artifacts/sprint-status.yaml" \
+    "$PROJECT_ROOT/_metodoloji-output/implementation-artifacts/sprint-status.yaml"; do
     if [ -f "$candidate" ]; then
         SPRINT_STATUS="$candidate"
         break
@@ -415,7 +423,7 @@ if [ -n "$SPRINT_STATUS" ] && [ -f "$SPRINT_STATUS" ]; then
     # (optional | done); anything not done is surfaced.
     RETRO_OPEN=$(grep -cE '^[[:space:]]+[A-Za-z0-9_-]*retrospective:[[:space:]]*(optional|open|backlog|in-progress|pending)[[:space:]]*$' "$SPRINT_STATUS" 2>/dev/null || true)
     if [ "${RETRO_OPEN:-0}" -gt 0 ]; then
-        log_warn "$RETRO_OPEN retrospective(s) not done — a completed epic without its retro is closed work without the lesson record (run bmad-retrospective)"
+        log_warn "$RETRO_OPEN retrospective(s) not done — a completed epic without its retro is closed work without the lesson record (run retrospective)"
     fi
 
     if [ "$IN_PROGRESS" -gt 0 ]; then
@@ -794,7 +802,7 @@ EOF
             log_warn "deferred-work: could not read the ledger — $DW_REL" ;;
         *)
             if [ "${DW_LEGACY:-0}" = "1" ] || [ "${DW_LEGACY_ITEMS:-0}" -gt 0 ]; then
-                log_warn "deferred-work: ${DW_OPEN_ALL:-0} open (${DW_LEGACY_ITEMS:-0} un-migrated legacy item(s)) — migrate: python3 $METODOLOJI_ROOT/skills/bmad-code-review/scripts/deferred-work.py --migrate --write ($DW_REL)"
+                log_warn "deferred-work: ${DW_OPEN_ALL:-0} open (${DW_LEGACY_ITEMS:-0} un-migrated legacy item(s)) — migrate: python3 $METODOLOJI_ROOT/skills/code-review/scripts/deferred-work.py --migrate --write ($DW_REL)"
             elif [ "${DW_BAD:-0}" -gt 0 ]; then
                 log_warn "deferred-work: ${DW_OPEN_ALL:-0} open / ${DW_TOTAL:-0} total — ${DW_BAD} malformed entries (missing or unrecognized status) ($DW_REL)"
             else

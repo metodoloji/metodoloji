@@ -33,13 +33,13 @@ fi
 
 # Auto-setup: create gate-key if missing (atomic write — a crashed python
 # must never leave a truncated zero-byte key behind).
-if [ ! -f "$HOME/.bmad/gate-key" ]; then
-    mkdir -p "$HOME/.bmad"
-    if "$PY" -c "import secrets; print(secrets.token_hex(32))" > "$HOME/.bmad/gate-key.tmp"; then
-        mv "$HOME/.bmad/gate-key.tmp" "$HOME/.bmad/gate-key"
-        chmod 600 "$HOME/.bmad/gate-key" 2>/dev/null || true
+if [ ! -f "$HOME/.metodoloji/gate-key" ]; then
+    mkdir -p "$HOME/.metodoloji"
+    if "$PY" -c "import secrets; print(secrets.token_hex(32))" > "$HOME/.metodoloji/gate-key.tmp"; then
+        mv "$HOME/.metodoloji/gate-key.tmp" "$HOME/.metodoloji/gate-key"
+        chmod 600 "$HOME/.metodoloji/gate-key" 2>/dev/null || true
     else
-        rm -f "$HOME/.bmad/gate-key.tmp"
+        rm -f "$HOME/.metodoloji/gate-key.tmp"
     fi
 fi
 
@@ -48,7 +48,7 @@ mkdir -p "$WS/.metodoloji/logs"
 
 # Record-skeleton setup is a ONE-TIME concern (`/metodoloji:init` writes the
 # marker below). Re-running the skeleton step and re-suggesting init on every
-# session made each downstream skill (bmad-prd, bmad-architecture, …) look like
+# session made each downstream skill (prd, architecture, …) look like
 # it re-initialized the project — the agent saw the init hint in context and
 # replayed the whole flow per skill. Marker present → skip the skeleton step and
 # stop advertising init; absent → ensure the base dir and point at the one-time
@@ -84,10 +84,10 @@ fi
 
 # {metodoloji-root} is named in the context so no skill has to hunt for it —
 # the real session spent turns on `find / -name methodology.md` and on
-# guessing whether the root was ~/.metodoloji, /root/bmad or the plugin dir,
+# guessing whether the root was ~/.metodoloji, /root/metodoloji or the plugin dir,
 # even though this line was already printing it.
 # Short context: gate-key status + record chain reminder.
-if [ -f "$HOME/.bmad/gate-key" ]; then KEY="present"; else KEY="MISSING — python $SYNCED/skills/bmad-research-experiment/scripts/run_experiment.py --init-secret"; fi
+if [ -f "$HOME/.metodoloji/gate-key" ]; then KEY="present"; else KEY="MISSING — python $SYNCED/skills/research-experiment/scripts/run_experiment.py --init-secret"; fi
 
 # Single python call (Faz 5): engine session_start stamps the marker and
 # returns the fixed context sentence, plus the read-only handoff peek

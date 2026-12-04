@@ -86,20 +86,20 @@ def test_record_inventory_reads_the_id_space_the_gate_enforces(tmp_path):
 
     Counting only the canonical flat directories told a pre-migration project
     "no E records" while the gate refused `E-001` because a file in
-    `bmad-output/` already claimed it — the digest and the gate disagreed
+    `metodoloji-output/` already claimed it — the digest and the gate disagreed
     about whether the project had records at all.
     """
     (tmp_path / "docs" / "experiments" / "archive").mkdir(parents=True)
     (tmp_path / "docs" / "experiments" / "archive" / "E-001.md").write_text(
         "x", encoding="utf-8")
-    legacy = tmp_path / "bmad-output" / "docs" / "experiments"
+    legacy = tmp_path / "metodoloji-output" / "docs" / "experiments"
     legacy.mkdir(parents=True)
     (legacy / "E-002.md").write_text("x", encoding="utf-8")
     (legacy / "notes.md").write_text("x", encoding="utf-8")  # not a record
     inv = state.record_inventory(tmp_path)
     assert inv["E"]["count"] == 2
-    assert inv["E"]["dirs"] == ["bmad-output/docs/experiments",
-                                "docs/experiments/archive"]
+    assert inv["E"]["dirs"] == ["docs/experiments/archive",
+                                "metodoloji-output/docs/experiments"]
 
 
 # --- sprint_summary -------------------------------------------------------------
@@ -242,7 +242,7 @@ def test_sprint_summary_epic_lag_flags_are_in_the_line(tmp_path):
 
 
 def test_sprint_line_planned_sprint_is_not_flagged(tmp_path):
-    # The bmad-sprint-planning close (2026-10-01 scratch run): every epic reads
+    # The sprint-planning close (2026-10-01 scratch run): every epic reads
     # `backlog` — the template default, correct until the first story lands —
     # while their stories are listed. That is a planned sprint, not a lag, so
     # no epic may be flagged (the story counts themselves stay).

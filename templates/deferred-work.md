@@ -10,10 +10,10 @@ loop. The ledger is append-only and lives at
 - Before appending, scan for the same issue (same location and substance). If it
   exists, add a `seen-again: <date> (<origin>)` line instead of a duplicate.
 - Canonical format and severity vocabulary:
-  `{metodoloji-root}/skills/bmad-code-review/references/deferred-work-format.md`.
-- Writers: `bmad-code-review`, `bmad-quick-dev`, `bmad-dev-auto`. Triage/close: the maintainer.
+  `{metodoloji-root}/skills/code-review/references/deferred-work-format.md`.
+- Writers: `code-review`, `quick-dev`, `dev-auto`. Triage/close: the maintainer.
 - Mechanical half (validate / migrate / append / close):
-  `python3 {metodoloji-root}/skills/bmad-code-review/scripts/deferred-work.py --check`
+  `python3 {metodoloji-root}/skills/code-review/scripts/deferred-work.py --check`
   (`--migrate --write` converts legacy sections, `--add` appends one entry,
   `--close --id DW-<n> --resolution "<outcome>"` closes one in place).
 - Nothing blocks by default: the orient digest counts open entries, the audit

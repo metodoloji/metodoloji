@@ -3,7 +3,7 @@
 
 Why this exists: in a real session (2026-09-21, /root/mailjs, OpenHands) the
 agent spent most of a run re-deriving state instead of working. It read
-`skills/bmad-help/SKILL.md` 7× (the activation body arrived truncated), called
+`skills/help/SKILL.md` 7× (the activation body arrived truncated), called
 `resolve_config.py` 10× (the full dump arrived truncated/garbled, so it re-ran
 "clean"), read the board 8×, the catalog 5×, catted a python binary while
 looking for the interpreter, and searched the filesystem for
@@ -13,7 +13,7 @@ answer it needed was in three separate large dumps.
 This script is the single small answer: plugin root, resolved paths, board
 focus + liveness, waiting batons with age, record inventory, skeleton/gate
 state and the catalog's ambiguous menu codes — one call, bounded output, no
-filesystem hunting. bmad-help reads this first; `--json` serves tooling.
+filesystem hunting. help reads this first; `--json` serves tooling.
 
 Read-only by construction: it never writes board events, never consumes a
 hand-off.
@@ -129,7 +129,7 @@ def _engine():
 
 def catalog_digest() -> dict:
     """Catalog facts a router needs without reading the whole CSV."""
-    path = _PLUGIN_ROOT / "skills" / "bmad-help" / "references" / "bmad-help.csv"
+    path = _PLUGIN_ROOT / "skills" / "help" / "references" / "help.csv"
     try:
         with open(path, newline="", encoding="utf-8") as fh:
             rows = list(csv.reader(fh))
@@ -157,7 +157,7 @@ def catalog_digest() -> dict:
         if entry["required"]:
             required.append(entry)
     # A menu code shared by two skills is the collision that makes a bare
-    # "[SP]"/"[CS]" ambiguous (SP = bmad-spec AND bmad-sprint-planning): the
+    # "[SP]"/"[CS]" ambiguous (SP = spec AND sprint-planning): the
     # router must qualify those with the module.
     ambiguous = {code: owners for code, owners in sorted(by_code.items())
                  if len(owners) > 1}
@@ -184,7 +184,7 @@ def record_inventory(project_root: pathlib.Path) -> dict:
         # engine is missing — that is why this branch runs — so the roots are
         # restated rather than the digest silently counting a narrower space
         # than the write gate (a legacy/archived record would read as "none").
-        roots = ("docs", "bmad-output", "_bmad-output", "design-artifacts")
+        roots = ("docs", "metodoloji-output", "_metodoloji-output", "design-artifacts")
         # One grammar for all kinds: a shared `^(E|IR|…)-N.md$` would count
         # SP-026.md once per kind (the first draft reported IR=52, QR=85).
         record_re = re.compile(r"^(?P<kind>[A-Z]+)-(?P<num>\d+)(?:-(?P<slug>.+))?$")
@@ -429,7 +429,7 @@ def hot_record_dangling(project_root: pathlib.Path, hot) -> bool:
 # cost of believing one blindly: the board's `IR-2026-09-30` key said
 # "readiness: NOT READY" because `docs/design/prds/` did not exist yet, the PRD
 # landed ~30 minutes later, and the next session's digest still presented the
-# old verdict as current — bmad-help had to read the readiness report and reason
+# old verdict as current — help had to read the readiness report and reason
 # the caveat by hand (exactly the re-derivation this digest exists to prevent).
 # Same family as status_stale/hot_dangling: name the stale claim and its cure
 # instead of surfacing it as live fact.
@@ -454,8 +454,8 @@ _GATE_INPUT_DIRS = {
            "docs/design/architecture", "docs/planning", "docs/specs"),
     "PR": ("docs/development/stories", "docs/quality", "docs/development"),
 }
-_STAGE_RERUN_SKILL = {"IR": "bmad-check-implementation-readiness",
-                      "PR": "bmad-production-readiness"}
+_STAGE_RERUN_SKILL = {"IR": "check-implementation-readiness",
+                      "PR": "production-readiness"}
 _MAX_STALE_WALK = 2000
 _REPORT_REF_RE = re.compile(r"report:\s*([^\s—]+)")
 
@@ -676,7 +676,7 @@ def board_digest(project_root: pathlib.Path) -> dict:
         "canvas_count": ctx.get("canvas_count"),
         "alerts": ctx.get("alerts"),
         # A hot run whose status still says complete is the stale hand-off that
-        # misrouted bmad-help in the real session: the run is live, the claim
+        # misrouted help in the real session: the run is live, the claim
         # says finished.
         "status_stale": bool(hot) and status.lower() in ("complete", "done"),
         # A hot run naming a record id with no file on disk (reset session:
@@ -698,7 +698,7 @@ def build(project_root: pathlib.Path) -> dict:
     output_folder = _resolve_tokens(core.get("output_folder", "{project-root}/docs"),
                                     project_root, str(project_root))
     skeleton_state = _skeleton.status(project_root)
-    gate_key = pathlib.Path(os.path.expanduser("~")) / ".bmad" / "gate-key"
+    gate_key = pathlib.Path(os.path.expanduser("~")) / ".metodoloji" / "gate-key"
     board = board_digest(project_root)
     plan = plan_digest(project_root)
     handoffs = handoff_digest(project_root)
@@ -732,7 +732,7 @@ def build(project_root: pathlib.Path) -> dict:
     # {project_name}, so an unset/neutral name silently names artifacts after
     # the plugin default. Name the layer that fixes it.
     project_name = str(core.get("project_name") or "").strip()
-    if project_name.lower() in ("", "unconfigured", "bmad-project", "project"):
+    if project_name.lower() in ("", "unconfigured", "project", "project"):
         next_steps.append(
             f"project_name is unset (resolves to '{project_name or '(empty)'}' — the "
             f"plugin's neutral base default) — set core.project_name in "
@@ -792,7 +792,7 @@ def build(project_root: pathlib.Path) -> dict:
         step_limit = 3
         for k in in_review[:step_limit]:
             next_steps.append(
-                f"story {k} sits in 'review' — run bmad-code-review (its "
+                f"story {k} sits in 'review' — run code-review (its "
                 f"verdict is the only thing that moves it to done)")
         if len(in_review) > step_limit:
             next_steps.append(
@@ -829,7 +829,7 @@ def build(project_root: pathlib.Path) -> dict:
                 else:
                     next_steps.append(
                         f"{epic_key}: every story done — roll the epic up to done "
-                        f"in sprint-status and run bmad-retrospective "
+                        f"in sprint-status and run retrospective "
                         f"(no epic plan on disk — this counts the sprint file only)")
             elif prog["total"] and epic_status == "done" and prog["done"] < prog["total"]:
                 next_steps.append(
@@ -840,7 +840,7 @@ def build(project_root: pathlib.Path) -> dict:
             ready = sorted(k for k, s in stories.items() if s == "ready-for-dev")
             if ready:
                 next_steps.append(
-                    f"next ready story: {ready[0]} — open it with bmad-dev-story")
+                    f"next ready story: {ready[0]} — open it with dev-story")
 
     # MCP steering (2026-09-24 request: "metodoloji must be willing to discover
     # and route to installed, active MCP servers"). One line per case, never a
@@ -958,7 +958,7 @@ def _print_text(digest: dict) -> None:
               "the sprint-planning close when scope is first cut)")
     elif not sp_record and digest["records"]:
         print("  sprint          : (no SP gate record and no SP heartbeat on the "
-              "board — bmad-sprint-planning has not run yet; catalog `required` "
+              "board — sprint-planning has not run yet; catalog `required` "
               "is a PHASE gate for closing phase 4, not a create-story "
               "prerequisite — CS offers a specific-story path without it)")
 

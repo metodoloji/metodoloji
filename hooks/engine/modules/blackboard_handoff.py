@@ -330,8 +330,8 @@ def recent_handoffs(project_root: str, limit: int = 3, *,
 # TOOL CHAIN: PRD → UX → Architecture → Spec → Epics → Story → Dev (7 skills,
 # 6 stage-to-stage hops) — the ordered hop list chain_health reports.
 CHAIN = [
-    "bmad-prd", "bmad-ux", "bmad-architecture", "bmad-spec",
-    "bmad-create-epics-and-stories", "bmad-create-story", "bmad-dev-story"
+    "prd", "ux", "architecture", "spec",
+    "create-epics-and-stories", "create-story", "dev-story"
 ]
 
 # TERMINAL HOPS: receivers that consume a relay signal and hand nothing on.
@@ -342,7 +342,7 @@ CHAIN = [
 # while chain_health, the session-start router and doctor pick them up as
 # first-class hops. Such chain rows carry `terminal: true`.
 CHAIN_TERMINAL = [
-    ("bmad-dev-story", "bmad-code-review"),
+    ("dev-story", "code-review"),
 ]
 
 # METHODOLOGY CHAIN: Experiment → IR → Sprint Planning → Story → Quality Record →
@@ -351,12 +351,12 @@ CHAIN_TERMINAL = [
 # chain_health's 'extra' when they hold waiting signals. stop.py consults
 # this set for chain-completion checks (single source of truth).
 METHODOLOGY_CHAIN = [
-    "bmad-research-experiment",                 # E (Experiment)
-    "bmad-check-implementation-readiness",      # IR (Implementation Readiness)
-    "bmad-sprint-planning",                     # SP (Sprint Planning)
-    "bmad-create-story",                        # S (Story)
-    "bmad-quality-record",                      # QR (Quality Record)
-    "bmad-production-readiness",                # PR (Production Readiness)
+    "research-experiment",                 # E (Experiment)
+    "check-implementation-readiness",      # IR (Implementation Readiness)
+    "sprint-planning",                     # SP (Sprint Planning)
+    "create-story",                        # S (Story)
+    "quality-record",                      # QR (Quality Record)
+    "production-readiness",                # PR (Production Readiness)
 ]
 
 # SUB-CHAINS — the phase-based modular relays.
@@ -373,26 +373,26 @@ METHODOLOGY_CHAIN = [
 SUB_CHAINS: dict[str, list[tuple[str, str]]] = {
     # Discovery — raw idea to a brief/PRD input (ideation + research fan-in).
     "discovery": [
-        ("bmad-forge-idea", "bmad-product-brief"),
-        ("bmad-brainstorming", "bmad-product-brief"),
-        ("bmad-prfaq", "bmad-prd"),
-        ("bmad-product-brief", "bmad-prd"),
-        ("bmad-market-research", "bmad-product-brief"),
-        ("bmad-domain-research", "bmad-product-brief"),
-        ("bmad-technical-research", "bmad-product-brief"),
+        ("forge-idea", "product-brief"),
+        ("brainstorming", "product-brief"),
+        ("prfaq", "prd"),
+        ("product-brief", "prd"),
+        ("market-research", "product-brief"),
+        ("domain-research", "product-brief"),
+        ("technical-research", "product-brief"),
     ],
     # Alt-dev — shortcut (quick-dev) and unattended (dev-auto) implementations
     # fan in on the same formal review gate the delivery relay terminates at.
     "alt_dev": [
-        ("bmad-quick-dev", "bmad-code-review"),
-        ("bmad-dev-auto", "bmad-code-review"),
+        ("quick-dev", "code-review"),
+        ("dev-auto", "code-review"),
     ],
     # Governance — the hops that CLOSE the methodology loop: a retrospective's
     # lessons become the next hypothesis, and a course correction lands on the
     # planning surface that owns the backlog.
     "governance": [
-        ("bmad-retrospective", "bmad-research-experiment"),
-        ("bmad-correct-course", "bmad-sprint-planning"),
+        ("retrospective", "research-experiment"),
+        ("correct-course", "sprint-planning"),
     ],
 }
 
@@ -402,7 +402,7 @@ SUB_CHAINS: dict[str, list[tuple[str, str]]] = {
 # must NOT surface as off-chain 'extra' noise when a signal is (mis)addressed
 # to them, and the lint still checks them.
 CHAIN_ADJACENT = {
-    "bmad-help",           # routes the user; never produces
-    "bmad-workflow-builder",
-    "bmad-customize", "bmad-checkpoint-preview", "bmad-eval-runner",
+    "help",           # routes the user; never produces
+    "workflow-builder",
+    "customize", "checkpoint-preview", "eval-runner",
 }

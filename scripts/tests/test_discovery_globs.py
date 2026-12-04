@@ -2,7 +2,7 @@
 
 The 2026-10-01 graph-engineering-arge session hit this exactly. The epics
 skill's step-01 searched `prds/*prd*.md` and `prds/*prd*/index.md`, while
-`bmad-prd` writes `prds/prd-{project_name}-{date}/prd.md` — no pattern matched,
+`prd` writes `prds/prd-{project_name}-{date}/prd.md` — no pattern matched,
 so Epics reported the PRD as missing although the run had just produced it. The
 spine search failed the same way (`architecture/*architecture*/index.md` vs
 `architecture-{project_name}-{date}/ARCHITECTURE-SPINE.md`).
@@ -24,7 +24,7 @@ PLUGIN = Path(__file__).resolve().parents[2]
 # that exact constant, so the discovery patterns must find the name the linter
 # already enforces (the transcript: "ARCHITECTURE-SPINE.md şablonun kendi verdiği
 # isim — lint_spine.py bile o adı arıyor").
-_LINTER = PLUGIN / "skills/bmad-architecture/scripts/lint_spine.py"
+_LINTER = PLUGIN / "skills/architecture/scripts/lint_spine.py"
 _ARCH_ARTIFACT = re.search(
     r'^SPINE\s*=\s*["\']([^"\']+)["\']',
     _LINTER.read_text(encoding="utf-8"),
@@ -33,19 +33,19 @@ _ARCH_ARTIFACT = re.search(
 
 # family -> (producer customize.toml, output-path key, artifact file names)
 PRODUCERS = {
-    "prds": ("skills/bmad-prd/customize.toml", "prd_output_path", ("prd.md",)),
-    "architecture": ("skills/bmad-architecture/customize.toml", "spine_output_path",
+    "prds": ("skills/prd/customize.toml", "prd_output_path", ("prd.md",)),
+    "architecture": ("skills/architecture/customize.toml", "spine_output_path",
                      (_ARCH_ARTIFACT,)),
-    "ux-designs": ("skills/bmad-ux/customize.toml", "ux_output_path",
+    "ux-designs": ("skills/ux/customize.toml", "ux_output_path",
                    ("DESIGN.md", "EXPERIENCE.md")),
 }
 
 # Files whose patterns must find the produced artifact when they reference the family.
 CONSUMERS = (
-    "skills/bmad-create-epics-and-stories/steps/step-01-validate-prerequisites.md",
-    "skills/bmad-create-epics-and-stories/steps/step-02-design-epics.md",
-    "skills/bmad-check-implementation-readiness/steps/step-01-document-discovery.md",
-    "skills/bmad-check-implementation-readiness/steps/step-04-ux-alignment.md",
+    "skills/create-epics-and-stories/steps/step-01-validate-prerequisites.md",
+    "skills/create-epics-and-stories/steps/step-02-design-epics.md",
+    "skills/check-implementation-readiness/steps/step-01-document-discovery.md",
+    "skills/check-implementation-readiness/steps/step-04-ux-alignment.md",
 )
 
 _PROJECT_ROOT_GLOB_RE = re.compile(r"`([^`]*\{project-root\}[^`]*)`")
@@ -94,7 +94,7 @@ def test_producers_declare_a_run_folder_pattern():
 def test_architecture_artifact_name_is_shared_with_the_linter():
     """The hardcoded spine name and the skill docs must agree with the linter."""
     assert _ARCH_ARTIFACT == "ARCHITECTURE-SPINE.md"
-    headless = (PLUGIN / "skills/bmad-architecture/references/headless.md").read_text(
+    headless = (PLUGIN / "skills/architecture/references/headless.md").read_text(
         encoding="utf-8"
     )
     assert _ARCH_ARTIFACT in headless

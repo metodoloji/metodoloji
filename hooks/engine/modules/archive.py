@@ -1,4 +1,4 @@
-"""Archive handling for BMAD hooks engine (tar, zip)."""
+"""Archive handling for METODOLOJI hooks engine (tar, zip)."""
 
 import io
 import os

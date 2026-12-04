@@ -11,9 +11,9 @@ Mode B/D outputs land in `docs/research/`:
 
 | Skill | Output Path | File Pattern |
 |-------|-------------|-------------|
-| `bmad-domain-research` | `docs/research/` | `domain-{topic_slug}-research-{date}.md` |
-| `bmad-market-research` | `docs/research/` | `market-{topic_slug}-research-{date}.md` |
-| `bmad-technical-research` | `docs/research/` | `technical-{topic_slug}-research-{date}.md` |
+| `domain-research` | `docs/research/` | `domain-{topic_slug}-research-{date}.md` |
+| `market-research` | `docs/research/` | `market-{topic_slug}-research-{date}.md` |
+| `technical-research` | `docs/research/` | `technical-{topic_slug}-research-{date}.md` |
 
 ## What Goes Where
 

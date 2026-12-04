@@ -102,7 +102,7 @@ def _probe_handoff_victim_is_called_a_baton() -> tuple[bool, str]:
     """The pool is shared: if the head is a hand-off signal, the warning must
     say a baton is at stake, not just 'some alert'."""
     with tempfile.TemporaryDirectory(prefix="alert-predict-") as root:
-        bb.post_alert(root, "handoff.bmad-dev", "handoff", "baton for the next stage")
+        bb.post_alert(root, "handoff.dev", "handoff", "baton for the next stage")
         _fill(root, FILL - 1)
         report = bb.doctor(root)
     predicted = _predicted(report)

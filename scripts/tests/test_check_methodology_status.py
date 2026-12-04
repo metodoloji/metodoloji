@@ -96,8 +96,9 @@ CHECK4 = _patterns(_section("CHECK 4: Experiment Records",
 CHECK5 = _patterns(_section("CHECK 5: Quality Records", "CHECK 6:"))
 
 
-def test_check4_has_the_three_classification_branches():
-    assert len(CHECK4) == 3, CHECK4
+def test_check4_has_the_four_classification_branches():
+    """approved, rejected, pending and retired — every state a record can hold."""
+    assert len(CHECK4) == 4, CHECK4
 
 
 def test_check4_patterns_match_canonical_gate_written_fields():
@@ -142,7 +143,7 @@ def test_check4_reads_the_shipped_records_correctly():
     (`clean`, 2026-09-26), so the approved anchor comes from any shipped record
     carrying a gate Decision and the pending anchor from the shipped template —
     the exact shape a record is in before its gate runs, and the one
-    `bmad-research-experiment` writes the record from.
+    `research-experiment` writes the record from.
     """
     exp = PLUGIN / "docs" / "experiments"
 
@@ -185,11 +186,11 @@ def test_templates_carry_the_fields_the_patterns_expect():
 # the story-key form `N-N-slug`; the check must count exactly the same lines.
 
 def _shipped_sprint_status() -> Path:
-    # Seçenek A dual-read: canonical docs/ first, legacy bmad-output/ fallback.
+    # Seçenek A dual-read: canonical docs/ first, legacy metodoloji-output/ fallback.
     canonical = PLUGIN / "docs" / "development" / "native" / "sprint-status.yaml"
     if canonical.is_file():
         return canonical
-    return PLUGIN / "bmad-output" / "implementation-artifacts" / "sprint-status.yaml"
+    return PLUGIN / "metodoloji-output" / "implementation-artifacts" / "sprint-status.yaml"
 
 
 SPRINT_STATUS = _shipped_sprint_status()
@@ -551,7 +552,7 @@ def test_plugin_base_config_is_neutral_and_the_project_layer_names_the_repo():
     base = (PLUGIN / "config.toml").read_text(encoding="utf-8")
     m = re.search(r'^project_name\s*=\s*"([^"]*)"', base, re.MULTILINE)
     assert m, "config.toml must declare project_name"
-    assert m.group(1).strip().lower() in {"", "unconfigured", "bmad-project", "project"}
+    assert m.group(1).strip().lower() in {"", "unconfigured", "project", "project"}
     layer = PLUGIN / "docs" / "config.toml"
     assert layer.is_file(), "this repo must carry its identity in a project layer"
     assert re.search(r'project_name\s*=\s*"metodoloji"',

@@ -236,7 +236,7 @@ def _gate_experiment(root: pathlib.Path) -> int:
         if reason:
             return _say(f"{reason}")
 
-    verifier = (_ROOT / "skills" / "bmad-research-experiment" / "scripts"
+    verifier = (_ROOT / "skills" / "research-experiment" / "scripts"
                 / "run_experiment.py")
     for rid in sorted(e_ids):
         path = _record(root, "experiment", rid)

@@ -65,7 +65,7 @@ def _git(root: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def _approved_record(root: pathlib.Path, tree: pathlib.Path, scope: str) -> None:
-    gate_scripts = tree / "skills" / "bmad-research-experiment" / "scripts"
+    gate_scripts = tree / "skills" / "research-experiment" / "scripts"
     if str(gate_scripts) not in sys.path:
         sys.path.insert(0, str(gate_scripts))
     import run_experiment as gate_mod
@@ -124,7 +124,7 @@ def _clause(ctx: str) -> str:
 # ---------------------------------------------------------------- probes
 
 def _probe(name: str, tree: pathlib.Path, base: pathlib.Path) -> tuple[bool, str]:
-    os.environ["BMAD_GATE_KEY"] = KEY
+    os.environ["METODOLOJI_GATE_KEY"] = KEY
     _imports(tree)
     from modules import blackboard as bb
 

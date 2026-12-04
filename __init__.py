@@ -486,7 +486,7 @@ def _command_gate_setup(_raw_args: str) -> str:
                 "invalidate every existing token).\n" + "\n".join(lines)).strip()
     created = json.loads(handle_key({"action": "init"}))
     if created.get("success") or created.get("present"):
-        return ("Gate key created (~/.bmad/gate-key, 0600, outside the repo).\n"
+        return ("Gate key created (~/.metodoloji/gate-key, 0600, outside the repo).\n"
                 + (created.get("stdout") or "").strip()).strip()
     return ("Gate key setup failed: "
             + str(created.get("error") or created.get("stderr") or "unknown error"))

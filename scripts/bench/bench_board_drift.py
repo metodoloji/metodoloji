@@ -64,7 +64,7 @@ def _write_json(path: pathlib.Path, data: dict) -> None:
 
 def _post_handoff(root: str) -> str:
     """Create one handoff signal through the shipped write path."""
-    ack = bb.post_alert(root, "handoff.bmad-test", "handoff",
+    ack = bb.post_alert(root, "handoff.test", "handoff",
                         "E-999: fixture signal")
     board = _read_json(pathlib.Path(_paths(root)["snapshot"]))
     return str(board["alerts"][0]["id"]) if board.get("alerts") else ""

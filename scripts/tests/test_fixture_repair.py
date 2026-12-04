@@ -39,5 +39,5 @@ def test_the_control_reaches_the_base_tree():
     import tempfile
     with tempfile.TemporaryDirectory(prefix="fixture-reach-") as td:
         base = bench._base_tree(pathlib.Path(td))
-        assert (base / "scripts" / "bench" / bench._POPULATION[0]).is_file()
+        assert bench._base_script(base, bench._POPULATION[0]).is_file()
         assert not (base / "docs" / "experiments" / "E-165.md").exists()

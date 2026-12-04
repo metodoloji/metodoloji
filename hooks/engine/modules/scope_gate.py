@@ -145,7 +145,7 @@ def find_approved(target: str, recs_dir: str | None = None,
 
     if key_missing:
         return False, ("gate key not configured (" + _plugin_script_cmd(
-            'skills/bmad-research-experiment/scripts/run_experiment.py',
+            'skills/research-experiment/scripts/run_experiment.py',
             '--init-secret') + ")"), None
     # A VERIFIED record that simply does not cover this target is the ACCURATE
     # reason, and it must win over an advisory seeded by an unrelated record:

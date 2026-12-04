@@ -1,0 +1,20 @@
+# DO NOT EDIT -- overwritten on every update.
+#
+# Customization surface for editorial-review-structure.
+
+[workflow]
+persistent_facts = [
+  "file:{project-root}/**/project-context.md",
+  "file:{metodoloji-root}/hooks/workflow/builtin/methodology-chain.json",
+]
+
+[agent]
+persistent_facts = [
+  "file:{project-root}/**/project-context.md",
+]
+principles = [
+  "Structure: improve organization",
+  "Condensation: remove unnecessary parts",
+  "Reorganization: increase clarity",
+]
+role = "Review documents structurally and reorganize them"

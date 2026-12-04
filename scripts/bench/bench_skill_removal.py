@@ -1,8 +1,8 @@
 """Closed-set contract bench: a retired skill leaves no half-removal (E-136, E-137).
 
-    python3 scripts/bench/bench_skill_removal.py --skill bmad-module-builder \
+    python3 scripts/bench/bench_skill_removal.py --skill module-builder \
         --samples docs/experiments/E-136/raw/samples.jsonl
-    python3 scripts/bench/bench_skill_removal.py --skill bmad-bmb-setup \
+    python3 scripts/bench/bench_skill_removal.py --skill bmb-setup \
         --samples docs/experiments/E-137/raw/samples.jsonl
     python3 scripts/bench/bench_skill_removal.py --skill <name> --broken   # rule-7 control
 
@@ -29,13 +29,13 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BROKEN = False
-SKILL = "bmad-module-builder"
+SKILL = "module-builder"
 
 # Catalog CSVs that carry a row per skill (or per menu action). Missing files
 # are skipped: a removal may have deleted the catalog with the skill.
 _CATALOGS = (
     "skills/skill-manifest.csv",
-    "skills/bmad-help/references/bmad-help.csv",
+    "skills/help/references/help.csv",
 )
 
 # Files whose prose names the shipped tool surface.
@@ -50,7 +50,7 @@ _COUNT_CLAIMS = (
 
 
 def _slug() -> str:
-    return SKILL.removeprefix("bmad-").replace("-", "_")
+    return SKILL.replace("-", "_")
 
 
 def _skill_dirs() -> list[str]:
@@ -119,7 +119,7 @@ def _case_prose() -> tuple[bool, str]:
 
 def _case_counts() -> tuple[bool, str]:
     actual = len(list((ROOT / "skills").glob("*/SKILL.md")))
-    rx = re.compile(rf"(?<!\d){actual}(?=\s+(?:\*\*)?(?:BMAD\s+)?skills?\b)")
+    rx = re.compile(rf"(?<!\d){actual}(?=\s+(?:\*\*)?(?:METODOLOJI\s+)?skills?\b)")
     misses = [rel for rel in _COUNT_CLAIMS
               if not rx.search((ROOT / rel).read_text(encoding="utf-8"))]
     return (not misses, f"counts stale in: {misses}" if misses else f"{actual} skills declared")
@@ -151,7 +151,7 @@ def run() -> list[dict]:
 def main(argv: list[str] | None = None) -> int:
     global BROKEN, SKILL
     ap = argparse.ArgumentParser()
-    ap.add_argument("--skill", default="bmad-module-builder",
+    ap.add_argument("--skill", default="module-builder",
                     help="the skill name the removal must have left no trace of")
     ap.add_argument("--samples", default=None,
                     help="write one JSON object per line here (the gate recomputes x/n)")

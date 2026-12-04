@@ -68,7 +68,7 @@ def test_plugin_trees_not_in_plain_free_prefixes():
     for tree in ("hooks/", "scripts/", "skills/"):
         assert tree not in FREE_PREFIXES, f"{tree} must be a conditional plugin-free prefix"
         assert tree in PLUGIN_FREE_PREFIXES
-    # E-149: bmad/ retired, so no gated plugin tree remains. hooks/ carries
+    # E-149: metodoloji/ retired, so no gated plugin tree remains. hooks/ carries
     # the moved kernel and the gate's own tests.
     assert "hooks/" in PLUGIN_FREE_PREFIXES
 
@@ -91,7 +91,7 @@ def test_bench_zone_covers_free_prefixes_and_explore_files():
     same check as a counted live-doc problem; this unit test fails the suite
     itself on drift.
     """
-    gate_scripts = _HOOKS.parents[1] / "skills" / "bmad-research-experiment" / "scripts"
+    gate_scripts = _HOOKS.parents[1] / "skills" / "research-experiment" / "scripts"
     sys.path.insert(0, str(gate_scripts))
     import run_experiment as gate  # noqa: E402
 

@@ -16,8 +16,8 @@
         "user_skill_level": "intermediate"
       },
       "bmb": {
-        "bmad_builder_output_folder": "{project-root}/skills",
-        "bmad_builder_reports": "{project-root}/skills/reports"
+        "builder_output_folder": "{project-root}/skills",
+        "builder_reports": "{project-root}/skills/reports"
       }
     },
     "hooks": {
@@ -50,8 +50,8 @@
       "user_skill_level": "intermediate"
     },
     "modules.bmb": {
-      "bmad_builder_output_folder": "{project-root}/skills",
-      "bmad_builder_reports": "{project-root}/skills/reports"
+      "builder_output_folder": "{project-root}/skills",
+      "builder_reports": "{project-root}/skills/reports"
     }
   },
   "hook_modes": {

@@ -20,7 +20,7 @@ sys.path.insert(0, str(_HOOKS))
 from modules import freshness as fr  # noqa: E402
 
 _GATE_SCRIPTS = (pathlib.Path(__file__).resolve().parents[3]
-                 / "skills" / "bmad-research-experiment" / "scripts")
+                 / "skills" / "research-experiment" / "scripts")
 
 
 @pytest.fixture(autouse=True)
@@ -469,12 +469,12 @@ def test_record_path_resolves_an_unpadded_key(tmp_path):
 def test_record_path_resolves_a_record_in_a_legacy_home(tmp_path):
     """A claim the gate already treats as claimed has an anchor.
 
-    The kind→dir table read a pre-migration `bmad-output/` record as no anchor,
+    The kind→dir table read a pre-migration `metodoloji-output/` record as no anchor,
     so the claim went UNKNOWN — which blocks writes under
     `unknown_policy = deny` — while the write gate refused a second file for
     the same id.
     """
-    exp = tmp_path / "bmad-output" / "docs" / "experiments"
+    exp = tmp_path / "metodoloji-output" / "docs" / "experiments"
     exp.mkdir(parents=True)
     record = exp / "E-007.md"
     record.write_text("# E-007", encoding="utf-8")
@@ -496,7 +496,7 @@ def test_supersede_declaration_in_a_legacy_home_still_cascades(tmp_path):
     Scanning `docs/experiments` alone left a claim live on a decision a newer
     record had replaced, just because the old record predated the migration.
     """
-    legacy = tmp_path / "bmad-output" / "docs" / "experiments"
+    legacy = tmp_path / "metodoloji-output" / "docs" / "experiments"
     legacy.mkdir(parents=True)
     (legacy / "E-900.md").write_text(
         "## Experiment: E-900\n- **Re-Measured-By:** E-901 (16.10.2026)\n",

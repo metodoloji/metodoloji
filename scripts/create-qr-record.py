@@ -532,8 +532,8 @@ def main():
         # `<run_key>:` baton waiting and skips).
         if total and passed == total:
             _mirror_heartbeat(project_root, f"QR-{sira:03d}",
-                              to="bmad-production-readiness",
-                              sender="bmad-quality-record",
+                              to="production-readiness",
+                              sender="quality-record",
                               note=(f"QR-{sira:03d} ready for the production "
                                     f"readiness check."),
                               value=f"QR record created — {meta.get('title', '—')} "

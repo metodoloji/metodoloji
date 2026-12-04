@@ -55,7 +55,7 @@ Gereksinimler: Hermes Agent (plugin + `pre_tool_call` API'si), Python 3.11+
 | hook | `on_session_start` | Oturum durumunu sıfırlar |
 | hook | `on_session_end` | Motor `stop` — oturum raporu `.metodoloji/logs/hermes-stop.log`'a yazılır |
 | hook | `pre_verify` | `nudge_on_stop` kapalıyken no-op; açıkken açık işi tek sınırlı "devam et" turuna çevirir (Claude `Stop` karşılığı) |
-| skill | `metodoloji:<ad>` | Repodaki 48 skill — hem `skill_view("metodoloji:bmad-brainstorming")` hem `/metodoloji:bmad-brainstorming` slash komutu |
+| skill | `metodoloji:<ad>` | Repodaki 48 skill — hem `skill_view("metodoloji:brainstorming")` hem `/metodoloji:brainstorming` slash komutu |
 | komut | `/metodoloji` | Durum özeti |
 | komut | `/metodoloji-init` | İskeleti kur (`--force` destekler) |
 | komut | `/metodoloji-gate-setup` | Gate key'i bir kez oluştur (varsa yeniden üretmez) |
@@ -119,7 +119,7 @@ aşağıdaki bölümde listelenir.
 ```
 1) docs/experiments/E-00N.md taslağı     → docs/ serbest, yazılır
 2) scripts/bench/<ölçüm>.py              → "staging": karar verilmemiş kayıt varsa yazılır
-3) {metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py
+3) {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py
    --record … --run …                    → APPROVED + GATE-OK token
 4) src/… yazımı                          → kapı açılır
 ```

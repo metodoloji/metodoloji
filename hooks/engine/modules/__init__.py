@@ -1,4 +1,4 @@
-"""BMAD hooks engine modules.
+"""METODOLOJI hooks engine modules.
 
 Import discipline: this package deliberately does NOT re-export the
 handler functions (``guard``, ``quality``, ``deploy``, ``audit``,

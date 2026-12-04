@@ -73,7 +73,7 @@ def test_is_free_free_zones():
     assert is_free("tmp/t.txt")
     assert is_free("docs/README.md")
     assert is_free(".metodoloji/logs/hook-audit.log")
-    assert is_free("_bmad/foo.py")
+    assert is_free("_metodoloji/foo.py")
     # explore_* is free as a root-level FILE; a nested path stays gated.
     assert is_free("explore_x.py")
     assert not is_free("explore_evil/payload.py")
@@ -117,7 +117,7 @@ def test_free_zone_case_follows_the_filesystem():
 
 def test_is_free_infra_files():
     assert is_free("scripts/check-methodology.sh")
-    assert is_free("skills/bmad-research-experiment/scripts/run_experiment.py")
+    assert is_free("skills/research-experiment/scripts/run_experiment.py")
 
 
 def _mklink(link, target):
@@ -238,7 +238,7 @@ def test_plugin_trees_protected_in_ordinary_project(monkeypatch, tmp_path):
     monkeypatch.setattr(utils, "repo_root", lambda json_in: str(tmp_path / "user-project"))
     assert not is_free("scripts/tool.py")
     assert not is_free("hooks/engine/main.py")
-    assert not is_free("skills/bmad-dev-story/SKILL.md")
+    assert not is_free("skills/dev-story/SKILL.md")
 
 
 def test_plugin_trees_free_when_project_is_methodology_root(monkeypatch, tmp_path):
@@ -249,8 +249,8 @@ def test_plugin_trees_free_when_project_is_methodology_root(monkeypatch, tmp_pat
     monkeypatch.setattr(utils, "repo_root", lambda json_in: str(tmp_path))
     assert is_free("scripts/tool.py")
     assert is_free("hooks/engine/main.py")
-    assert is_free("skills/bmad-dev-story/SKILL.md")
-    assert is_free("skills/bmad-dev-story/customize.toml")
+    assert is_free("skills/dev-story/SKILL.md")
+    assert is_free("skills/dev-story/customize.toml")
 
 
 def test_plugin_trees_protected_when_no_project_env(monkeypatch, tmp_path):

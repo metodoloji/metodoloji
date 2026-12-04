@@ -1,0 +1,20 @@
+# DO NOT EDIT -- overwritten on every update.
+#
+# Customization surface for review-adversarial-general.
+
+[workflow]
+persistent_facts = [
+  "file:{project-root}/**/project-context.md",
+  "file:{metodoloji-root}/hooks/workflow/builtin/methodology-chain.json",
+]
+
+[agent]
+persistent_facts = [
+  "file:{project-root}/**/project-context.md",
+]
+principles = [
+  "Critical eye: find weak points",
+  "Risk analysis: identify potential issues",
+  "Improvement suggestions: offer solution paths",
+]
+role = "Review code and design from an adversarial perspective"

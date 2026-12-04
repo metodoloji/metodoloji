@@ -5,4 +5,4 @@
 {"check": "a corrupt project layer keeps the context", "ok": false, "detail": "context does not 'write every document in English'"}
 {"check": "a project with no config still gets the sentence", "ok": false, "detail": "context does not 'write every document in English'"}
 {"check": "a config value cannot inject a context line", "ok": false, "detail": "context does not 'write every document in Turkish'"}
-{"check": "no skill sources the language from a plugin config", "ok": false, "detail": "skills still name a plugin config as the source: bmad-research-experiment: Config comes from the digest (Step 1). Only when it could not run, read `{metodo"}
+{"check": "no skill sources the language from a plugin config", "ok": false, "detail": "skills still name a plugin config as the source: research-experiment: Config comes from the digest (Step 1). Only when it could not run, read `{metodo"}

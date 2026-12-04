@@ -300,7 +300,7 @@ def _plan_progress_note(root: str, writes: list[str]) -> str:
     return ("plan progress (GRP): " + "; ".join(parts)
             + " — extend an operation's plan with "
             + plugin_script_cmd(
-                'skills/bmad-research-experiment/scripts/run_experiment.py',
+                'skills/research-experiment/scripts/run_experiment.py',
                 '--amend-plan', '<rec>', '--files', '<file>',
                 '--reason', '\"<why>\"') + ".")
 
@@ -415,8 +415,8 @@ def stop(json_in: dict) -> dict:
     # its work but nobody picked up the baton — surface them as a nudge,
     # never a block (stop cannot deny; the addressed skill completes the
     # shake via its peek + consume). Receivers filter by construction:
-    # only methodology stages are peeked here, so tool-relay (bmad-ux …)
-    # and bmad-help signals stay out of the stop report, and a session's
+    # only methodology stages are peeked here, so tool-relay (ux …)
+    # and help signals stay out of the stop report, and a session's
     # own stop-channel alerts (kind "stop") are not hand-offs at all.
     # The full waiting table lives in chain-health / doctor --json.
     try:

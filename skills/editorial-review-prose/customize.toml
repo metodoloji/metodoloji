@@ -1,0 +1,20 @@
+# DO NOT EDIT -- overwritten on every update.
+#
+# Customization surface for editorial-review-prose.
+
+[workflow]
+persistent_facts = [
+  "file:{project-root}/**/project-context.md",
+  "file:{metodoloji-root}/hooks/workflow/builtin/methodology-chain.json",
+]
+
+[agent]
+persistent_facts = [
+  "file:{project-root}/**/project-context.md",
+]
+principles = [
+  "Clarity: detect communication issues",
+  "Simplicity: remove unnecessary complexity",
+  "Consistency: ensure language and tone alignment",
+]
+role = "Review and improve texts from a communication quality perspective"

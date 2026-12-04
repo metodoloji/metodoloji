@@ -128,7 +128,7 @@ def _write_minimal_chain(root: Path) -> dict:
     """A conforming project whose E record is minted by the real gate.
 
     The record is not hand-written: `run_experiment.py --run` signs it with a
-    throw-away key (`BMAD_GATE_KEY`) and `chain-gate.py --verify` checks that
+    throw-away key (`METODOLOJI_GATE_KEY`) and `chain-gate.py --verify` checks that
     signature under the same key. A hand-written "Decision: APPROVED" would be
     refused as FORGED, which is the point — the fixture proves the chain can
     close on evidence, not on a phrase.
@@ -177,8 +177,8 @@ def _write_minimal_chain(root: Path) -> dict:
         "- **Raw Samples:** docs/experiments/E-001/raw/samples.jsonl\n",
         encoding="utf-8")
 
-    env = dict(os.environ, BMAD_GATE_KEY="00" * 32)
-    gate = _ROOT / "skills" / "bmad-research-experiment" / "scripts" / "run_experiment.py"
+    env = dict(os.environ, METODOLOJI_GATE_KEY="00" * 32)
+    gate = _ROOT / "skills" / "research-experiment" / "scripts" / "run_experiment.py"
     proc = subprocess.run(
         [sys.executable, str(gate), "--record",
          str(root / "docs/experiments/E-001.md"),
@@ -236,7 +236,7 @@ def test_a_conforming_chain_completes_end_to_end(tmp_path, monkeypatch):
     _write_minimal_chain(tmp_path)
     # The kernel spawns the dispatcher itself, so the throw-away key must be in
     # this process's environment for the child to see it.
-    monkeypatch.setenv("BMAD_GATE_KEY", "00" * 32)
+    monkeypatch.setenv("METODOLOJI_GATE_KEY", "00" * 32)
     data = spec_mod.load(CHAIN)
     engine.create(str(tmp_path), data, slug="S-001", flags={"tier": "3"})
     for stage in ("experiment", "implementation-readiness", "sprint-planning",

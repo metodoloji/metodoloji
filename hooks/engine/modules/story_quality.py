@@ -57,7 +57,7 @@ def _record_id_token(match: "re.Match[str]") -> "re.Pattern[str]":
     find `SP-2026-11-02` — a leading-number-only match let ANY sprint of the
     same year satisfy a story's reference, so the SP gate could pass with the
     wrong record and no January record at all (found by the 2026-10-01 scratch
-    run of bmad-sprint-planning, whose SKILL named the record `SP-{date}`).
+    run of sprint-planning, whose SKILL named the record `SP-{date}`).
     """
     from . import guard as _guard
     re = _guard.re
@@ -673,7 +673,7 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                 issues.append(
                     f"Story references {sp_id} but no SP record found for {story_key}. "
                     f"Binding rule: {tier_label}. "
-                    f"Run bmad-sprint-planning to create SP record."
+                    f"Run sprint-planning to create SP record."
                 )
             else:
                 # NEW: Check backreference chain S→SP→IR→E (HIGH #4 / HIGH #8)

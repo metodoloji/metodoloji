@@ -109,16 +109,16 @@ def _probe(name: str, tree: pathlib.Path, base: pathlib.Path) -> tuple[bool, str
 
     if name == "handoff_preview_matches_the_cutter":
         raw = "PRD final — " + "path/segment/" * 8 + f"report.md ({TOKEN})"
-        bb.post_handoff(str(root), "bmad-ux", "prd.big", raw)
-        preview = orient.handoff_digest(root)["waiting"]["bmad-ux"]["preview"]
-        full = bb.pending_handoffs(str(root), "bmad-ux")[0]["text"]
+        bb.post_handoff(str(root), "ux", "prd.big", raw)
+        preview = orient.handoff_digest(root)["waiting"]["ux"]["preview"]
+        full = bb.pending_handoffs(str(root), "ux")[0]["text"]
         ok = preview == orient._clip(full, orient._PREVIEW_CHARS) != full
         return ok, f"preview={preview[-40:]!r}"
 
     if name == "handoff_preview_token_whole_or_absent":
         raw = "batons: " + "x" * 70 + f" ({TOKEN})"
-        bb.post_handoff(str(root), "bmad-ux", "prd.big", raw)
-        preview = orient.handoff_digest(root)["waiting"]["bmad-ux"]["preview"]
+        bb.post_handoff(str(root), "ux", "prd.big", raw)
+        preview = orient.handoff_digest(root)["waiting"]["ux"]["preview"]
         ok = TOKEN[:20] not in preview and preview.endswith("…")
         return ok, f"preview={preview[-40:]!r}"
 
@@ -154,8 +154,8 @@ def _probe(name: str, tree: pathlib.Path, base: pathlib.Path) -> tuple[bool, str
         return ok, f"len={len(value_part)}"
 
     if name == "handoff_preview_bounded":
-        bb.post_handoff(str(root), "bmad-ux", "prd.big", "w " * 200)
-        preview = orient.handoff_digest(root)["waiting"]["bmad-ux"]["preview"]
+        bb.post_handoff(str(root), "ux", "prd.big", "w " * 200)
+        preview = orient.handoff_digest(root)["waiting"]["ux"]["preview"]
         ok = preview.endswith("…") and len(preview) <= orient._PREVIEW_CHARS
         return ok, f"len={len(preview)}"
 

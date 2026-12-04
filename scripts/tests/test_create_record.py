@@ -40,12 +40,12 @@ def test_experiment_draft_is_created_and_validates(tmp_path, monkeypatch, capsys
 def test_auto_id_skips_a_claim_in_a_legacy_tree(tmp_path, monkeypatch, capsys):
     """Numbering reads the gate's whole id space, not just docs/experiments.
 
-    A pre-migration `bmad-output/docs/experiments/E-001.md` made the gate
+    A pre-migration `metodoloji-output/docs/experiments/E-001.md` made the gate
     refuse the auto id E-001, and the generator proposed it again on every
     run; the caller had to discover `--id` to get past it.
     """
     out = tmp_path / "proj"
-    legacy = out / "bmad-output" / "docs" / "experiments" / "E-001.md"
+    legacy = out / "metodoloji-output" / "docs" / "experiments" / "E-001.md"
     legacy.parent.mkdir(parents=True)
     legacy.write_text("# Experiment: E-001\n", encoding="utf-8")
     rc = _run(

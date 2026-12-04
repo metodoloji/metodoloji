@@ -1,5 +1,5 @@
 {"check": "the dispatcher, CLI and spec ship", "ok": false, "detail": "missing: ['hooks/scripts/chain-gate.py']"}
-{"check": "docs/bmad is gone", "ok": false, "detail": "docs/bmad/ still ships"}
+{"check": "docs/metodoloji is gone", "ok": false, "detail": "docs/metodoloji/ still ships"}
 {"check": "no live surface cites the retired tree", "ok": false, "detail": "still cited by ['commands/init.md', 'templates/README.md', 'templates/_template_BD.md', 'templates/_template_C.md']"}
 {"check": "no live surface points at the retired contract page", "ok": true, "detail": "no live surface points at the retired contract page"}
 {"check": "no live surface names a retired doc", "ok": false, "detail": "still named by ['README.md', 'commands/audit.md', 'commands/init.md', 'templates/README.md']"}

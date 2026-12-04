@@ -1,6 +1,6 @@
 # Development Wing Records
 
-This folder contains the **development wing** records of the methodology (compatible with BMad Method). While the
+This folder contains the **development wing** records of the methodology . While the
 research wing answers the questions "what to do, why, how do we validate", the development
 wing answers "how do we take this to production".
 
@@ -325,7 +325,7 @@ and is read from there — `init` deliberately does not copy it into the
 project, so a relative link to it would be dead in every project.
 
 - `{metodoloji-root}/hooks/workflow/builtin/methodology-chain.json` — the record chain: stage order, each stage's goal and actions, and the gate that proves it
-- `project-context.md` in the project (produced by the `bmad-generate-project-context` skill) — Two-wing structure and integration
+- `project-context.md` in the project (produced by the `generate-project-context` skill) — Two-wing structure and integration
 
 ---
 

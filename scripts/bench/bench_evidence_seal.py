@@ -46,7 +46,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-GATE = ROOT / "skills" / "bmad-research-experiment" / "scripts" / "run_experiment.py"
+GATE = ROOT / "skills" / "research-experiment" / "scripts" / "run_experiment.py"
 AUDIT = ROOT / "scripts" / "check-plugin.sh"
 BENCH_DIR = ROOT / "scripts" / "bench"
 BROKEN = False

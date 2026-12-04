@@ -186,7 +186,7 @@ verified by stashing the other fix.
 
 ## Related, already shipped
 
-Rule 7 (falsifiability) is now enforced in `skills/bmad-research-experiment/scripts/run_experiment.py`:
+Rule 7 (falsifiability) is now enforced in `skills/research-experiment/scripts/run_experiment.py`:
 the gate runs a declared `--control` command and refuses to decide when the control also
 clears the threshold. Before that change the property was left entirely to the operator's
 honesty, and two benches in the arge-one session reached the gate whose `--broken` mode also

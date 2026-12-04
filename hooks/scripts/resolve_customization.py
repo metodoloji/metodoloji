@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Resolve customization for a BMad skill using three-layer TOML merge.
+Resolve customization for a Metodoloji skill using three-layer TOML merge.
 
 Reads customization from three layers (highest priority first):
-  1. {project-root}/_bmad/custom/{name}.user.toml  (personal, gitignored)
-  2. {project-root}/_bmad/custom/{name}.toml        (team/org, committed)
+  1. {project-root}/_metodoloji/custom/{name}.user.toml  (personal, gitignored)
+  2. {project-root}/_metodoloji/custom/{name}.toml        (team/org, committed)
   3. {skill-root}/customize.toml                    (skill defaults)
 
 Skill name is derived from the basename of the skill directory.
@@ -12,7 +12,7 @@ Skill name is derived from the basename of the skill directory.
 Outputs merged JSON to stdout. Errors go to stderr.
 
 Uses only the Python stdlib (`tomllib`) — no third-party dependencies.
-BMad is standardizing on `uv run` to invoke scripts (uv provisions a suitable
+Metodoloji is standardizing on `uv run` to invoke scripts (uv provisions a suitable
 interpreter for you); a plain `python3` on PATH still works during the
 transition. Either runner needs Python 3.11+ for `tomllib`.
 
@@ -61,9 +61,9 @@ def find_custom_dir(project_root: Path) -> Path | None:
     """The TARGET PROJECT's override directory (never the plugin's — E-147).
 
     `custom/` is the plugin-era name and still wins when a project has one;
-    `_bmad/custom` is the Claude-layout name.
+    `_metodoloji/custom` is the Claude-layout name.
     """
-    for cand in (project_root / "custom", project_root / "_bmad" / "custom"):
+    for cand in (project_root / "custom", project_root / "_metodoloji" / "custom"):
         if cand.is_dir():
             return cand
     return None
@@ -211,7 +211,7 @@ def write_json_stdout(output):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Resolve customization for a BMad skill using three-layer TOML merge.",
+        description="Resolve customization for a Metodoloji skill using three-layer TOML merge.",
         add_help=True,
     )
     parser.add_argument(

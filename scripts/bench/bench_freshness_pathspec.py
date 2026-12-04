@@ -47,7 +47,7 @@ def _samples_path() -> pathlib.Path:
     return pathlib.Path(os.environ.get("BENCH_SAMPLES", str(RAW / "samples.jsonl")))
 
 
-GATE_DIR = ROOT / "skills" / "bmad-research-experiment" / "scripts"
+GATE_DIR = ROOT / "skills" / "research-experiment" / "scripts"
 ENGINE_DIR = ROOT / "hooks" / "engine"
 RECORDS = ROOT / "docs" / "experiments"
 WASTE_RATIO = 2.0

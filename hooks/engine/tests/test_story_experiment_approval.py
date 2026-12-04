@@ -108,10 +108,10 @@ def test_a_record_in_a_legacy_home_backs_a_criterion(tmp_path):
     """A cited record the gate already treats as E's one claim resolves.
 
     The lookup named one guessed directory, so a pre-migration
-    `bmad-output/docs/experiments/E-907.md` read as "no record exists" and the
+    `metodoloji-output/docs/experiments/E-907.md` read as "no record exists" and the
     story was denied for citing a record that was on disk.
     """
-    legacy = pathlib.Path(tmp_path) / "bmad-output" / "docs" / "experiments"
+    legacy = pathlib.Path(tmp_path) / "metodoloji-output" / "docs" / "experiments"
     legacy.mkdir(parents=True)
     (legacy / "E-907.md").write_text(
         APPROVED_RECORD.replace("E-900", "E-907"), encoding="utf-8")

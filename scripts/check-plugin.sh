@@ -55,7 +55,7 @@ done
 
 if [ "${1:-}" = "--negtest" ]; then
     # Negative test (repo convention: break → catch MISS → restore).
-    # Temporarily removes the BRIDGE line from skills/bmad-dev-story/customize.toml,
+    # Temporarily removes the BRIDGE line from skills/dev-story/customize.toml,
     # verifies §2b logic produces a MISS, then restores the file.
     SELF=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
     PLUGIN_ROOT=$(CDPATH= cd -- "$SELF/.." && pwd)
@@ -99,11 +99,11 @@ try:
 finally:
     gitignore.write_bytes(orig_gitignore_bytes)  # byte-exact: no CRLF/LF churn
 
-# Stage 2/9: BRIDGE removed from skills/bmad-dev-story/customize.toml → §2b should catch a MISS
-print(f"[2/{total_stages}] does §2b emit a MISS when BRIDGE is removed from skills/bmad-dev-story/customize.toml")
-toml = PLUGIN / "skills" / "bmad-dev-story" / "customize.toml"
+# Stage 2/9: BRIDGE removed from skills/dev-story/customize.toml → §2b should catch a MISS
+print(f"[2/{total_stages}] does §2b emit a MISS when BRIDGE is removed from skills/dev-story/customize.toml")
+toml = PLUGIN / "skills" / "dev-story" / "customize.toml"
 resolver = PLUGIN / "hooks" / "engine" / "resolve_customization.py"
-skill = PLUGIN / "skills" / "bmad-dev-story"
+skill = PLUGIN / "skills" / "dev-story"
 orig_bytes = toml.read_bytes()
 orig = orig_bytes.decode("utf-8")
 
@@ -214,17 +214,17 @@ finally:
 # §6e should catch the intra-module duplicate (the ambiguity class that made
 # "[SP]" mean two different skills).
 print(f"[6/{total_stages}] does §6e catch a duplicate menu code inside one module")
-catalog = PLUGIN / "skills" / "bmad-help" / "references" / "bmad-help.csv"
+catalog = PLUGIN / "skills" / "help" / "references" / "help.csv"
 cat_orig = catalog.read_bytes()
 cat_text = cat_orig.decode("utf-8")
-# Core/bmad-spec ships as SPEC; EP is Core/bmad-editorial-review-prose in the
+# Core/spec ships as SPEC; EP is Core/editorial-review-prose in the
 # same module, so this is exactly an intra-module collision.
-if "Core,bmad-spec,Spec,SPEC," not in cat_text:
-    print("  [ERROR] test setup broken: Core/bmad-spec row is not SPEC")
+if "Core,spec,Spec,SPEC," not in cat_text:
+    print("  [ERROR] test setup broken: Core/spec row is not SPEC")
     sys.exit(1)
 try:
-    catalog.write_bytes(cat_text.replace("Core,bmad-spec,Spec,SPEC,",
-                                         "Core,bmad-spec,Spec,EP,").encode("utf-8"))
+    catalog.write_bytes(cat_text.replace("Core,spec,Spec,SPEC,",
+                                         "Core,spec,Spec,EP,").encode("utf-8"))
     r = subprocess.run(
         ["sh", str(check_script)],
         capture_output=True, text=True, encoding="utf-8", timeout=300,
@@ -274,7 +274,7 @@ finally:
 # other regress.
 print(f"[8/{total_stages}] does §3 catch a hand-edited Gate Evidence token")
 victim = PLUGIN / "docs" / "experiments" / "E-022.md"
-verify_cmd = (PLUGIN / "skills" / "bmad-research-experiment" / "scripts"
+verify_cmd = (PLUGIN / "skills" / "research-experiment" / "scripts"
               / "run_experiment.py")
 if not victim.is_file():
     print("  [ERROR] test setup broken: docs/experiments/E-022.md missing")
@@ -373,7 +373,7 @@ PROJECT_ROOT=${OPENHANDS_PROJECT_DIR:-$(pwd)}
 # Dogfooding: if the script is invoked from within the repo and cwd is the methodology repo, cwd stays valid.
 export PROJECT_ROOT
 
-GATE="$PLUGIN_ROOT/skills/bmad-research-experiment/scripts/run_experiment.py"
+GATE="$PLUGIN_ROOT/skills/research-experiment/scripts/run_experiment.py"
 PROBLEMS=0
 
 # Python resolver: python3 -> python -> py (Windows Launcher). Without it we cannot run.
@@ -391,7 +391,7 @@ if "$PY" "$GATE" --check-secret >/dev/null 2>&1; then
     echo "[OK]   gate key present (HMAC — tokens can be produced)"
 elif [ "$STRICT_KEYS" -eq 1 ]; then
     echo "[ERROR] gate key MISSING. Run: $PY $GATE --init-secret"
-    echo "       (writes ~/.bmad/gate-key outside the repo; without a key no approval/token can be produced)"
+    echo "       (writes ~/.metodoloji/gate-key outside the repo; without a key no approval/token can be produced)"
     PROBLEMS=$((PROBLEMS + 1))
 else
     # E-162: the key lives outside the repo, so a fresh clone — every CI
@@ -420,7 +420,7 @@ echo "== 0b) Plugin base config carries no project-name leak =="
 if "$PY" - "$PLUGIN_ROOT" <<'PY'
 import os, sys, tomllib
 plugin = sys.argv[1]
-NEUTRAL = {"", "unconfigured", "bmad-project", "project"}
+NEUTRAL = {"", "unconfigured", "project", "project"}
 path = os.path.join(plugin, "config.toml")
 try:
     with open(path, "rb") as fh:
@@ -624,7 +624,7 @@ PLUGIN = os.environ.get("PLUGIN_ROOT") or "."
 PROJECT = os.environ.get("PROJECT_ROOT") or "."
 
 # Non-methodology tool surfaces — explicitly excluded from the audit (outside the
-# capability map). `bmad-customize`/`bmad-help` are NOT listed here: they ship no
+# capability map). `customize`/`help` are NOT listed here: they ship no
 # customize.toml and are audited through their SKILL.md chain-spec pointer instead
 # (the loop's else branch). "graft" was a stale name — no such skill was ever in
 # the tree (`graft/` is a guard-free DIRECTORY, not a skill).
@@ -632,14 +632,14 @@ EXCLUDED = set()
 
 # Development wing surfaces (chain-spec mapping + dev agents):
 DEV_WING = {
-    "bmad-check-implementation-readiness", "bmad-prd", "bmad-ux",
-    "bmad-create-architecture", "bmad-sprint-planning", "bmad-create-story",
-    "bmad-create-epics-and-stories", "bmad-dev-story", "bmad-quick-dev",
-    "bmad-dev-auto", "bmad-research-experiment",
-    "bmad-code-review", "bmad-review-adversarial-general",
-    "bmad-review-edge-case-hunter",
-    "bmad-eval-runner", "bmad-document-project",
-    "bmad-retrospective", "bmad-correct-course", "bmad-sprint-status",
+    "check-implementation-readiness", "prd", "ux",
+    "create-architecture", "sprint-planning", "create-story",
+    "create-epics-and-stories", "dev-story", "quick-dev",
+    "dev-auto", "research-experiment",
+    "code-review", "review-adversarial-general",
+    "review-edge-case-hunter",
+    "eval-runner", "document-project",
+    "retrospective", "correct-course", "sprint-status",
 }
 
 missing = []
@@ -739,13 +739,13 @@ if not os.path.isfile(SPEC):
 # EVERY producer must appear here so its record path is checked — the bench
 # check "producer record targets audited (E-021)" re-checks each key's target.
 BRIDGE_SKILLS = {
-    "bmad-check-implementation-readiness": ("IR", "docs/development/", "create"),
-    "bmad-sprint-planning": ("SP", "docs/development/", "create"),
-    "bmad-create-story": ("S", "docs/development/stories/", "create"),
-    "bmad-code-review": ("QR", "docs/quality/QR", "create"),
-    "bmad-dev-story": ("S", "docs/development/stories/", "update"),
-    "bmad-quick-dev": ("S", "docs/development/stories/", "update"),
-    "bmad-dev-auto": ("S", "docs/development/stories/", "update"),
+    "check-implementation-readiness": ("IR", "docs/development/", "create"),
+    "sprint-planning": ("SP", "docs/development/", "create"),
+    "create-story": ("S", "docs/development/stories/", "create"),
+    "code-review": ("QR", "docs/quality/QR", "create"),
+    "dev-story": ("S", "docs/development/stories/", "update"),
+    "quick-dev": ("S", "docs/development/stories/", "update"),
+    "dev-auto": ("S", "docs/development/stories/", "update"),
 }
 for skill, (rec_type, target, _) in BRIDGE_SKILLS.items():
     toml_path = os.path.join(PLUGIN, "skills", skill, "customize.toml")
@@ -765,7 +765,7 @@ for skill, (rec_type, target, _) in BRIDGE_SKILLS.items():
 # declares it produces no independent methodology record. The bench check "QR
 # feeder SKILL.md audit covers every feeder surface (E-024)" pins that equality,
 # so a new feeder SKILL.md cannot drop out of this audit silently.
-QR_FEEDERS_SKILLMD = ["bmad-review-adversarial-general", "bmad-review-edge-case-hunter", "bmad-eval-runner"]
+QR_FEEDERS_SKILLMD = ["review-adversarial-general", "review-edge-case-hunter", "eval-runner"]
 for skill in QR_FEEDERS_SKILLMD:
     skill_md = os.path.join(PLUGIN, "skills", skill, "SKILL.md")
     if not os.path.isfile(skill_md):
@@ -829,12 +829,12 @@ from pathlib import Path
 PLUGIN = Path(os.environ.get("PLUGIN_ROOT") or ".")
 RESOLVER = PLUGIN / "hooks" / "engine" / "resolve_customization.py"
 TOML_SKILLS = [
-    "bmad-check-implementation-readiness", "bmad-sprint-planning",
-    "bmad-create-story", "bmad-code-review",
-    "bmad-dev-story", "bmad-quick-dev", "bmad-dev-auto",
+    "check-implementation-readiness", "sprint-planning",
+    "create-story", "code-review",
+    "dev-story", "quick-dev", "dev-auto",
 ]
 # Agent-BRIDGE surfaces: BRIDGE lives in [agent].principles, not workflow steps.
-# Empty: the last one (bmad-agent-dev) left the tree with the persona group.
+# Empty: the last one (agent-dev) left the tree with the persona group.
 AGENT_TOML_SKILLS = []
 missing = []
 checked = 0
@@ -887,15 +887,15 @@ RESOLVER = PLUGIN / "hooks" / "engine" / "resolve_customization.py"
 # covers every producer surface (E-018)" pins the keys, so a surface cannot drop
 # out of the audit. Before E-018 §2c read only workflow.activation_steps_append
 # for 13 of the producers; the agent-principles producers were never read
-# (probe: stripping VERIFY from bmad-agent-dev left §2c green).
+# (probe: stripping VERIFY from agent-dev left §2c green).
 PRODUCER_KEY = {
-    "bmad-check-implementation-readiness": "workflow.activation_steps_append",
-    "bmad-sprint-planning": "workflow.activation_steps_append",
-    "bmad-create-story": "workflow.activation_steps_append",
-    "bmad-code-review": "workflow.activation_steps_append",
-    "bmad-dev-story": "workflow.activation_steps_append",
-    "bmad-quick-dev": "workflow.activation_steps_append",
-    "bmad-dev-auto": "workflow.activation_steps_append",
+    "check-implementation-readiness": "workflow.activation_steps_append",
+    "sprint-planning": "workflow.activation_steps_append",
+    "create-story": "workflow.activation_steps_append",
+    "code-review": "workflow.activation_steps_append",
+    "dev-story": "workflow.activation_steps_append",
+    "quick-dev": "workflow.activation_steps_append",
+    "dev-auto": "workflow.activation_steps_append",
 }
 missing = []
 checked = 0
@@ -1042,7 +1042,7 @@ $rec_id
             else
                 echo "[ERROR] $rec -> CROSS-MACHINE but re-measurement missing/unverified: $remeasured."
                 echo "        Two cures: import the approving machine's key (run_experiment.py --import-key;"
-                echo "        key material via BMAD_PEER_GATE_KEY) — every record it signed verifies here —"
+                echo "        key material via METODOLOJI_PEER_GATE_KEY) — every record it signed verifies here —"
                 echo "        or create docs/experiments/$remeasured.md and run the gate: run_experiment.py --record ... --run ..."
                 PROBLEMS=$((PROBLEMS + 1))
             fi
@@ -1061,14 +1061,14 @@ $rec_id
                 echo "[WARN] $rec -> CROSS-MACHINE/UNVERIFIABLE: the token is well-formed but re-derives under no key in this machine's trust ring (or was tampered with here)."
             fi
             echo "        If approved on another machine of yours: import that key (run_experiment.py --import-key;"
-            echo "        key material via BMAD_PEER_GATE_KEY) — or re-measure with a Re-Measured-By marker."
+            echo "        key material via METODOLOJI_PEER_GATE_KEY) — or re-measure with a Re-Measured-By marker."
             echo "        A structural fault (missing evidence, claim mismatch, doctored plan/witness) still reports FORGED."
             echo "        Use --strict-keys to make this class an error on a release gate."
         fi
     fi
 done
 if [ "$FOUND" -eq 0 ]; then
-    echo "[WARNING] no approved experiment — guard keeps code writing closed. Start with bmad-research-experiment."
+    echo "[WARNING] no approved experiment — guard keeps code writing closed. Start with research-experiment."
     echo "        scratch/ can be used for exploration/experimentation code."
 fi
 # E-170: `verify` re-reads the evidence seal and reports drift in its message,
@@ -1192,7 +1192,7 @@ except Exception:
         if n.startswith("explore_") and "/" not in n:
             return True
         return n.startswith(("scratch/", "tmp/", "temp/", "graft/",
-                             "_bmad/", ".metodoloji/", "openhands/",
+                             "_metodoloji/", ".metodoloji/", "openhands/",
                              ".git/"))
 
 problems = []
@@ -1249,6 +1249,22 @@ with (_fr.batch() if _fr is not None else contextlib.nullcontext()):
         continue
     text = rec.read_text(encoding="utf-8", errors="replace")
     fields = gate.record_fields(text)
+    # A retired record hands its approved file set to the record named in
+    # `Retired-By`, and the hand-over applies while that successor is still
+    # pending. Without it, retiring a record whose scope was the only cover for
+    # a file leaves that file uncovered exactly when the successor must pass a
+    # green audit to be approved — the retirement deadlocks its own replacement.
+    if fields.get("Status", "").strip().lower() == "retired":
+        _succ = re.search(r"E-\d+", fields.get("Retired-By", ""))
+        if _succ:
+            _succ_rec = PLUGIN / "docs" / "experiments" / f"{_succ.group(0)}.md"
+            if _succ_rec.is_file():
+                _succ_scope = gate.record_fields(
+                    _succ_rec.read_text(encoding="utf-8", errors="replace")
+                ).get("Code Scope", "")
+                if _succ_scope and _succ_scope.strip().lower() != "none":
+                    scopes.append((rec.stem, _succ_scope))
+        continue
     decision = fields.get("Decision", "")
     if "APPROVED" not in decision or fields.get("Gate Evidence", "").strip() == "":
         continue
@@ -1295,7 +1311,7 @@ for f in edited:
     # A DELETED file is not a write: the diff-since-adoption set includes every
     # path a removal touched, and asking a deletion to sit inside an approved
     # scope is a claim the guard never makes (it gates writes, and a deletion
-    # removes the target). E-149's bmad/ retirement left six such paths in this
+    # removes the target). E-149's metodoloji/ retirement left six such paths in this
     # section forever, which is what kept CI's audit red on a clean tree (E-162).
     if not (PLUGIN / norm).exists():
         deleted += 1
@@ -1364,7 +1380,7 @@ PROBLEMS=$((PROBLEMS + DOCPROBLEMS))
 
 echo "== 5) Engine integrity audit (modular engine: main.py + modules/) =="
 # The canonical is this repo's hooks/engine/ tree; the plugin copy must match the repo.
-# Drift = missing/broken engine file (the old single-file bmad-hooks.py is gone).
+# Drift = missing/broken engine file (the old single-file hooks.py is gone).
 ENGINE_OK=1
 for f in main.py resolve_customization.py modules/__init__.py \
          modules/config.py modules/utils.py modules/archive.py modules/bash_targets.py \
@@ -1805,8 +1821,8 @@ else
 fi
 
 echo "== 6e) Help catalog integrity (columns, code collisions, code vocabulary) =="
-# bmad-help routes on skills/bmad-help/references/bmad-help.csv, and a real session showed what
-# a sloppy catalog costs: with `Core/bmad-spec` wearing the code SP, the help
+# help routes on skills/help/references/help.csv, and a real session showed what
+# a sloppy catalog costs: with `Core/spec` wearing the code SP, the help
 # output offered "[SP] Sprint Planning" while SP is also this methodology's own
 # Sprint-Plan record prefix, and 23 codes are shared across modules (CU/CS/DS…),
 # so a bare code can point at two different skills. This check keeps the catalog
@@ -1816,7 +1832,7 @@ echo "== 6e) Help catalog integrity (columns, code collisions, code vocabulary) 
 import collections, csv, os, sys
 from pathlib import Path
 PLUGIN = Path(os.environ.get("PLUGIN_ROOT") or ".")
-CATALOG = PLUGIN / "skills" / "bmad-help" / "references" / "bmad-help.csv"
+CATALOG = PLUGIN / "skills" / "help" / "references" / "help.csv"
 HEADER = ["module", "skill", "display-name", "menu-code", "description", "action",
           "args", "phase", "preceded-by", "followed-by", "required",
           "output-location", "outputs"]
@@ -1825,12 +1841,12 @@ HEADER = ["module", "skill", "display-name", "menu-code", "description", "action
 # ambiguity: either rename one side or add it here with a reason.
 KNOWN_AMBIGUOUS = set()
 # The record chain's prefixes (E/IR/SP/S/QR/PR) belong to RECORDS. A skill
-# whose stage produces that record may still wear the code (bmad-sprint-planning
-# → SP, bmad-check-implementation-readiness → IR); anything else wearing it is a
-# routing hazard. The concrete regression this stops: bmad-spec shipped as SP,
+# whose stage produces that record may still wear the code (sprint-planning
+# → SP, check-implementation-readiness → IR); anything else wearing it is a
+# routing hazard. The concrete regression this stops: spec shipped as SP,
 # so help offered "[SP] Sprint Planning" for a Spec skill (renamed to SPEC).
 RESERVED_PREFIXES = ("E", "IR", "SP", "S", "QR", "PR")
-MISUSING_REGRESSION = "bmad-spec"  # the skill the rename fixed
+MISUSING_REGRESSION = "spec"  # the skill the rename fixed
 
 problems = []
 try:
@@ -1922,7 +1938,7 @@ PY
 if [ $? -eq 0 ]; then
     echo "[OK]   help catalog parseable, no new code collisions, no record-prefix codes"
 else
-    echo "[ERROR] help catalog drift (see above) — bmad-help routes on this file"
+    echo "[ERROR] help catalog drift (see above) — help routes on this file"
     PROBLEMS=$((PROBLEMS + 1))
 fi
 

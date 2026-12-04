@@ -11,12 +11,12 @@ measured, only the five targets that one repoint happened to name. E-158 then
 measured the surfaces that EXECUTE a named artifact, and the surfaces that
 merely NAME one stayed invisible.
 
-They are not decorative. Measured 2026-11-14 on this tree: bmad-customize's
-preflight says "No `{metodoloji-root}/bmad/` -> BMad isn't installed. Say so,
-stop", and `bmad/` was retired in E-149, so the skill refuses to start for
+They are not decorative. Measured 2026-11-14 on this tree: customize's
+preflight says "No `{metodoloji-root}/metodoloji/` -> Metodoloji isn't installed. Say so,
+stop", and `metodoloji/` was retired in E-149, so the skill refuses to start for
 every user. The rest are example paths a reader copies verbatim: three
-`customize.toml` files and two builder assets still spell `bmad/style-guides/`,
-`bmad/standards/`, `bmad-output/...`, and the override directory under the
+`customize.toml` files and two builder assets still spell `metodoloji/style-guides/`,
+`metodoloji/standards/`, `metodoloji-output/...`, and the override directory under the
 plugin root instead of the project root.
 
 The population is closed and DERIVED by glob, never hand-listed (E-039): four

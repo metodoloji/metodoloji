@@ -103,7 +103,7 @@ MAX_WATCH_PATHS = 4           # watched paths per canvas
 MAX_GRID = 64                 # max grid dimension (w or h)
 MAX_CHANNEL_LEN = 80          # alert/subscription channel name; handoff channels
                               # carry `handoff.<skill>` and the longest skill name
-                              # is 35 chars (bmad-check-implementation-readiness),
+                              # is 35 chars (check-implementation-readiness),
                               # so the generic 40-char cap silently truncated those
                               # signals out of their own receiver's reach
 
@@ -902,7 +902,7 @@ def _replay_events(paths: dict) -> dict:
 # this module finishes loading, when the canonical constants are available.
 
 # Focus keys that must survive key-cap eviction: they carry the session
-# scope/status the hook engine and bmad-help route on. A busy board
+# scope/status the hook engine and help route on. A busy board
 # must never evict the very keys the methodology is steering from.
 # methodology.last_* keys are also protected: they mirror the E→IR→SP→S→QR→PR
 # chain position (write_key stamps them from each stage's run key).
@@ -1202,7 +1202,7 @@ def write_key(project_root: str, key: str, value, *, type_: str = "note",
         # Run-open heartbeat (same derived-event idiom as the relay mirror):
         # marking a key hot means a run started, so a bridge `status` left at
         # the PREVIOUS run's `complete` must stop claiming the work is done —
-        # that stale `complete` is what made bmad-help route "work is done,
+        # that stale `complete` is what made help route "work is done,
         # here is the next step" while a UX run was mid-discovery (real
         # session, 2026-09-21: read --context returned status=complete with
         # hot=ux.mailjs). Only corrects a finished status; an unset status is

@@ -9,7 +9,7 @@ could not execute them where the instruction is read. The quality-review
 advance stood in `activation_steps_append` before the step that authors the QR,
 with no APPROVED gate, so it fired when there was nothing to advance on. The
 REJECTED / WAITING branches recorded a stop-channel alert but never the kernel
-block that `skills/bmad-workflow/running.md` requires, so a dead run stayed
+block that `skills/workflow/running.md` requires, so a dead run stayed
 "active" and invisible. And the QR workflow asked for an "Epic reference (E-id)",
 colliding an epic with the experiment namespace.
 
@@ -34,14 +34,14 @@ BROKEN = False
 _TEMP: pathlib.Path | None = None
 
 CHAIN_SKILLS = (
-    "bmad-research-experiment",
-    "bmad-check-implementation-readiness",
-    "bmad-sprint-planning",
-    "bmad-create-story",
-    "bmad-dev-story",
-    "bmad-code-review",
-    "bmad-quality-record",
-    "bmad-production-readiness",
+    "research-experiment",
+    "check-implementation-readiness",
+    "sprint-planning",
+    "create-story",
+    "dev-story",
+    "code-review",
+    "quality-record",
+    "production-readiness",
 )
 
 
@@ -87,7 +87,7 @@ def _guarded_after_approval(step: str) -> bool:
 # --- probes -------------------------------------------------------------------
 
 def _case_code_review_advances_after_qr() -> tuple[bool, str]:
-    steps = _steps(_tree(), "bmad-code-review")
+    steps = _steps(_tree(), "code-review")
     advance = _index(steps, "--stage quality-review")
     author = _index(steps, "docs/quality/QR-")
     if advance < 0 or author < 0:
@@ -96,7 +96,7 @@ def _case_code_review_advances_after_qr() -> tuple[bool, str]:
 
 
 def _case_code_review_advance_is_approved_gated() -> tuple[bool, str]:
-    step = _advance_step(_tree(), "bmad-code-review", "quality-review")
+    step = _advance_step(_tree(), "code-review", "quality-review")
     return _guarded_after_approval(step), (
         "the quality-review advance names APPROVED and when it may run"
         if _guarded_after_approval(step)
@@ -104,7 +104,7 @@ def _case_code_review_advance_is_approved_gated() -> tuple[bool, str]:
 
 
 def _case_quality_record_advance_is_approved_gated() -> tuple[bool, str]:
-    step = _advance_step(_tree(), "bmad-quality-record", "quality-review")
+    step = _advance_step(_tree(), "quality-record", "quality-review")
     return _guarded_after_approval(step), (
         "the quality-review advance names APPROVED and when it may run"
         if _guarded_after_approval(step)
@@ -112,7 +112,7 @@ def _case_quality_record_advance_is_approved_gated() -> tuple[bool, str]:
 
 
 def _case_ir_advances_after_record() -> tuple[bool, str]:
-    steps = _steps(_tree(), "bmad-check-implementation-readiness")
+    steps = _steps(_tree(), "check-implementation-readiness")
     advance = _index(steps, "--stage implementation-readiness")
     author = _index(steps, "create the methodology record docs/development/IR-")
     if advance < 0 or author < 0:
@@ -121,7 +121,7 @@ def _case_ir_advances_after_record() -> tuple[bool, str]:
 
 
 def _case_sprint_advances_after_record() -> tuple[bool, str]:
-    steps = _steps(_tree(), "bmad-sprint-planning")
+    steps = _steps(_tree(), "sprint-planning")
     advance = _index(steps, "--stage sprint-planning")
     author = _index(steps, "create the methodology record docs/development/SP-")
     if advance < 0 or author < 0:
@@ -130,7 +130,7 @@ def _case_sprint_advances_after_record() -> tuple[bool, str]:
 
 
 def _case_rejected_qr_blocks_the_run() -> tuple[bool, str]:
-    text = _read(_tree(), "skills/bmad-quality-record/SKILL.md")
+    text = _read(_tree(), "skills/quality-record/SKILL.md")
     m = re.search(r"If decision = REJECTED(?P<body>.*?)(?:<action>Post handoff|</step>)",
                   text, re.DOTALL)
     body = m.group("body") if m else ""
@@ -140,7 +140,7 @@ def _case_rejected_qr_blocks_the_run() -> tuple[bool, str]:
 
 
 def _case_waiting_pr_blocks_the_run() -> tuple[bool, str]:
-    text = _read(_tree(), "skills/bmad-production-readiness/SKILL.md")
+    text = _read(_tree(), "skills/production-readiness/SKILL.md")
     m = re.search(r"On WAITING(?P<body>.{0,1600})", text, re.DOTALL)
     body = m.group("body") if m else ""
     ok = "workflow.py block" in body
@@ -158,7 +158,7 @@ def _case_recovery_names_resume() -> tuple[bool, str]:
 
 
 def _case_epic_is_not_the_experiment_namespace() -> tuple[bool, str]:
-    text = _read(_tree(), "skills/bmad-quality-record/SKILL.md")
+    text = _read(_tree(), "skills/quality-record/SKILL.md")
     ok = "Epic reference (E-id)" not in text
     return ok, ("the epic reference is not labelled with the experiment namespace"
                 if ok else "the QR asks for an 'Epic reference (E-id)' — E-XXX is an experiment")

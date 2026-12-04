@@ -52,7 +52,7 @@ def _legacy_epic_steps(root: pathlib.Path) -> str:
         status = (s.get("epics") or {}).get(epic_key, "")
         if prog["total"] and status == "in-progress" and prog["done"] == prog["total"]:
             out.append(f"{epic_key}: every story done — roll the epic up to done "
-                       f"in sprint-status and run bmad-retrospective")
+                       f"in sprint-status and run retrospective")
         elif prog["total"] and status == "done" and prog["done"] < prog["total"]:
             out.append(f"{epic_key}: marked done but "
                        f"{prog['total'] - prog['done']} story/stories are not")

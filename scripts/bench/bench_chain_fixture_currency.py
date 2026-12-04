@@ -37,7 +37,7 @@ TREE = pathlib.Path(os.environ.get("BENCH_TREE") or ROOT)
 
 sys.path.insert(0, str(TREE))
 sys.path.insert(0, str(TREE / "hooks"))
-sys.path.insert(0, str(TREE / "skills" / "bmad-research-experiment" / "scripts"))
+sys.path.insert(0, str(TREE / "skills" / "research-experiment" / "scripts"))
 
 FIXTURE = TREE / "hooks" / "workflow" / "tests" / "test_chain_spec.py"
 STAGES = ("experiment", "implementation-readiness", "sprint-planning",

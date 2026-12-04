@@ -85,7 +85,7 @@ resolution: E-145 — CHECK4 no longer restates the pending vocabulary: it asks 
 ### DW-10: The ledger CLI cannot close an entry
 
 origin: E-142, 2026-11-13
-location: skills/bmad-code-review/scripts/deferred-work.py
+location: skills/code-review/scripts/deferred-work.py
 severity: low
 reason: `--check`, `--migrate` and `--add` are mechanical, but closing an entry is still a hand edit of `status:` plus a `resolution:` line. The format documents that shape and three entries were closed by hand in E-142, which is exactly the "an LLM must remember a shape" cost the CLI exists to remove.
 status: done 2026-11-13

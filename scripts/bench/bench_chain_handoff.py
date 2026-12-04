@@ -4,7 +4,7 @@
     python3 scripts/bench/bench_chain_handoff.py --samples docs/experiments/E-150/raw/samples.jsonl
     python3 scripts/bench/bench_chain_handoff.py --broken   # rule-7 control
 
-Before this change `docs/bmad/` held the chain in prose: its order, its record
+Before this change `docs/metodoloji/` held the chain in prose: its order, its record
 formats and its status vocabularies, each restated from the code that actually
 decided them. The workflow kernel shipped with the plugin but no run had ever
 been created (six stub files containing the word "approved" completed the whole
@@ -32,7 +32,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-PREFIX_REV = "2325e7e"  # the last commit that shipped docs/bmad + keyword evidence
+PREFIX_REV = "2325e7e"  # the last commit that shipped docs/metodoloji + keyword evidence
 BROKEN = False
 
 SPEC_REL = "hooks/workflow/builtin/methodology-chain.json"
@@ -46,7 +46,7 @@ _LIVE_GLOBS = ("README.md", "docs/*.md",
                "commands/*.md", "templates/*.md", "skills/*/SKILL.md",
                "skills/*/customize.toml", "hooks/scripts/*.sh",
                "hooks/scripts/*.py")
-_DEAD = re.compile(r"\{metodoloji-root\}/docs/bmad|docs/bmad/[A-Za-z0-9_-]+\.md")
+_DEAD = re.compile(r"\{metodoloji-root\}/docs/metodoloji|docs/metodoloji/[A-Za-z0-9_-]+\.md")
 # E-151: the contract page is retired too. The pointer form is what an
 # agent follows; a bare mention of the legacy copy in init's cleanup note
 # is an instruction to DELETE it, not a pointer.
@@ -55,7 +55,7 @@ _DEAD_CONTRACT = re.compile(r"\{metodoloji-root\}/docs/methodology\.md")
 # every doc the concurrent removals deleted is listed here; a live surface that
 # names any of them sends a reader to a file that does not ship.
 _RETIRED_DOCS = (
-    "docs/bmad/", "docs/methodology.md", "GUIDE.md", "KILAVUZ.md",
+    "docs/metodoloji/", "docs/methodology.md", "GUIDE.md", "KILAVUZ.md",
     "AGENT-GUIDE.md", "AGENT-GUIDE-TR.md", "CONTRIBUTING.md",
     "docs/CLAUDE.md", "docs/architecture.md", "docs/VERSION-HISTORY.md",
     "docs/STALE-CONTEXT-REMEDIATION.md", "docs/runtime-security-coverage.md",
@@ -63,7 +63,7 @@ _RETIRED_DOCS = (
 # A root-relative pointer form only: `GUIDE.md` as a bare word is a different
 # thing (the target project's own file), so require a path prefix.
 _RETIRED_RE = re.compile(
-    r"\{metodoloji-root\}/(?:docs/(?:bmad|methodology|CLAUDE|architecture|"
+    r"\{metodoloji-root\}/(?:docs/(?:metodoloji|methodology|CLAUDE|architecture|"
     r"VERSION-HISTORY|STALE-CONTEXT-REMEDIATION|runtime-security-coverage)"
     r"(?:\.md)?/?)"
     r"|\]\("
@@ -175,13 +175,13 @@ def _story(project: pathlib.Path, sid: str = "S-001", *,
 
 # --- probes -------------------------------------------------------------------
 
-def _case_no_docs_bmad() -> tuple[bool, str]:
+def _case_no_docs_metodoloji() -> tuple[bool, str]:
     tree = _tree()
-    gone = not (tree / "docs" / "bmad").exists()
-    return gone, ("docs/bmad/ is gone" if gone else "docs/bmad/ still ships")
+    gone = not (tree / "docs" / "metodoloji").exists()
+    return gone, ("docs/metodoloji/ is gone" if gone else "docs/metodoloji/ still ships")
 
 
-def _case_no_live_surface_cites_docs_bmad() -> tuple[bool, str]:
+def _case_no_live_surface_cites_docs_metodoloji() -> tuple[bool, str]:
     tree = _tree()
     offenders = []
     for pat in _LIVE_GLOBS:
@@ -501,8 +501,8 @@ def _case_gate_and_cli_ship() -> tuple[bool, str]:
 
 CASES = (
     ("the dispatcher, CLI and spec ship", _case_gate_and_cli_ship),
-    ("docs/bmad is gone", _case_no_docs_bmad),
-    ("no live surface cites the retired tree", _case_no_live_surface_cites_docs_bmad),
+    ("docs/metodoloji is gone", _case_no_docs_metodoloji),
+    ("no live surface cites the retired tree", _case_no_live_surface_cites_docs_metodoloji),
     ("no live surface points at the retired contract page",
      _case_no_live_surface_cites_the_contract_page),
     ("no live surface names a retired doc", _case_no_live_surface_names_a_retired_doc),

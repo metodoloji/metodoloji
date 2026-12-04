@@ -194,9 +194,9 @@ def test_populated_legacy_path_wins_over_empty_canonical(tmp_path):
     empty = tmp_path / LEDGER_REL
     empty.parent.mkdir(parents=True, exist_ok=True)
     empty.write_text("# Deferred Work\n", encoding="utf-8")
-    old = tmp_path / "bmad-output" / "implementation-artifacts" / "deferred-work.md"
+    old = tmp_path / "metodoloji-output" / "implementation-artifacts" / "deferred-work.md"
     old.parent.mkdir(parents=True, exist_ok=True)
     old.write_text(LEGACY, encoding="utf-8")
     info = state.deferred_work_inventory(tmp_path)
-    assert info["path"].endswith("bmad-output/implementation-artifacts/deferred-work.md")
+    assert info["path"].endswith("metodoloji-output/implementation-artifacts/deferred-work.md")
     assert info["legacy_items"] == 2

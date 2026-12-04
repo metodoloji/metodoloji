@@ -474,12 +474,12 @@ def test_stop_report_carry_is_configurable(tmp_path, hermes_runtime, monkeypatch
 def test_skill_description_folds_triggers(plugin_module, monkeypatch):
     monkeypatch.setitem(plugin_module.OPTIONS, "include_skill_triggers", True)
     description = plugin_module._skill_description(
-        {"description": "Facilitate brainstorming.", "triggers": ["/bmad-brainstorming", "help me ideate"]},
-        "bmad-brainstorming",
+        {"description": "Facilitate brainstorming.", "triggers": ["/brainstorming", "help me ideate"]},
+        "brainstorming",
     )
     assert "Facilitate brainstorming." in description
     assert "help me ideate" in description
-    assert "/bmad-brainstorming" not in description  # slash form is noise in the index
+    assert "/brainstorming" not in description  # slash form is noise in the index
 
     monkeypatch.setitem(plugin_module.OPTIONS, "include_skill_triggers", False)
     assert plugin_module._skill_description(
@@ -529,7 +529,7 @@ def test_identical_regenerated_report_is_not_re_delivered(tmp_path, hermes_runti
     log_dir = tmp_path / ".metodoloji" / "logs"
     log_dir.mkdir(parents=True)
     log = log_dir / "hermes-stop.log"
-    body = "Stop report — hand-off waiting: bmad-check-implementation-readiness (2)."
+    body = "Stop report — hand-off waiting: check-implementation-readiness (2)."
     log.write_text(f"--- s1\n{body}\n", encoding="utf-8")
     assert "hand-off waiting" in A.session_context(session_id="a", cwd=str(tmp_path))
 

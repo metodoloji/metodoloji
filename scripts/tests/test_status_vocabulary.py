@@ -76,7 +76,7 @@ def test_no_surface_still_tells_a_writer_to_use_a_refused_story_status():
     """`sprint` was in the story vocabulary of the docs and one skill TOML,
     while the guard refuses it — so following the instruction produced a DENY."""
     offenders = []
-    for path in [PLUGIN / "skills" / "bmad-create-story" / "customize.toml"]:
+    for path in [PLUGIN / "skills" / "create-story" / "customize.toml"]:
         if path.is_file() and re.search(r"Status:\s*[^\"\n]*\bsprint\b",
                                         path.read_text(encoding="utf-8")):
             offenders.append(str(path.relative_to(PLUGIN)))

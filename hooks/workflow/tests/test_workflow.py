@@ -1979,7 +1979,7 @@ def test_containment_is_one_implementation_shared_by_both_planes():
     from hooks.workflow import paths as paths_mod
     assert evidence_mod.root_of is paths_mod.root_of
     assert paths_mod.outside(paths_mod.root_of(str(_ROOT)), str(_ROOT / "README.md")) is False
-    assert paths_mod.outside(paths_mod.root_of(str(_ROOT / "bmad")), str(_ROOT)) is True
+    assert paths_mod.outside(paths_mod.root_of(str(_ROOT / "metodoloji")), str(_ROOT)) is True
 
 
 # --- the declared `artifact` field (E-067) -------------------------------------

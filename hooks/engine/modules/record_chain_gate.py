@@ -16,7 +16,7 @@ def check_gate_records(root: str, blocked_action: str, *, include_pr: bool = Fal
             "reason": (
                 f"{blocked_action}: {len(missing_ir)} done story(s) exist but no Implementation Readiness (IR) record. "
                 f"Stories: {', '.join(missing_ir)}. "
-                "Run bmad-check-implementation-readiness to create IR record."
+                "Run check-implementation-readiness to create IR record."
             ),
         }
 
@@ -40,7 +40,7 @@ def check_gate_records(root: str, blocked_action: str, *, include_pr: bool = Fal
             "reason": (
                 f"{blocked_action}: {len(missing_sp)} story(s) reference SP but lack Sprint Planning record. "
                 f"Stories: {', '.join(missing_sp)}. "
-                "Run bmad-sprint-planning to create SP record."
+                "Run sprint-planning to create SP record."
             ),
         }
 

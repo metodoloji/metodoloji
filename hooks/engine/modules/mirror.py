@@ -80,7 +80,7 @@ def mirror(project_root: str | None, run_key: str, value: str, *,
 
     - `run_key` (e.g. `E-001`, `story.1-1-x`) is written with `value`; the
       `methodology.last_*` relay position follows automatically.
-    - `to` (e.g. `bmad-sprint-planning`) posts one hand-off signal carrying
+    - `to` (e.g. `sprint-planning`) posts one hand-off signal carrying
       `note`, unless an identical `<run_key>:` signal already waits (dedup).
       `sender` stamps the posting stage's identity when the run-key namespace
       is shared (create-story and dev-story both write `story.`) — without it

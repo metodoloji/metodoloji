@@ -8,8 +8,8 @@ are explicit user choices and exempt; every other shared trigger string
 and every byte-identical description is a collision.
 
 Rule (locked by F4): descriptions carry a vertical qualifier
-"(BMad Method)" / "(Game Dev Studio)" / ..., and bare generic triggers
-belong to at most one skill (bmad keeps the unqualified default; other
+"(Metodoloji)" / "(Game Dev Studio)" / ..., and bare generic triggers
+belong to at most one skill (metodoloji keeps the unqualified default; other
 verticals qualify theirs, e.g. "game run code review").
 
 Usage: python3 scripts/check-triggers.py [--project-root .]

@@ -1,13 +1,13 @@
-"""Closed-set contract bench: the bmad-loop group is gone and its format moved (E-138).
+"""Closed-set contract bench: the loop group is gone and its format moved (E-138).
 
     python3 scripts/bench/bench_loop_removal.py --samples docs/experiments/E-138/raw/samples.jsonl
     python3 scripts/bench/bench_loop_removal.py --broken   # rule-7 control
 
-The BMAD Loop module (setup / sweep / resolve) drove an external orchestrator
-that is not installed here: `bmad-loop-sweep` and `bmad-loop-resolve` are
+The METODOLOJI Loop module (setup / sweep / resolve) drove an external orchestrator
+that is not installed here: `loop-sweep` and `loop-resolve` are
 automation-only by definition and can never fire without it, and
-`bmad-loop-setup` — the skill that would have installed it — never ran (no
-`[modules.bmad-loop]`, no `_bmad/`).
+`loop-setup` — the skill that would have installed it — never ran (no
+`[modules.loop]`, no `_metodoloji/`).
 
 One structure had to survive the removal: the deferred-work ledger's canonical
 entry format. The ledger is live (three writers, nine deferred findings), so the
@@ -31,13 +31,13 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BROKEN = False
 
-_PREFIX = "bmad-loop-"
-_NAMES = ("bmad-loop-setup", "bmad-loop-sweep", "bmad-loop-resolve")
-_PHANTOM = ROOT / "skills" / "bmad-loop-sweep" / "SKILL.md"
+_PREFIX = "loop-"
+_NAMES = ("loop-setup", "loop-sweep", "loop-resolve")
+_PHANTOM = ROOT / "skills" / "loop-sweep" / "SKILL.md"
 
 # The format's new owner, and every surface that must point at it.
-FORMAT = ROOT / "skills" / "bmad-code-review" / "references" / "deferred-work-format.md"
-FORMAT_REL = "skills/bmad-code-review/references/deferred-work-format.md"
+FORMAT = ROOT / "skills" / "code-review" / "references" / "deferred-work-format.md"
+FORMAT_REL = "skills/code-review/references/deferred-work-format.md"
 # E-139 made the remedy actionable: the commit gate and the methodology audit
 # name the OWNER'S CLI (`deferred-work.py --migrate`) rather than the doc path,
 # because a reader acts on the script and only cites the doc. Either spelling
@@ -53,7 +53,7 @@ _OWNER_SPELLINGS = ("deferred-work-format.md", "deferred-work.py")
 
 _CATALOGS = (
     "skills/skill-manifest.csv",
-    "skills/bmad-help/references/bmad-help.csv",
+    "skills/help/references/help.csv",
 )
 _PROSE = ("README.md", "docs/OPENCODE.md", "docs/HERMES.md")
 _COUNT_CLAIMS = (
@@ -66,7 +66,7 @@ _COUNT_CLAIMS = (
 def _skill_dirs() -> list[str]:
     names = [p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md")]
     if BROKEN:
-        names.append("bmad-loop-sweep")
+        names.append("loop-sweep")
     return names
 
 
@@ -82,10 +82,10 @@ def _case_custom_tomls() -> tuple[bool, str]:
 
 
 def _case_module_dir() -> tuple[bool, str]:
-    hit = (ROOT / "bmad" / "bmad-loop").exists()
+    hit = (ROOT / "metodoloji" / "loop").exists()
     if BROKEN:
         hit = True
-    return (not hit, "bmad/bmad-loop survives" if hit else "none")
+    return (not hit, "metodoloji/loop survives" if hit else "none")
 
 
 def _case_catalog_rows() -> tuple[bool, str]:
@@ -98,7 +98,7 @@ def _case_catalog_rows() -> tuple[bool, str]:
         for row in data:
             if len(row) <= max(col, mod):
                 continue
-            if row[col].startswith(_PREFIX) or row[mod] == "BMAD Loop Skills":
+            if row[col].startswith(_PREFIX) or row[mod] == "Loop Skills":
                 hits.append(f"{rel}:{row[col] or row[mod]}")
                 break
     return (not hits, f"surviving catalog rows: {hits}" if hits else "none")
@@ -133,7 +133,7 @@ def _case_format_exists() -> tuple[bool, str]:
 
 def _case_format_has_one_owner() -> tuple[bool, str]:
     """The old copy must be gone: two owners is how the two drift apart."""
-    stale = ROOT / "skills" / "bmad-loop-sweep" / "deferred-work-format.md"
+    stale = ROOT / "skills" / "loop-sweep" / "deferred-work-format.md"
     if BROKEN:
         return (False, "a second copy would survive")
     return (not stale.exists(), f"stale copy: {stale}" if stale.exists() else "single owner")
@@ -150,7 +150,7 @@ def _case_pointers_agree() -> tuple[bool, str]:
 
 def _case_counts() -> tuple[bool, str]:
     actual = len(list((ROOT / "skills").glob("*/SKILL.md")))
-    rx = re.compile(rf"(?<!\d){actual}(?=\s+(?:\*\*)?(?:BMAD\s+)?skills?\b)")
+    rx = re.compile(rf"(?<!\d){actual}(?=\s+(?:\*\*)?(?:METODOLOJI\s+)?skills?\b)")
     misses = [rel for rel in _COUNT_CLAIMS
               if not rx.search((ROOT / rel).read_text(encoding="utf-8"))]
     return (not misses, f"counts stale in: {misses}" if misses else f"{actual} skills declared")

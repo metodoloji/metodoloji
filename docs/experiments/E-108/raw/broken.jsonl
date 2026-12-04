@@ -23,4 +23,4 @@
 {"check": "manifesto_names_writers", "ok": false, "detail": "three writers"}
 {"check": "manifesto_names_triager_and_format", "ok": false, "detail": "loop-sweep + format"}
 {"check": "template_points_at_canonical_format", "ok": false, "detail": "no template"}
-{"check": "canonical_format_survives", "ok": true, "detail": "C:\\Users\\ASUS\\orca\\metodoloji\\skills\\bmad-loop-sweep\\deferred-work-format.md"}
+{"check": "canonical_format_survives", "ok": true, "detail": "C:\\Users\\ASUS\\orca\\metodoloji\\skills\\loop-sweep\\deferred-work-format.md"}

@@ -167,7 +167,8 @@ def main() -> int:
     sample_path.parent.mkdir(parents=True, exist_ok=True)
     with sample_path.open("w", encoding="utf-8") as fh:
         for rel, ok in zip(rels, oks):
-            fh.write(json.dumps({"file": rel, "ok": bool(ok)}) + "\n")
+            fh.write(json.dumps({"file": rel, "ok": bool(ok),
+                                 "impl": "reference"}) + "\n")
 
     passed = sum(1 for ok in oks if ok)
     total = len(oks)

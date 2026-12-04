@@ -672,13 +672,13 @@ def test_canvas_touch_subcommand_is_not_touch_1():
     """The documented canvas-touch call must not be read as `touch(1)`.
 
     Real Agently session (2026-11-16): `blackboard.py canvas touch --path P
-    --tool bmad-create-story` was denied with "No approved experiment record
-    for bmad-create-story" — `touch` fired touch(1)'s branch on the
+    --tool create-story` was denied with "No approved experiment record
+    for create-story" — `touch` fired touch(1)'s branch on the
     SUBCOMMAND, and the flag VALUE after `--tool` became the target. The
-    call is documented in bmad-create-story's own SKILL.md, so the gate was
+    call is documented in create-story's own SKILL.md, so the gate was
     refusing its own instruction.
     """
-    for tool in ("bmad-create-story", "bmad-dev-story", "watch"):
+    for tool in ("create-story", "dev-story", "watch"):
         cmd = (f"python3 hooks/scripts/blackboard.py canvas touch "
                f"--path docs/x.md --tool {tool} --project-root .")
         assert extract_bash_targets(cmd) == [], cmd

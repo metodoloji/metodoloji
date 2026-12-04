@@ -16,7 +16,7 @@ probe further):
    Claude Code — do not depend on them, do not echo them to "verify".)
 2. Fixed checkout `~/.claude/plugins/marketplaces/metodoloji/`
 3. Versioned cache `~/.claude/plugins/cache/metodoloji/metodoloji/*`
-   (newest first; e.g. `.../0.3.45/` on Claude Code v2.1.x)
+   (newest first; e.g. `.../0.3.46/` on Claude Code v2.1.x)
 4. OpenHands install directory `~/.openhands/plugins/installed/metodoloji/`
 
 (An old `~/.claude/plugins/cache/yunusgungor/metodoloji/*` path appears in
@@ -141,11 +141,11 @@ status reports an incomplete skeleton.
    create a copy in the target project.
 
 6. Gate key: NEVER probe it with shell (`ls`/`cat`/`echo` of any path
-    containing `gate-key`, `gate-keys`, or `bmad_gate_key` is denied by the
-    guard — including `ls ~/.bmad/gate-key` — and the denial looks like a
+    containing `gate-key`, `gate-keys`, or `metodoloji_gate_key` is denied by the
+    guard — including `ls ~/.metodoloji/gate-key` — and the denial looks like a
     confusing failure). To check gate state, read the orient digest's
     `gate_key` line or run `/metodoloji:verify` logic
-    (`{metodoloji-root}/skills/bmad-research-experiment/scripts/run_experiment.py --check-secret`); never reference the key file in a
+    (`{metodoloji-root}/skills/research-experiment/scripts/run_experiment.py --check-secret`); never reference the key file in a
     command. If the digest says the key is MISSING, point at
     `/metodoloji:gate-setup` — do not shell-probe further.
 

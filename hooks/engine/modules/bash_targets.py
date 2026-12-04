@@ -1,4 +1,4 @@
-"""Bash command target extraction for BMAD hooks engine."""
+"""Bash command target extraction for METODOLOJI hooks engine."""
 
 import pathlib
 import re
@@ -912,11 +912,11 @@ def _inplace_edit_targets(args: list[str]) -> list[str]:
 
 
 # A bare command word is only a command when it sits in COMMAND POSITION.
-# `blackboard.py canvas touch --path P --tool bmad-dev-story` has `touch` as a
-# subcommand and `bmad-dev-story` as a flag VALUE, yet the token walk fired the
+# `blackboard.py canvas touch --path P --tool dev-story` has `touch` as a
+# subcommand and `dev-story` as a flag VALUE, yet the token walk fired the
 # touch branch on the word `touch` and gated the value as a write path — the
 # documented canvas-touch call was denied with "No approved experiment record
-# for bmad-dev-story" (real Agently session, 2026-11-16). Position is the
+# for dev-story" (real Agently session, 2026-11-16). Position is the
 # missing guard, not a list of known flags: the same walk also missed the real
 # write in `sudo cp a.py src/b.py` (cp was never at index 0).
 #
@@ -944,7 +944,7 @@ def _command_word_index(seg: list[str]) -> int | None:
     SUBCOMMAND and `T` as a flag value, yet the token walk fired touch(1)'s
     branch on the word `touch` and gated the value as a write path — the
     documented canvas-touch call was denied with "No approved experiment
-    record for bmad-create-story" (real Agently session, 2026-11-16).
+    record for create-story" (real Agently session, 2026-11-16).
 
     Prefix wrappers are walked (`sudo`, `env VAR=1`, `timeout 5`, `xargs`),
     so `sudo cp a.py b.py` still names `cp` and its real destination — a

@@ -46,10 +46,10 @@ import shutil
 import pytest
 
 hooks_engine_dir = Path(__file__).parents[3] / "hooks" / "engine"
-bmad_scripts_dir = Path(__file__).parents[3] / "hooks" / "scripts"
+scripts_dir = Path(__file__).parents[3] / "hooks" / "scripts"
 
 sys.path.insert(0, str(hooks_engine_dir))
-sys.path.insert(0, str(bmad_scripts_dir))
+sys.path.insert(0, str(scripts_dir))
 
 # Verify imports can load; skip the whole module cleanly when the engine
 # cannot be imported on this interpreter instead of killing pytest collection
@@ -196,7 +196,7 @@ def create_temp_project() -> tuple[Path, str]:
     temp_dir = Path(tempfile.mkdtemp(prefix="metodoloji_test_"))
     
     # Create basic structure
-    (temp_dir / "bmad").mkdir(exist_ok=True)
+    (temp_dir / "metodoloji").mkdir(exist_ok=True)
     (temp_dir / ".metodoloji").mkdir(exist_ok=True)
     (temp_dir / ".metodoloji" / "logs").mkdir(exist_ok=True)
     
@@ -214,8 +214,8 @@ def create_valid_story_record(root: str, story_id: str = "E-001") -> dict:
     
     Returns path to created record file.
     """
-    # Create bmad/records directory
-    records_dir = Path(root) / "bmad" / "records"
+    # Create metodoloji/records directory
+    records_dir = Path(root) / "metodoloji" / "records"
     records_dir.mkdir(parents=True, exist_ok=True)
     
     # Create a minimal valid experiment record
@@ -554,7 +554,7 @@ def _phase_3_handoff_and_context(temp_root: str) -> dict:
             board_paths as _board_paths,
             HANDOFF_SIGNAL_TTL_SECONDS as _TTL,
         )
-        _ack = _post_handoff(temp_root, "bmad-ux", "prd.acme",
+        _ack = _post_handoff(temp_root, "ux", "prd.acme",
                              note="stale-path probe")
         assert _ack.get("ok") is True
         _paths = _board_paths(temp_root)
@@ -569,7 +569,7 @@ def _phase_3_handoff_and_context(temp_root: str) -> dict:
         with open(_paths["snapshot"], encoding="utf-8") as _f:
             _snap = json.load(_f)
         for _a in _snap.get("alerts", []):
-            if _a.get("channel") == "handoff.bmad-ux":
+            if _a.get("channel") == "handoff.ux":
                 _a["ts"] = _old
         with open(_paths["snapshot"], "w", encoding="utf-8") as _f:
             json.dump(_snap, _f)
@@ -577,7 +577,7 @@ def _phase_3_handoff_and_context(temp_root: str) -> dict:
         _stale = _h.get("stale", [])
         _escalated = any("STALE" in w for w in _doctor(temp_root)["warnings"])
         age_hours = (_TTL + 3600) / 3600
-        is_stale = len(_stale) == 1 and _stale[0]["to"] == "bmad-ux" and _escalated
+        is_stale = len(_stale) == 1 and _stale[0]["to"] == "ux" and _escalated
 
         print(f"  Handoff age: {age_hours:.1f} hours")
         print(f"  Is stale (>24h): {is_stale}")
@@ -1095,7 +1095,7 @@ def _phase_failures(result: dict) -> list[str]:
 def temp_root(tmp_path):
     """An isolated temp project with the structure the simulations expect."""
     root = tmp_path / "proj"
-    (root / "bmad").mkdir(parents=True)
+    (root / "metodoloji").mkdir(parents=True)
     (root / ".metodoloji" / "logs").mkdir(parents=True)
     return str(root)
 

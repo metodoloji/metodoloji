@@ -14,7 +14,7 @@
 #        workflow body there runs the whole flow during activation (E-040).
 #   3. Hard-gate keywords
 #        GATE_REQUIRED    → must contain ONAYLANDI/REDDEDİLDİ/FORGED/VERIFIED
-#        GATE_REFERENCE_OK → may carry as reference (e.g. bmad-quality-record)
+#        GATE_REFERENCE_OK → may carry as reference (e.g. quality-record)
 #        Others → leak (wrong layer) → fail
 #   4. Bridge verify pattern (gate enforcers: "ls -la ... error and recreate")
 #   6. config.toml [hooks] soft/hard contract (DRY: same parser as the config audit)
@@ -33,7 +33,7 @@ PROBLEMS=0
 if [ "${1:-}" = "--negtest" ]; then
     # Negative test 1: §3 hard-gate — temporarily remove the hard-gate
     # keywords (ONAYLANDI / REDDEDİLDİ / FORGED / VERIFIED) from
-    # bmad-dev-story.toml, verify §3 logic produces a MISS, then restore the file.
+    # dev-story.toml, verify §3 logic produces a MISS, then restore the file.
     # Negative tests 2/3: §7 dead owner — inject a step naming an unshipped
     # template (2) and a stage outside the chain spec (3); §7 must MISS.
     SELF=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -51,7 +51,7 @@ import os, re, subprocess, sys
 from pathlib import Path
 
 PLUGIN = Path(os.environ["PLUGIN_ROOT"])
-toml = PLUGIN / "skills" / "bmad-dev-story" / "customize.toml"
+toml = PLUGIN / "skills" / "dev-story" / "customize.toml"
 # Accept both the legacy Turkish markers and the new English markers.
 KEYWORDS = ("APPROVED", "REJECTED", "FORGED", "VERIFIED", "ONAYLANDI", "REDDEDİLDİ")
 # Single source of truth for the stage count (E-026): the three banners and the
@@ -69,7 +69,7 @@ def has_dev_story_gate_error(text: str) -> bool:
             capture_output=True, text=True, encoding="utf-8", timeout=30)
         out = r.stdout
         for line in out.splitlines():
-            if "bmad-dev-story" in line and "hard-gate" in line:
+            if "dev-story" in line and "hard-gate" in line:
                 return True
         return False
     finally:
@@ -145,7 +145,7 @@ print(f"[OK]   negative test 3/{total_stages}: unknown stage named → §7 MISS 
 # ---- Test 4: §2b activation compliance frame ----
 # Inject a bare workflow-stage command into a custom TOML's
 # activation_steps_append — §2b must flag it (the defect E-040 fixed).
-bmb = PLUGIN / "skills" / "bmad-workflow-builder" / "customize.toml"
+bmb = PLUGIN / "skills" / "workflow-builder" / "customize.toml"
 orig_bmb = bmb.read_text(encoding="utf-8")
 
 def has_bare_activation_error(text: str) -> bool:
@@ -156,7 +156,7 @@ def has_bare_activation_error(text: str) -> bool:
             capture_output=True, text=True, encoding="utf-8", timeout=30)
         out = r.stdout
         for line in out.splitlines():
-            if "bmad-workflow-builder" in line and "bare workflow step" in line:
+            if "workflow-builder" in line and "bare workflow step" in line:
                 return True
         return False
     finally:
@@ -181,7 +181,7 @@ print(f"[OK]   negative test 4/{total_stages}: bare workflow step injected → �
 # The chain spec declares the ORDER; workflow.py is what opens and advances a
 # run. A surface that names only the spec describes the chain and never drives
 # it, so the stage can look owned and stay unreachable.
-cr = PLUGIN / "skills" / "bmad-code-review" / "customize.toml"
+cr = PLUGIN / "skills" / "code-review" / "customize.toml"
 orig_cr = cr.read_text(encoding="utf-8")
 
 def has_no_kernel_error(text: str) -> bool:
@@ -237,7 +237,7 @@ print(f"[OK]   negative test 6/{total_stages}: shell placeholder injected → §
 # ---- Test 7: §7 a branch declared by a surface that cannot reach it ----
 # The deploy edge is read when quality-review completes; a producer that
 # advances that stage without naming the flag sends the run to `done`.
-qr = PLUGIN / "skills" / "bmad-quality-record" / "customize.toml"
+qr = PLUGIN / "skills" / "quality-record" / "customize.toml"
 orig_qr = qr.read_text(encoding="utf-8")
 
 def has_undeclared_branch_error(text: str) -> bool:
@@ -328,16 +328,16 @@ PLUGIN = os.environ.get("PLUGIN_ROOT") or "."
 # Development wing — those in this list must load the chain spec
 # (hooks/workflow/builtin/methodology-chain.json) plus project-context. For
 # those not in the list only project-context.md is required.
-# Note: bmad-eval-runner / bmad-research-experiment / bmad-review-* are
+# Note: eval-runner / research-experiment / review-* are
 # deliberately not in the list — they "don't write code, they measure/audit".
 DEV_WING = {
-    "bmad-check-implementation-readiness", "bmad-prd", "bmad-ux",
-    "bmad-create-architecture", "bmad-sprint-planning", "bmad-create-story",
-    "bmad-create-epics-and-stories", "bmad-dev-story", "bmad-quick-dev",
-    "bmad-dev-auto",
-    "bmad-code-review",
-    "bmad-document-project",
-    "bmad-retrospective", "bmad-correct-course", "bmad-sprint-status",
+    "check-implementation-readiness", "prd", "ux",
+    "create-architecture", "sprint-planning", "create-story",
+    "create-epics-and-stories", "dev-story", "quick-dev",
+    "dev-auto",
+    "code-review",
+    "document-project",
+    "retrospective", "correct-course", "sprint-status",
 }
 
 # Surfaces that own a methodology-chain stage. The chain spec declares the
@@ -345,10 +345,10 @@ DEV_WING = {
 # that names the spec but never the kernel can describe the chain and never
 # drive it — the gap this list closes, measured instead of remembered.
 RUN_OWNERS = {
-    "bmad-create-story", "bmad-dev-story", "bmad-dev-auto", "bmad-quick-dev",
-    "bmad-code-review", "bmad-quality-record", "bmad-sprint-planning",
-    "bmad-check-implementation-readiness", "bmad-production-readiness",
-    "bmad-workflow",
+    "create-story", "dev-story", "dev-auto", "quick-dev",
+    "code-review", "quality-record", "sprint-planning",
+    "check-implementation-readiness", "production-readiness",
+    "workflow",
 }
 
 problems = []
@@ -413,13 +413,13 @@ PLUGIN = os.environ.get("PLUGIN_ROOT") or "."
 # Gate-non-enforcing Mod A surfaces (produce records but don't write code) — min 1 step.
 # This distinction targets the files that actually use the hard-gate contract.
 GATE_REQUIRED = {
-    "bmad-dev-story", "bmad-dev-auto", "bmad-quick-dev",
-    "bmad-code-review",
-    "bmad-create-story",   # ONAYLANDI check on AC experiments = gate verifier
+    "dev-story", "dev-auto", "quick-dev",
+    "code-review",
+    "create-story",   # ONAYLANDI check on AC experiments = gate verifier
 }
 MOD_A_RECORD_ONLY = {
-    "bmad-research-experiment", "bmad-check-implementation-readiness",
-    "bmad-sprint-planning",
+    "research-experiment", "check-implementation-readiness",
+    "sprint-planning",
 }
 MIN_RECORD = 1
 MIN_GATE = 3
@@ -536,19 +536,19 @@ PLUGIN = os.environ.get("PLUGIN_ROOT") or "."
 # merges / mechanically approves). Surfaces that only produce documentary
 # records (produce records but don't enforce the gate) are NOT here.
 GATE_REQUIRED = {
-    "bmad-dev-story", "bmad-dev-auto", "bmad-quick-dev",
-    "bmad-code-review",
-    "bmad-create-story",   # APPROVED check on AC experiments = gate verifier
+    "dev-story", "dev-auto", "quick-dev",
+    "code-review",
+    "create-story",   # APPROVED check on AC experiments = gate verifier
 }
 # Surfaces that carry the gate as a reference but don't enforce it (principle
 # statement or for training). For those in this list the hard-gate keyword is
 # not counted as a leak; appearing anywhere else is an error.
 GATE_REFERENCE_OK = {
-    "bmad-quality-record",        # QR consumer: reads experiment/story gate status
-    "bmad-production-readiness",  # PR consumer: reads QR gate status before certifying
+    "quality-record",        # QR consumer: reads experiment/story gate status
+    "production-readiness",  # PR consumer: reads QR gate status before certifying
     # Mod A record producer (§2 MOD_A_RECORD_ONLY): its default step RESTATES the
     # decision (APPROVED / REJECTED) to the user; it does not enforce the gate.
-    "bmad-research-experiment",
+    "research-experiment",
 }
 # May appear in both activation_steps_append and principles.
 # Accept both the legacy Turkish markers and the new English markers.
@@ -606,8 +606,8 @@ PLUGIN = os.environ.get("PLUGIN_ROOT") or "."
 # documentary record producers (research-experiment, sprint-planning, etc.)
 # rely on their own --validate line.
 KOPRU = {
-    "bmad-dev-story", "bmad-dev-auto", "bmad-quick-dev",
-    "bmad-code-review", "bmad-create-story",
+    "dev-story", "dev-auto", "quick-dev",
+    "code-review", "create-story",
 }
 
 problems = []
@@ -772,8 +772,8 @@ for path in SURFACES:
     if "docs/development/" not in text and "docs/quality/QR" not in text:
         continue
     checked += 1
-    if re.search(r"\{metodoloji-root\}/(docs/bmad|docs/methodology\.md)"
-                 r"|docs/(bmad|methodology)[A-Za-z0-9_./-]*\.md", text):
+    if re.search(r"\{metodoloji-root\}/(docs/metodoloji|docs/methodology\.md)"
+                 r"|docs/(metodoloji|methodology)[A-Za-z0-9_./-]*\.md", text):
         problems.append("%s: still points at a retired methodology doc" % rel)
     for name in set(re.findall(r"_template_[A-Za-z0-9]+\.md", text)):
         if name not in shipped:

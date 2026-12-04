@@ -423,13 +423,13 @@ def test_session_start_is_marker_plus_relay_announcement(tmp_path, monkeypatch):
         monkeypatch.setattr(bb, fn, (lambda *a, _fn=fn, **k: calls.append(_fn)))
     # the peek is stubbed separately (the read-only dependency seam)
     monkeypatch.setattr(
-        bb, "pending_handoff_channels", lambda _root: {"bmad-create-story": 1})
+        bb, "pending_handoff_channels", lambda _root: {"create-story": 1})
 
     res = session_start({"cwd": str(root)})
     assert res["decision"] == "allow"
     assert "Record chain" in res["additionalContext"]
     assert "PROACTIVE — hand-off waiting" in res["additionalContext"]
-    assert "bmad-create-story" in res["additionalContext"]
+    assert "create-story" in res["additionalContext"]
     assert "Blackboard" not in res["additionalContext"]
     # announce-only: no board I/O beyond the read-only peeks — nothing
     # consumed, nothing mutated (pending_handoff_channels + compact_context
@@ -972,7 +972,7 @@ def test_command_failure_signatures_map_to_platform_corrections():
 def test_session_start_handoff_nudge_names_a_runnable_command(tmp_path, monkeypatch):
     """The proactive nudge must print a command that exists.
 
-    A real session read "peek `handoffs --skill bmad-quality-record`" from the
+    A real session read "peek `handoffs --skill quality-record`" from the
     SessionStart context and ran it verbatim — `(eval):1: command not found:
     handoffs`. `handoffs` is a SUBCOMMAND of the plugin's blackboard.py, not a
     command, and the plugin tree is not on PATH; the nudge must name the
@@ -983,14 +983,14 @@ def test_session_start_handoff_nudge_names_a_runnable_command(tmp_path, monkeypa
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
     (tmp_path / "docs/development/stories").mkdir(parents=True)
-    blackboard.post_handoff(str(tmp_path), "bmad-quality-record",
+    blackboard.post_handoff(str(tmp_path), "quality-record",
                             "e033-key", "a waiting note")
     ctx = session_start({"cwd": str(tmp_path)})["additionalContext"]
     assert "hand-off waiting" in ctx
     assert "`handoffs" not in ctx, f"bare subcommand leaked into the context: {ctx}"
     root = Path(__file__).resolve().parents[3]
     assert str(root / "hooks" / "scripts" / "blackboard.py") + " handoffs" in ctx
-    assert "--skill bmad-quality-record" in ctx
+    assert "--skill quality-record" in ctx
 
 
 # --- E-177: the harness envelope is not command output ----------------------
@@ -1319,10 +1319,10 @@ def test_inject_counts_the_unanchored_keys_it_hides(tmp_path, monkeypatch):
 
     keys = ["E-001", "E-002", "E-003", "E-004"]
     monkeypatch.setattr(bb, "pending_handoff_channels",
-                        lambda _root: {"bmad-sprint-planning": len(keys)})
+                        lambda _root: {"sprint-planning": len(keys)})
     monkeypatch.setattr(
         bb, "pending_handoff_freshness",
-        lambda _root: {"bmad-sprint-planning": {
+        lambda _root: {"sprint-planning": {
             "total": len(keys), "current": 0, "stale": 0,
             "unknown": len(keys), "oldest_age_s": 60.0,
             "stale_keys": [], "unknown_keys": keys, "freshness": []}})

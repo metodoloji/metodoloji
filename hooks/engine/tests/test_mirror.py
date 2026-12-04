@@ -56,22 +56,22 @@ def test_mirror_governance_hops_close_the_loop(root):
     owns the backlog. Both are side loops, not stages of the relay, so neither
     stamps a methodology position."""
     ack = mir.mirror(root, "retro.4", "retro complete — 3 action items",
-                     to="bmad-research-experiment",
+                     to="research-experiment",
                      note="the lesson that needs an experiment")
     assert ack["ok"] is True and ack["stage"] == "retrospective"
     assert ack["handed_off"] is True and ack["dedup"] is False
-    assert bb.pending_handoffs(root, "bmad-research-experiment")[0]["text"].startswith(
+    assert bb.pending_handoffs(root, "research-experiment")[0]["text"].startswith(
         "retro.4")
     assert not [k for k in bb.read_board(root)["keys"]
                 if k.startswith("methodology.last_")]
     # the loop-closing channel is the SAME one the origin posts to, so a stale
     # retro baton and a fresh experiment origin cannot be told apart by channel
-    assert bb.pending_handoff_channels(root) == {"bmad-research-experiment": 1}
+    assert bb.pending_handoff_channels(root) == {"research-experiment": 1}
     ack2 = mir.mirror(root, "change.2026-09-17", "Sprint change proposal: Major scope",
-                      to="bmad-sprint-planning", note="re-cut the backlog")
+                      to="sprint-planning", note="re-cut the backlog")
     assert ack2["stage"] == "correct-course" and ack2["handed_off"] is True
-    assert bb.pending_handoff_channels(root) == {"bmad-research-experiment": 1,
-                                                "bmad-sprint-planning": 1}
+    assert bb.pending_handoff_channels(root) == {"research-experiment": 1,
+                                                "sprint-planning": 1}
 
 
 def test_mirror_alt_dev_branches_converge_on_the_review_gate(root):
@@ -79,17 +79,17 @@ def test_mirror_alt_dev_branches_converge_on_the_review_gate(root):
     they bind a run key and converge on the same formal review gate. They are
     NOT methodology stages, so no E→IR→SP→S→QR→PR position is stamped."""
     ack = mir.mirror(root, "quickdev.3-2-digest", "quick-dev done",
-                     to="bmad-code-review", note="review it")
+                     to="code-review", note="review it")
     assert ack["ok"] is True and ack["stage"] == "quick-dev"
     assert ack["handed_off"] is True and ack["dedup"] is False
-    pending = bb.pending_handoffs(root, "bmad-code-review")
+    pending = bb.pending_handoffs(root, "code-review")
     assert pending[0]["text"].startswith("quickdev.3-2-digest")
     assert "methodology.last_story" not in bb.read_board(root)["keys"]
     # repeat — idempotent, the channel is not flooded
     ack2 = mir.mirror(root, "quickdev.3-2-digest", "quick-dev done",
-                      to="bmad-code-review", note="review it")
+                      to="code-review", note="review it")
     assert ack2["dedup"] is True and ack2["handed_off"] is False
-    assert len(bb.pending_handoffs(root, "bmad-code-review")) == 1
+    assert len(bb.pending_handoffs(root, "code-review")) == 1
 
 
 def test_mirror_carries_the_sender_for_a_shared_run_key(root):
@@ -98,19 +98,19 @@ def test_mirror_carries_the_sender_for_a_shared_run_key(root):
     attributed to the stage that actually finished (dev-story), not to the
     prefix's owner."""
     ack = mir.mirror(root, "story.1-1-x", "dev complete — story in review",
-                     to="bmad-code-review", note="review it",
-                     sender="bmad-dev-story")
+                     to="code-review", note="review it",
+                     sender="dev-story")
     assert ack["ok"] is True and ack["handed_off"] is True
     h = bb.chain_health(root)
     terminal = [r for r in h["chain"] if r.get("terminal")]
     assert [(r["from"], r["to"]) for r in terminal] == [
-        ("bmad-dev-story", "bmad-code-review")]
+        ("dev-story", "code-review")]
     assert terminal[0]["waiting"] == 1
     assert h["extra"] == []  # a declared hop, not off-chain noise
     # dedup still keys off the run key, so re-running the close-out is safe
     ack2 = mir.mirror(root, "story.1-1-x", "dev complete — story in review",
-                      to="bmad-code-review", note="review it",
-                      sender="bmad-dev-story")
+                      to="code-review", note="review it",
+                      sender="dev-story")
     assert ack2["dedup"] is True
 
 
@@ -125,32 +125,32 @@ def test_mirror_heartbeat_only(root):
 
 
 def test_mirror_with_handoff_posts_once(root):
-    ack = mir.mirror(root, "E-022", "APPROVED", to="bmad-check-implementation-readiness",
+    ack = mir.mirror(root, "E-022", "APPROVED", to="check-implementation-readiness",
                      note="see record")
     assert ack["handed_off"] is True and ack["dedup"] is False
-    assert len(bb.pending_handoffs(root, "bmad-check-implementation-readiness")) == 1
+    assert len(bb.pending_handoffs(root, "check-implementation-readiness")) == 1
     # repeat — idempotent, no duplicate waiting signal
-    ack2 = mir.mirror(root, "E-022", "APPROVED", to="bmad-check-implementation-readiness",
+    ack2 = mir.mirror(root, "E-022", "APPROVED", to="check-implementation-readiness",
                       note="see record")
     assert ack2["handed_off"] is False and ack2["dedup"] is True
-    assert len(bb.pending_handoffs(root, "bmad-check-implementation-readiness")) == 1
+    assert len(bb.pending_handoffs(root, "check-implementation-readiness")) == 1
 
 
 def test_mirror_after_consume_posts_again(root):
-    mir.mirror(root, "SP-1", "done", to="bmad-create-story", note="queue")
-    bb.consume_alerts(root, "handoff.bmad-create-story")  # handshake complete
-    ack = mir.mirror(root, "SP-1", "done", to="bmad-create-story", note="queue")
+    mir.mirror(root, "SP-1", "done", to="create-story", note="queue")
+    bb.consume_alerts(root, "handoff.create-story")  # handshake complete
+    ack = mir.mirror(root, "SP-1", "done", to="create-story", note="queue")
     assert ack["handed_off"] is True  # new baton, not a duplicate
 
 
 def test_mirror_fan_out_posts_both_channels(root):
     # The create-story bridge: one heartbeat, two downstream signals.
-    a = mir.mirror(root, "story.1-1-x", "ready", to="bmad-dev-story", note="dev")
-    b = mir.mirror(root, "story.1-1-x", "ready", to="bmad-quality-record",
+    a = mir.mirror(root, "story.1-1-x", "ready", to="dev-story", note="dev")
+    b = mir.mirror(root, "story.1-1-x", "ready", to="quality-record",
                    note="qr")
     assert a["handed_off"] is True and b["handed_off"] is True
-    assert len(bb.pending_handoffs(root, "bmad-dev-story")) == 1
-    assert len(bb.pending_handoffs(root, "bmad-quality-record")) == 1
+    assert len(bb.pending_handoffs(root, "dev-story")) == 1
+    assert len(bb.pending_handoffs(root, "quality-record")) == 1
 
 
 def test_mirror_empty_key_rejected(root):
@@ -163,7 +163,7 @@ def test_mirror_missing_root_is_fail_open():
 
 def test_mirror_disabled_env_skips(root, monkeypatch):
     monkeypatch.setenv("METODOLOJI_NO_BLACKBOARD", "1")
-    ack = mir.mirror(root, "E-024", "APPROVED", to="bmad-check-implementation-readiness")
+    ack = mir.mirror(root, "E-024", "APPROVED", to="check-implementation-readiness")
     assert ack["ok"] is True and ack.get("skipped") is True
     assert "E-024" not in bb.read_board(root)["keys"]
 
@@ -175,7 +175,7 @@ def test_mirror_cli_roundtrip(tmp_path):
            / "hooks" / "scripts" / "blackboard.py")
     r = subprocess.run(
         [sys.executable, str(cli), "mirror", "--key", "IR-9",
-         "--value", "readiness: READY", "--to", "bmad-sprint-planning",
+         "--value", "readiness: READY", "--to", "sprint-planning",
          "--note", "verdict", "--project-root", str(tmp_path)],
         capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

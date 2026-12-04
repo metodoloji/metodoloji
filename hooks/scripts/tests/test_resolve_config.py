@@ -138,7 +138,7 @@ def test_parse_legacy_yaml_scalars_and_lists(tmp_path):
     f = tmp_path / "config.yaml"
     _write_yaml(f, """
 # comment
-test_artifacts: "{project-root}/bmad-output/test-artifacts"
+test_artifacts: "{project-root}/metodoloji-output/test-artifacts"
 sample_use_playwright_utils: true
 sample_use_pactjs_utils: false
 risk_threshold: p1
@@ -150,7 +150,7 @@ product_languages:
 empty_list:
 """)
     data = rc.load_legacy_yaml(f)
-    assert data["test_artifacts"] == "{project-root}/bmad-output/test-artifacts"
+    assert data["test_artifacts"] == "{project-root}/metodoloji-output/test-artifacts"
     assert data["sample_use_playwright_utils"] is True
     assert data["sample_use_pactjs_utils"] is False
     assert data["risk_threshold"] == "p1"
@@ -170,11 +170,11 @@ def test_parse_legacy_yaml_with_bom(tmp_path):
 def test_split_legacy_core():
     data = {
         "user_name": "Yunus",
-        "output_folder": "{project-root}/bmad-output",
+        "output_folder": "{project-root}/metodoloji-output",
         "risk_threshold": "p1",
     }
     core, module = rc._split_legacy_core(data)
-    assert core == {"user_name": "Yunus", "output_folder": "{project-root}/bmad-output"}
+    assert core == {"user_name": "Yunus", "output_folder": "{project-root}/metodoloji-output"}
     assert module == {"risk_threshold": "p1"}
 
 
@@ -185,7 +185,7 @@ def test_legacy_yaml_overrides_plugin_default(plugin, tmp_path):
     # A project-root legacy config.yaml is a PROJECT setting: it must beat the
     # plugin's installer defaults even though it is YAML and they are TOML.
     _write_yaml(
-        project / "bmad" / "sample" / "config.yaml",
+        project / "metodoloji" / "sample" / "config.yaml",
         "risk_threshold: p0\ntest_stack_type: playwright\n",
     )
     out = _run(plugin, project, "--key", "modules.sample.risk_threshold")
@@ -194,7 +194,7 @@ def test_legacy_yaml_overrides_plugin_default(plugin, tmp_path):
 
 def test_project_toml_beats_legacy_yaml(plugin, tmp_path):
     project = _make_project(tmp_path)
-    _write_yaml(project / "bmad" / "sample" / "config.yaml", "risk_threshold: p0\n")
+    _write_yaml(project / "metodoloji" / "sample" / "config.yaml", "risk_threshold: p0\n")
     _write_toml(project / "docs" / "config.toml", '[modules.sample]\nrisk_threshold = "p2"\n')
     out = _run(plugin, project, "--key", "modules.sample.risk_threshold")
     assert out == {"modules.sample.risk_threshold": "p2"}
@@ -203,7 +203,7 @@ def test_project_toml_beats_legacy_yaml(plugin, tmp_path):
 def test_legacy_yaml_and_plugin_toml_deep_merge(plugin, tmp_path):
     project = _make_project(tmp_path)
     # YAML overrides one key; the other plugin key survives.
-    _write_yaml(project / "bmad" / "sample" / "config.yaml", "risk_threshold: p0\n")
+    _write_yaml(project / "metodoloji" / "sample" / "config.yaml", "risk_threshold: p0\n")
     out = _run(plugin, project, "--key", "modules.sample")
     assert out["modules.sample"]["risk_threshold"] == "p0"
     assert out["modules.sample"]["test_stack_type"] == "auto"
@@ -212,11 +212,11 @@ def test_legacy_yaml_and_plugin_toml_deep_merge(plugin, tmp_path):
 def test_legacy_yaml_fills_missing_module_section(plugin, tmp_path):
     project = _make_project(tmp_path)
     _write_yaml(
-        project / "bmad" / "demo" / "config.yaml",
+        project / "metodoloji" / "demo" / "config.yaml",
         """
 flavor: intermediate
 user_name: Yunus
-output_folder: "{project-root}/bmad-output"
+output_folder: "{project-root}/metodoloji-output"
 """,
     )
     out = _run(plugin, project, "--key", "modules.demo", "--key", "core.user_name")
@@ -230,7 +230,7 @@ output_folder: "{project-root}/bmad-output"
 def test_legacy_core_fills_missing_core_section(plugin, tmp_path):
     project = _make_project(tmp_path)
     _write_yaml(
-        project / "bmad" / "core" / "config.yaml",
+        project / "metodoloji" / "core" / "config.yaml",
         "user_name: Legacy\ncommunication_language: Turkish\n",
     )
     out = _run(plugin, project, "--key", "core")
@@ -242,42 +242,42 @@ def test_core_only_legacy_file_still_registers_module(plugin, tmp_path):
     # legacy module file: ONLY core stamps, no module-specific keys.
     # The module must still resolve (flat = core keys), not error.
     _write_yaml(
-        project / "bmad" / "legacy" / "config.yaml",
-        'user_name: Yunus\noutput_folder: "{project-root}/bmad-output"\n',
+        project / "metodoloji" / "legacy" / "config.yaml",
+        'user_name: Yunus\noutput_folder: "{project-root}/metodoloji-output"\n',
     )
     out = _run(plugin, project, "--module", "legacy")
     assert out["legacy"]["user_name"] == "Yunus"
-    assert out["legacy"]["output_folder"] == "{project-root}/bmad-output"
+    assert out["legacy"]["output_folder"] == "{project-root}/metodoloji-output"
 
 
 def test_legacy_core_yaml_authority_over_module_stamps(plugin, tmp_path):
     project = _make_project(tmp_path)
     # Conflicting stamps: core/config.yaml is the authority for core keys;
     # per-module stamps only fill gaps.
-    _write_yaml(project / "bmad" / "core" / "config.yaml", "user_name: CoreAuthority\n")
-    _write_yaml(project / "bmad" / "sample" / "config.yaml", "user_name: StaleStamp\n")
+    _write_yaml(project / "metodoloji" / "core" / "config.yaml", "user_name: CoreAuthority\n")
+    _write_yaml(project / "metodoloji" / "sample" / "config.yaml", "user_name: StaleStamp\n")
     out = _run(plugin, project, "--key", "core.user_name")
     assert out == {"core.user_name": "CoreAuthority"}
-def test_docs_output_layer_wins_over_legacy_bmad_output(plugin, tmp_path):
-    # Seçenek A kanonik: docs/ beats legacy bmad-output/ when both present.
+def test_docs_output_layer_wins_over_legacy_metodoloji_output(plugin, tmp_path):
+    # Seçenek A kanonik: docs/ beats legacy metodoloji-output/ when both present.
     project = _make_project(tmp_path)
-    _write_toml(project / "bmad-output" / "config.toml", '[core]\noutput_folder = "legacy"\n')
+    _write_toml(project / "metodoloji-output" / "config.toml", '[core]\noutput_folder = "legacy"\n')
     _write_toml(project / "docs" / "config.toml", '[core]\noutput_folder = "canonical"\n')
     out = _run(plugin, project, "--key", "core.output_folder")
     assert out == {"core.output_folder": "canonical"}
 
 
-def test_legacy_bmad_output_fallback_when_docs_absent(plugin, tmp_path):
+def test_legacy_metodoloji_output_fallback_when_docs_absent(plugin, tmp_path):
     # Only legacy present → still honored (migration grace period).
     project = _make_project(tmp_path)
-    _write_toml(project / "bmad-output" / "config.toml", '[core]\noutput_folder = "legacy-only"\n')
+    _write_toml(project / "metodoloji-output" / "config.toml", '[core]\noutput_folder = "legacy-only"\n')
     out = _run(plugin, project, "--key", "core.output_folder")
     assert out == {"core.output_folder": "legacy-only"}
 
 
 def test_project_user_output_beats_everything(plugin, tmp_path):
     project = _make_project(tmp_path)
-    _write_toml(project / "bmad-output" / "config.toml", '[core]\nlanguage = "tr"\n')
+    _write_toml(project / "metodoloji-output" / "config.toml", '[core]\nlanguage = "tr"\n')
     _write_toml(project / "docs" / "config.user.toml", '[core]\nlanguage = "de"\n')
     out = _run(plugin, project, "--key", "core.language")
     assert out == {"core.language": "de"}
@@ -325,7 +325,7 @@ def test_module_unknown_module_errors(plugin, tmp_path):
 def test_module_via_legacy_yaml(plugin, tmp_path):
     project = _make_project(tmp_path)
     _write_yaml(
-        project / "bmad" / "sample" / "config.yaml",
+        project / "metodoloji" / "sample" / "config.yaml",
         "risk_threshold: p0\nuser_name: Yunus\n",
     )
     out = _run(plugin, project, "--module", "sample")
@@ -347,7 +347,7 @@ def test_bridge_arrays_replace_not_append(plugin, tmp_path):
     # bridge must REPLACE arrays, not append ("en" + ["tr"] must not become
     # ["en", "tr"] — the real repo duplicated every list that way).
     _write_toml(plugin / "config.toml", '[modules.alt]\nproduct_languages = ["en"]\n')
-    _write_yaml(project / "bmad" / "alt" / "config.yaml", "product_languages:\n  - tr\n")
+    _write_yaml(project / "metodoloji" / "alt" / "config.yaml", "product_languages:\n  - tr\n")
     out = _run(plugin, project, "--module", "alt")
     assert out["alt"]["product_languages"] == ["tr"]
 

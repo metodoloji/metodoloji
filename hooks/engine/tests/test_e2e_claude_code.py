@@ -112,7 +112,7 @@ def create_test_project() -> tuple[Path, str]:
     temp_dir = Path(tempfile.mkdtemp(prefix="metodoloji_e2e_"))
     
     # Create directory structure
-    (temp_dir / "bmad").mkdir(exist_ok=True)
+    (temp_dir / "metodoloji").mkdir(exist_ok=True)
     (temp_dir / "docs" / "planning" / "research").mkdir(parents=True, exist_ok=True)
     (temp_dir / ".metodoloji").mkdir(exist_ok=True)
     (temp_dir / ".metodoloji" / "blackboard").mkdir(exist_ok=True)
@@ -123,7 +123,7 @@ def create_test_project() -> tuple[Path, str]:
 
 def create_test_record(root: str, story_id: str = "E-001") -> Path:
     """Create a minimal test experiment record."""
-    records_dir = Path(root) / "bmad" / "records"
+    records_dir = Path(root) / "metodoloji" / "records"
     records_dir.mkdir(parents=True, exist_ok=True)
     
     record_content = f"""---
@@ -382,7 +382,7 @@ def test_end_to_end_workflow():
     print(f"  Temp root: {temp_root}")
 
     # The simulated run must start from a real, well-formed project skeleton.
-    for rel in ("bmad", ".metodoloji", ".metodoloji/blackboard", ".metodoloji/logs"):
+    for rel in ("metodoloji", ".metodoloji", ".metodoloji/blackboard", ".metodoloji/logs"):
         assert (temp_root / rel).is_dir(), f"missing project skeleton dir: {rel}"
 
     # Borrowed for the run and restored in finally — never leak it into other tests.

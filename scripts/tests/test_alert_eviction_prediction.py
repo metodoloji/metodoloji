@@ -51,7 +51,7 @@ def test_warning_names_the_alert_that_will_go(tmp_path, monkeypatch):
 def test_handoff_victim_is_named_as_a_baton(tmp_path, monkeypatch):
     monkeypatch.setenv("METODOLOJI_BLACKBOARD_BACKEND", "json")
     root = str(tmp_path)
-    bb.post_alert(root, "handoff.bmad-dev", "handoff", "baton for the next stage")
+    bb.post_alert(root, "handoff.dev", "handoff", "baton for the next stage")
     _fill(root, bb.MAX_ALERTS - 1)
     report = bb.doctor(root)
     (warning,) = _alerts_warnings(report)

@@ -559,10 +559,10 @@ def main():
     print(f"   DoD items: {len(meta['dod'])}")
     if not args.no_blackboard:
         _mirror_heartbeat(project_root, f"S-{sira:03d}",
-                          to="bmad-dev-story",
-                          sender="bmad-create-story",
+                          to="dev-story",
+                          sender="create-story",
                           note=(f"story record S-{sira:03d} ready-for-dev — open it "
-                                f"with bmad-dev-story."),
+                                f"with dev-story."),
                           value=f"story record created — {meta.get('title', '—')}")
 
 

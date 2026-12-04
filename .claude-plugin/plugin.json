@@ -1,14 +1,14 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "metodoloji",
-  "displayName": "Metodoloji — Compatible with BMad Method",
-  "version": "0.3.45",
-  "description": "Methodology plugin compatible with BMad Method: record chain (E→IR→SP→S→QR→PR), mechanical gates, declared workflows and 48 skills / 42 bridge TOMLs",
+  "displayName": "Metodoloji",
+  "version": "0.3.46",
+  "description": "Methodology plugin: record chain (E→IR→SP→S→QR→PR), mechanical gates, declared workflows and 48 skills / 42 bridge TOMLs",
   "author": {
     "name": "yunusgungor"
   },
   "repository": "https://github.com/metodoloji/metodoloji",
   "license": "MIT",
-  "keywords": ["bmad", "methodology", "hooks", "research"],
+  "keywords": ["metodoloji", "methodology", "hooks", "research"],
   "defaultEnabled": false
 }

@@ -37,17 +37,17 @@ def _run(args):
 def test_catalog_output_locations_match_the_skill_defaults():
     """The catalog must not point completion detection at the wrong folder.
 
-    bmad-prd/ux/architecture write to `{project-root}/docs/design/…` (their own
+    prd/ux/architecture write to `{project-root}/docs/design/…` (their own
     customize.toml defaults), but the catalog said `planning_artifacts` — which
     resolves to docs/planning. A real session had its PRD in docs/design/prds
     and epics in docs/planning, so a router trusting the catalog would look for
     the PRD in the wrong tree.
     """
     by_skill = {e["skill"]: e for e in orient.catalog_digest()["skills"]}
-    assert by_skill["bmad-prd"]["output_location"] == "{project-root}/docs/design/prds"
-    assert by_skill["bmad-ux"]["output_location"] == \
+    assert by_skill["prd"]["output_location"] == "{project-root}/docs/design/prds"
+    assert by_skill["ux"]["output_location"] == \
         "{project-root}/docs/design/ux-designs"
-    assert by_skill["bmad-architecture"]["output_location"] == \
+    assert by_skill["architecture"]["output_location"] == \
         "{project-root}/docs/design/architecture"
 
 
@@ -58,24 +58,24 @@ def test_catalog_digest_reports_real_ambiguity():
     # tree keeps losing modules, and a hard-coded "> 40" only records how big
     # the catalog happened to be when it was written.
     import csv
-    with open(PLUGIN / "skills" / "bmad-help" / "references" / "bmad-help.csv",
+    with open(PLUGIN / "skills" / "help" / "references" / "help.csv",
               newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     live = [r for r in rows if r["skill"] and r["skill"] != "_meta"]
     assert digest["skill_count"] == len(live)
     assert len(digest["modules"]) == len({r["module"] for r in rows})
     ambiguous = digest["ambiguous_menu_codes"]
-    # SP must not list the spec skill: bmad-spec collided with
-    # bmad-sprint-planning, and SP is this methodology's own Sprint-Plan record
+    # SP must not list the spec skill: spec collided with
+    # sprint-planning, and SP is this methodology's own Sprint-Plan record
     # prefix — the worst possible code for a Spec skill to carry. With the
     # game/web/creative verticals removed, SP resolves to the sprint planner
     # alone, so it is no longer an ambiguous code.
     owners = " ".join(ambiguous.get("SP", []))
-    assert "bmad-spec" not in owners
-    assert "bmad-sprint-planning" not in owners
+    assert "spec" not in owners
+    assert "sprint-planning" not in owners
     assert not [owners for code, owners in ambiguous.items()
-                if "bmad-spec" in owners]  # SPEC is unique
-    assert any(e["menu_code"] == "SPEC" and e["skill"] == "bmad-spec"
+                if "spec" in owners]  # SPEC is unique
+    assert any(e["menu_code"] == "SPEC" and e["skill"] == "spec"
                for e in digest["skills"])
     assert digest["required"]  # help routes on the required gates
 
@@ -178,7 +178,7 @@ def test_build_surfaces_epic_lag_as_next_step(tmp_path):
     digest = orient.build(tmp_path)
     steps = " \n".join(digest["next_steps"])
     assert "roll the epic up to done" in steps
-    assert "bmad-retrospective" in steps
+    assert "retrospective" in steps
     # ...but never without saying which ledger it counted: no plan on disk here,
     # and the advice has to admit that (see the plan-aware test below).
     assert "no epic plan on disk" in steps
@@ -248,7 +248,7 @@ def test_build_ignores_a_plan_without_epic_sections(tmp_path):
 
 def test_build_surfaces_review_story_as_next_step(tmp_path):
     """A story sitting in 'review' is an unfinished relay: the digest must
-    point at bmad-code-review (the only thing that moves it to done)."""
+    point at code-review (the only thing that moves it to done)."""
     _write_sprint(tmp_path,
                   "development_status:\n"
                   "  epic-2: in-progress\n"
@@ -256,7 +256,7 @@ def test_build_surfaces_review_story_as_next_step(tmp_path):
                   "  2-2-d: done\n")
     digest = orient.build(tmp_path)
     steps = " \n".join(digest["next_steps"])
-    assert "2-1-c" in steps and "bmad-code-review" in steps
+    assert "2-1-c" in steps and "code-review" in steps
 
 
 def test_build_counts_the_stories_the_step_bound_withholds(tmp_path):
@@ -288,7 +288,7 @@ def test_build_surfaces_next_ready_story(tmp_path):
                   "  3-2-second: backlog\n")
     digest = orient.build(tmp_path)
     steps = " \n".join(digest["next_steps"])
-    assert "3-1-first" in steps and "bmad-dev-story" in steps
+    assert "3-1-first" in steps and "dev-story" in steps
     assert digest["sprint"]["found"] is True
     # The text render carries the bounded sprint line too.
     r = _run(["--project-root", str(tmp_path)])
@@ -320,7 +320,7 @@ def test_standalone_inventory_matches_the_engine_over_the_whole_id_space(
     (tmp_path / "docs" / "experiments" / "archive").mkdir(parents=True)
     (tmp_path / "docs" / "experiments" / "archive" / "E-003-gate.md").write_text(
         "x", encoding="utf-8")
-    legacy = tmp_path / "bmad-output" / "docs" / "quality"
+    legacy = tmp_path / "metodoloji-output" / "docs" / "quality"
     legacy.mkdir(parents=True)
     (legacy / "QR-004.md").write_text("x", encoding="utf-8")
 
@@ -334,14 +334,14 @@ def test_standalone_inventory_matches_the_engine_over_the_whole_id_space(
 
 
 def test_handoff_digest_is_read_only_and_names_the_peek(tmp_path):
-    bb.post_handoff(str(tmp_path), "bmad-ux", "prd.mailjs", "PRD final — wizard")
-    before = bb.pending_handoffs(str(tmp_path), "bmad-ux")
+    bb.post_handoff(str(tmp_path), "ux", "prd.mailjs", "PRD final — wizard")
+    before = bb.pending_handoffs(str(tmp_path), "ux")
     digest = orient.handoff_digest(tmp_path)
     assert digest["total"] == 1
-    assert digest["waiting"]["bmad-ux"]["preview"].startswith("prd.mailjs:")
-    assert digest["waiting"]["bmad-ux"]["peek"] == "blackboard.py handoffs --skill bmad-ux"
+    assert digest["waiting"]["ux"]["preview"].startswith("prd.mailjs:")
+    assert digest["waiting"]["ux"]["peek"] == "blackboard.py handoffs --skill ux"
     # read-only: the baton is still waiting (orient never consumes it)
-    assert len(bb.pending_handoffs(str(tmp_path), "bmad-ux")) == len(before) == 1
+    assert len(bb.pending_handoffs(str(tmp_path), "ux")) == len(before) == 1
 
 
 GATE_TOKEN = "GATE-OK-E-190-c112175a6c7fee89850430f3f0f0fd61"
@@ -374,11 +374,11 @@ def test_handoff_preview_uses_the_shared_cutter(tmp_path):
     """A hand-off preview was a raw `[:90]` slice; it now goes through the same
     boundary-aware cutter as the chain line, so a token in a baton is never
     sliced mid-hash."""
-    bb.post_handoff(str(tmp_path), "bmad-ux", "prd.big",
+    bb.post_handoff(str(tmp_path), "ux", "prd.big",
                     "PRD final — " + "path/segment/" * 8 + f"report.md ({GATE_TOKEN})")
     digest = orient.handoff_digest(tmp_path)
-    preview = digest["waiting"]["bmad-ux"]["preview"]
-    raw = bb.pending_handoffs(str(tmp_path), "bmad-ux")[0]["text"]
+    preview = digest["waiting"]["ux"]["preview"]
+    raw = bb.pending_handoffs(str(tmp_path), "ux")[0]["text"]
     assert preview == orient._clip(raw, orient._PREVIEW_CHARS)
     assert GATE_TOKEN[:20] not in preview
 
@@ -738,7 +738,7 @@ def test_hot_dangling_ignores_a_date_suffixed_board_key(tmp_path):
 # --- Stale gate verdicts (2026-09-30 graph-engineering-arge session) ----------
 # The board said `IR-2026-09-30: readiness: NOT READY — report: …` because
 # docs/design/prds/ did not exist yet; the PRD landed ~30 minutes later and the
-# next session's digest still presented the verdict as live fact. bmad-help read
+# next session's digest still presented the verdict as live fact. help read
 # the readiness report and reasoned the caveat by hand. These tests pin the
 # mechanical replacement for that reasoning: a negative verdict older than the
 # artifacts it judged is flagged, with the superseding path and the re-run named.
@@ -771,9 +771,9 @@ def test_build_flags_negative_verdict_outgrown_by_its_inputs(tmp_path):
     assert stale[0]["key"] == "IR-2026-09-30"
     assert stale[0]["verdict"] == "NOT READY"
     assert stale[0]["newer_path"].endswith("prd.md")
-    assert stale[0]["rerun"] == "bmad-check-implementation-readiness"
+    assert stale[0]["rerun"] == "check-implementation-readiness"
     step = [s for s in digest["next_steps"] if s.startswith("IR verdict stale")]
-    assert step and "bmad-check-implementation-readiness" in step[0]
+    assert step and "check-implementation-readiness" in step[0]
 
     from io import StringIO
     import contextlib
@@ -883,7 +883,7 @@ def test_no_sp_at_all_names_the_phase_gate_semantics(tmp_path):
     with contextlib.redirect_stdout(buf):
         orient._print_text(digest)
     out = buf.getvalue()
-    assert "bmad-sprint-planning has not run yet" in out
+    assert "sprint-planning has not run yet" in out
     assert "PHASE gate" in out and "not a create-story prerequisite" in out
 
 

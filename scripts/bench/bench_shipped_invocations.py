@@ -15,7 +15,7 @@ This bench is the fast, CI-visible half: the same predicate, the same
 `_SHIPPED_SURFACE_GLOBS` owner, one sample per surface, no subprocesses.
 
 `--broken` restores the one pre-fix line in memory (the bare chain-gate.py that
-E-233 left in bmad-help), so the control reads 108/109.
+E-233 left in help), so the control reads 108/109.
 """
 
 from __future__ import annotations

@@ -673,7 +673,7 @@ def session_start(json_in: dict) -> dict:
         if opens:
             context += (f" Plan progress (GRP): {opens} — extend an operation's "
                         f"plan with "
-                        f"{_plugin_cmd('skills/bmad-research-experiment/scripts/run_experiment.py', '--amend-plan')}.")
+                        f"{_plugin_cmd('skills/research-experiment/scripts/run_experiment.py', '--amend-plan')}.")
     except Exception:
         pass
     # Both peeks below are read-only (never consume, never mutate) and

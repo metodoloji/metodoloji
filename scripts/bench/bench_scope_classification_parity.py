@@ -64,7 +64,7 @@ def _git(root: pathlib.Path, *args: str) -> None:
     env = dict(os.environ,
                GIT_AUTHOR_NAME="bench", GIT_AUTHOR_EMAIL="b@x.invalid",
                GIT_COMMITTER_NAME="bench", GIT_COMMITTER_EMAIL="b@x.invalid",
-               BMAD_GATE_KEY=TEST_KEY)
+               METODOLOJI_GATE_KEY=TEST_KEY)
     subprocess.run(["git", *args], cwd=str(root), check=True,
                    capture_output=True, stdin=subprocess.DEVNULL, env=env)
 
@@ -86,7 +86,7 @@ def _repo(probe_paths: list[str]) -> tempfile.TemporaryDirectory:
     # The mirror reads scopes only from records whose token verifies, so the
     # fixture plants a genuine one: the same test key the shipped guard fixture
     # uses, so this never touches the developer's real gate key.
-    gate_scripts = (ROOT / "skills" / "bmad-research-experiment" / "scripts")
+    gate_scripts = (ROOT / "skills" / "research-experiment" / "scripts")
     if str(gate_scripts) not in sys.path:
         sys.path.insert(0, str(gate_scripts))
     import run_experiment as gate_mod  # type: ignore
@@ -169,7 +169,7 @@ PROBES = [
 def run() -> list[dict]:
     # The mirror verifies tokens against the environment key; the fixture signs
     # with TEST_KEY, so point the process at it for the probes' duration.
-    os.environ["BMAD_GATE_KEY"] = TEST_KEY
+    os.environ["METODOLOJI_GATE_KEY"] = TEST_KEY
     results = []
     for name, probe in PROBES:
         try:

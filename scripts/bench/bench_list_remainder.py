@@ -4,8 +4,8 @@
 Found live on this tree, 2026-11-22. Four anchorless hand-offs posted to each of
 two methodology stages — eight flagged signals, one stop report::
 
-    BUT: E-001 (UNKNOWN, for bmad-sprint-planning), E-002 (...), E-003 (...),
-    E-004 (...), E-001 (UNKNOWN, for bmad-create-story) may no longer apply
+    BUT: E-001 (UNKNOWN, for sprint-planning), E-002 (...), E-003 (...),
+    E-004 (...), E-001 (UNKNOWN, for create-story) may no longer apply
 
 Five names, no marker, three invisible — and the outer bound of five was reached
 only because a per-skill `signals[:3]` had already dropped two. The session-start
@@ -52,7 +52,7 @@ PROBES = (
     "no_raw_slice_left",
 )
 
-STAGES = ("bmad-sprint-planning", "bmad-create-story")
+STAGES = ("sprint-planning", "create-story")
 
 
 def _engine(tree: pathlib.Path):

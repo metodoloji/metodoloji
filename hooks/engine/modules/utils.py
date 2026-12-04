@@ -1,4 +1,4 @@
-"""Utility functions for BMAD hooks engine."""
+"""Utility functions for METODOLOJI hooks engine."""
 
 import ast
 import os
