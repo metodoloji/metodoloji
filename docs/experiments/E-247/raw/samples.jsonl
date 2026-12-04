@@ -1,0 +1,6 @@
+{"probe": "a rate aggregate at 1.0 is green", "ok": true, "impl": "product"}
+{"probe": "a rate aggregate at 0.00 is red", "ok": true, "impl": "product"}
+{"probe": "no aggregate stays diagnostic", "ok": true, "impl": "product"}
+{"probe": "the last aggregate is the summary", "ok": true, "impl": "product"}
+{"probe": "a crash without an aggregate is red", "ok": true, "impl": "product"}
+{"probe": "every shipped rate claim is judged", "ok": true, "impl": "product"}

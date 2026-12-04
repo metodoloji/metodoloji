@@ -44,8 +44,11 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BENCH_DIR = ROOT / "scripts" / "bench"
 
-# `foo_accuracy=1.00 (4/4)` — the shape every aggregate bench prints last.
-_AGG_RE = re.compile(r"^(?P<label>[a-z_]+accuracy)=(?P<rate>[0-9.]+) "
+# `foo_accuracy=1.00 (4/4)` or `foo_rate=1.00 (4/4)` — a scored aggregate, in
+# either label convention. E-247: the suffix was never the claim; six approved
+# contract benches print `_rate` and were classified "diagnostic", so a 0.00
+# verdict in them read green. A bench that prints a fraction is judged by it.
+_AGG_RE = re.compile(r"^(?P<label>[a-z_]+(?:accuracy|rate))=(?P<rate>[0-9.]+) "
                      r"\((?P<ok>\d+)/(?P<n>\d+)\)\s*$", re.MULTILINE)
 
 # Wall-clock ceiling per bench. The slowest shipped bench (bench_freshness_cache)
