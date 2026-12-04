@@ -1,0 +1,6 @@
+{"probe": "the printed remedy clears the warning", "ok": true, "impl": "product"}
+{"probe": "every named key is really dropped and unprotected", "ok": true, "impl": "product"}
+{"probe": "the single-victim prediction is unchanged and exact", "ok": true, "impl": "product"}
+{"probe": "nothing is predicted below the threshold", "ok": true, "impl": "product"}
+{"probe": "a refused key is named while the rest are removed", "ok": true, "impl": "product"}
+{"probe": "the remedy frees no more keys than it needs", "ok": true, "impl": "product"}

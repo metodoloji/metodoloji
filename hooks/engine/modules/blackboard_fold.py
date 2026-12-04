@@ -432,22 +432,36 @@ def _cap_canvases(board: dict) -> None:
         board["canvases"].pop(oldest)
 
 
-def key_eviction_candidate(board: dict) -> str | None:
-    """The key `_cap_keys` would drop next: the oldest unprotected entry.
+def key_eviction_order(board: dict) -> list[str]:
+    """Every evictable key in the order `_cap_keys` would drop them.
 
-    Public so the doctor can PREDICT an eviction from the same selector the fold
-    ACTS with. A second copy of `min(updated)` in the diagnostic would keep
-    naming a victim long after the criterion changed — and would already be
-    wrong about the protected set (bridge keys, the hot focus).
+    The one ordering: the doctor predicts from it and `_cap_keys` acts on it,
+    so a change to the criterion cannot leave the prediction behind.
     """
     protected = set(_bb._BRIDGE_KEYS)
     if board.get("hot"):
         protected.add(board["hot"])
-    return min(
+    return sorted(
         (k for k in board["keys"] if k not in protected),
         key=lambda k: board["keys"][k].get("updated", 0.0),
-        default=None,
     )
+
+
+def key_eviction_candidate(board: dict) -> str | None:
+    """The key `_cap_keys` would drop next: the head of `key_eviction_order`."""
+    order = key_eviction_order(board)
+    return order[0] if order else None
+
+
+def key_eviction_victims(board: dict, target: int) -> list[str]:
+    """The keys to free to bring the plane down to *target* entries.
+
+    E-246: the doctor's remedy used to free one key, so a plane at 122/128 was
+    told to unset one key and the same warning returned — a remedy that never
+    clears its own condition. The sufficient set is a prefix of the fold's own
+    drop order, so it is the same state the cap would have taken.
+    """
+    return key_eviction_order(board)[:max(0, len(board["keys"]) - target)]
 
 
 def alert_eviction_candidate(board: dict) -> dict | None:

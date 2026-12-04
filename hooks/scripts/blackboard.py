@@ -7,7 +7,7 @@ canvases (real-time surfaces), graph links, subscriptions and alerts.
 Usage:
     python3 blackboard.py read    [--key K] [--context] [--project-root R]
     python3 blackboard.py write   --key K --value V [--type T] [--hot]
-    python3 blackboard.py unset   --key K                       (forget a key)
+    python3 blackboard.py unset   --key K [--key K2 …]          (forget keys)
     python3 blackboard.py list-add    --key K --item X   (append)
     python3 blackboard.py list-remove --key K (--item X | --index N)
     python3 blackboard.py list-clear  --key K            (empty the list)
@@ -321,9 +321,23 @@ def cmd_write(args) -> int:
 
 
 def cmd_forget(args) -> int:
-    ack = bb.forget_key(_root(args), args.key)
-    _emit(ack)
-    return 0 if ack.get("ok") else 1
+    keys = list(dict.fromkeys(args.key))  # dedupe, keep the fold's order
+    if len(keys) == 1:
+        ack = bb.forget_key(_root(args), keys[0])
+        _emit(ack)
+        return 0 if ack.get("ok") else 1
+    # E-246: the sanctioned cap remedy frees a whole set at once. One refused
+    # key (bridge/hot) must not cost the rest of the set: remove what may go,
+    # name what would not, and fail when anything was refused.
+    root = _root(args)
+    removed, refused = [], {}
+    for key in keys:
+        ack = bb.forget_key(root, key)
+        (removed.append(key) if ack.get("ok")
+         else refused.__setitem__(key, ack.get("error") or "refused"))
+    ok = not refused
+    _emit({"ok": ok, "keys": keys, "removed": removed, "refused": refused})
+    return 0 if ok else 1
 
 
 def cmd_list_add(args) -> int:
@@ -469,7 +483,8 @@ def main(argv: list | None = None) -> int:
     w.set_defaults(fn=cmd_write)
 
     u = sub.add_parser("unset", help="Forget one key (event-sourced removal)")
-    u.add_argument("--key", required=True)
+    u.add_argument("--key", required=True, action="append",
+                   help="Key to forget; repeat to free a whole set at once")
     common(u)
     u.set_defaults(fn=cmd_forget)
 

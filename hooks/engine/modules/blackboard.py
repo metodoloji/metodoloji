@@ -2019,4 +2019,5 @@ from .blackboard_fold import (  # noqa: E402,F401 — canonical fold helpers and
     _apply_event, _cap_auto_cells, _cap_canvases, _cap_consumed, _cap_keys,
     _cap_open_handoffs, _cap_retired, _cap_witness, _cleanup_stale_handoffs,
     _clear_hot_if_dangling, alert_eviction_candidate, key_eviction_candidate,
+    key_eviction_order, key_eviction_victims,
 )

@@ -7,6 +7,18 @@ from .utils import brief_text
 # --- doctor (one-glance diagnostic) ---------------------------------------------------
 _DOCTOR_CAP_WARN_PCT = 90  # warn when a plane is this close to its cap
 
+
+def _cap_keys_target(cap: int) -> int:
+    """The key count at which the keys warning stops firing.
+
+    Derived from the same `used*100 < PCT*cap` test the loop applies, so the
+    remedy's target cannot drift from the warning's own threshold (E-246).
+    """
+    target = 0
+    while (target + 1) * 100 < _DOCTOR_CAP_WARN_PCT * cap:
+        target += 1
+    return target
+
 # E-117: the drift check normalizes the time-based handoff TTL before comparing
 # the snapshot with the replayed log. The marker lets the census bench prove it
 # is measuring the shipped comparator (and keeps the pre-fix control separate).
@@ -174,14 +186,24 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
             continue
         if name == "keys":
             next_eviction = _board_api.key_eviction_candidate(board)
+            # E-246: `unset --key <victim>` frees ONE key, and the warning
+            # fires from 90% — on a 122/128 plane that leaves 121 and the same
+            # warning returns. The remedy must be the whole sufficient set the
+            # fold itself would drop, or it is a treadmill (E-244's rule).
+            victims = _board_api.key_eviction_victims(
+                board, _cap_keys_target(cap))
             if next_eviction:
+                # protected keys are a fixed handful (8 bridges + the focus),
+                # so whenever any key is evictable there are enough: the short-
+                # by-few case cannot arise while that set stays this small.
                 from .utils import plugin_script_cmd as _plugin_cmd
+                flags = " ".join(f"--key {k}" for k in victims)
                 cap_warnings.append(
                     f"keys {used}/{cap} (≥{_DOCTOR_CAP_WARN_PCT}% — the next "
                     f"write evicts '{next_eviction}', the oldest unprotected "
-                    f"key); free it first with "
+                    f"key); free {len(victims)} key(s) to clear this with "
                     f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'unset')} "
-                    f"--key {next_eviction}`")
+                    f"{flags}`")
             else:
                 # Every remaining key is protected (bridge keys / the hot
                 # focus), so the fold has nothing to drop and the plane can
