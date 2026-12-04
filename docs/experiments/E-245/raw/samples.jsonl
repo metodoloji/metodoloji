@@ -1,0 +1,10 @@
+{"probe": "a QR prose mention is not a DoD item", "ok": true, "impl": "product"}
+{"probe": "a story DoD prose mention is not an item", "ok": true, "impl": "product"}
+{"probe": "the Gate 3 checklist is not DoD items", "ok": true, "impl": "product"}
+{"probe": "an unidentified story checkbox is still flagged", "ok": true, "impl": "product"}
+{"probe": "an identified item without Verify is still flagged", "ok": true, "impl": "product"}
+{"probe": "a checkbox item with Verify passes", "ok": true, "impl": "product"}
+{"probe": "a token item with Verify passes", "ok": true, "impl": "product"}
+{"probe": "a QR table row with evidence passes", "ok": true, "impl": "product"}
+{"probe": "a QR result bullet passes", "ok": true, "impl": "product"}
+{"probe": "the shipped QR-031 parses clean", "ok": true, "impl": "product"}

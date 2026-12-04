@@ -624,6 +624,23 @@ def test_validate_story_metadata_dod_token_item_missing_verify():
     assert "missing Verify field" in reason
 
 
+def test_validate_story_metadata_dod_prose_mention_is_not_an_item():
+    """A DoD bullet that only MENTIONS an id is prose, not a malformed item.
+
+    E-245: the parser tested the id anywhere in the line, so a note such as
+    "…DoD-001 points at that token" became an item without a Verify field and
+    blocked a story write. Identity is the LEADING id, after the bullet.
+    """
+    from modules.guard import _validate_story_metadata
+    content = """## Story: S-001
+## Definition of Done
+- [DoD-001] All acceptance criteria met (AC: AC-001)
+  - Verify: pytest -q
+- **Renumbering note:** the record was renamed; DoD-001 points at that token.
+"""
+    valid, reason = _validate_story_metadata(content)
+    assert valid is True, reason
+
 def test_validate_story_metadata_hypothesis_skips_experiment():
     from modules.guard import _validate_story_metadata
     content = """## Acceptance Criteria

@@ -176,6 +176,32 @@ def test_kopru_qr_mentions_dod_but_no_items_warns():
     assert any("has no DoD items" in w for w in warnings)
 
 
+def test_kopru_qr_prose_mention_is_not_a_dod_item():
+    """A QR bullet that MENTIONS an id is prose, not an item (E-245).
+
+    Live case: docs/quality/QR-031.md is APPROVED and its Technical Debt note
+    says "DoD-004 points at that token". The old parser matched the id anywhere
+    in the line, so the note became an item and the audit warned "missing
+    Verify field" on a record that was already approved. Identity is the
+    LEADING id, after the bullet.
+    """
+    content = (
+        "## DoD Verification Results\n\n"
+        "| DoD Item | Status | Evidence | Date |\n"
+        "|----------|--------|----------|------|\n"
+        "| DoD-001 | ✅ passed | pytest output | 2026-12-03 |\n"
+        "\n"
+        "## Technical Debt\n\n"
+        "- **Renumbering note:** the record was renamed; DoD-004 points at "
+        "that token.\n"
+    )
+    warnings = _check_kopru_consumption(
+        "file_editor",
+        {"path": "docs/quality/QR-001.md", "content": content},
+    )
+    assert warnings == []
+
+
 def test_redacted_input_truncates_bodies_keeps_paths():
     big = "x" * 5000
     out = _redacted_input({"path": "src/main.py", "content": big,

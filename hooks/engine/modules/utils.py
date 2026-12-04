@@ -1075,6 +1075,9 @@ def rel_to_root(root: str, p: str, cwd: str | None = None) -> str:
 # QR records, which report the verification outcome).
 
 _DOD_ID_RE = re.compile(r"[\[\(]?DoD-(\d+)[\]\)]?")
+# Identity is the LEADING id, after the bullet and any checkbox: a prose
+# bullet that names an id mid-sentence (a renumbering note) is not an item.
+_DOD_LEAD_RE = re.compile(r"^(?:-[ \t]+)?(?:\[[ xX]\]\s*)?[\[\(]?DoD-\d+")
 _VERIFY_FIELD_RE = re.compile(r"Verify:\s*(.+)")
 # QR result markers: status symbols, an arrowed verdict, or an Evidence field.
 _QR_RESULT_RE = re.compile(
@@ -1095,6 +1098,15 @@ def scan_dod_items(text: str, *, qr: bool = False) -> list[dict]:
     ``Evidence:`` line or result marker) may live. In QR mode, markdown-table
     rows ("| DoD-001 | … |") are recognised as items too.
 
+    QR mode also requires the DoD-NNN identifier before a bullet counts as an
+    item. A QR carries many other checkboxes (the Gate 3 checklist the shipped
+    template writes), and those are NOT malformed DoD items: without this
+    guard every QR created from the template reported 30 spurious "DoD item
+    without identifier" defects. A bullet or row that does not NAME the id at
+    its head is simply not a DoD item — a bullet that mentions an id in prose
+    (a renumbering note) is not one either; a QR with no identified item at
+    all still gets the single "mentions DoD but has no DoD items" warning.
+
     Returns a list of dicts with keys: kind ("bullet" | "row"), first (the
     item's first line), has_identifier, has_verification.
     """
@@ -1106,21 +1118,28 @@ def scan_dod_items(text: str, *, qr: bool = False) -> list[dict]:
         line = lines[i].strip()
 
         # QR DoD verification tables: | DoD-001 | ✅ passed | evidence | date |
-        if qr and line.startswith("|") and _DOD_ID_RE.search(line):
+        # The identifier must be in the FIRST cell: a row that merely mentions
+        # DoD-001 elsewhere (an AC table's evidence column) is not a DoD item.
+        if qr and line.startswith("|"):
             cells = [c.strip() for c in line.strip("|").split("|")]
-            items.append({
-                "kind": "row",
-                "first": line,
-                "has_identifier": bool(cells and _DOD_ID_RE.search(cells[0])),
-                # A recorded result = any non-empty status/evidence cell.
-                "has_verification": any(
-                    c and c not in _DOD_EMPTY_CELL for c in cells[1:]),
-            })
-            i += 1
-            continue
+            if cells and _DOD_ID_RE.search(cells[0]):
+                items.append({
+                    "kind": "row",
+                    "first": line,
+                    "has_identifier": True,
+                    # A recorded result = any non-empty status/evidence cell.
+                    "has_verification": any(
+                        c and c not in _DOD_EMPTY_CELL for c in cells[1:]),
+                })
+                i += 1
+                continue
 
         is_checkbox = line.startswith(("- [ ]", "- [x]", "- [X]"))
-        is_token = line.startswith("- ") and bool(_DOD_ID_RE.search(line))
+        is_identified = bool(_DOD_LEAD_RE.match(line))
+        is_token = is_identified
+        if qr:
+            # Only identified bullets are DoD items in a QR (see docstring).
+            is_checkbox = is_checkbox and is_identified
         if not (is_checkbox or is_token):
             i += 1
             continue
@@ -1138,7 +1157,7 @@ def scan_dod_items(text: str, *, qr: bool = False) -> list[dict]:
         items.append({
             "kind": "bullet",
             "first": line,
-            "has_identifier": bool(_DOD_ID_RE.search(line)),
+            "has_identifier": is_identified,
             "has_verification": bool(has_verify or has_result),
         })
         i = j
