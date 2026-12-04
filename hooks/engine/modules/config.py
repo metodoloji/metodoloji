@@ -446,7 +446,14 @@ NON_CODE_CONFIG_RES = (
 NON_CODE_BASENAMES = {
     ".gitignore", ".gitattributes", ".gitkeep", ".ignore",
     ".dockerignore", ".editorconfig", ".npmrc", "license", "copying",
-    "readme", "authors", "notice"
+    "readme", "authors", "notice",
+    # Environment templates are operator documentation, not application code:
+    # the shipped `.env.example` carries the variables an operator must set.
+    # Gating it produced a real false block (cloud-mail S-017): the health
+    # token could not be documented because the write gate read the template
+    # as product code outside every approved scope.
+    ".env.example", ".env.sample", ".env.template", ".env.dist",
+    ".env.defaults",
 }
 
 CODE_BASENAMES = {

@@ -318,6 +318,12 @@ def test_is_code_target_classification():
     assert not is_code_target("config.yaml")
     assert not is_code_target("image.png")
     assert not is_code_target(".gitignore")
+    # Environment templates are operator docs, not product code (S-017: the
+    # write gate refused mail-bridge/.env.example, so HEALTH_TOKEN could not
+    # be documented).
+    assert not is_code_target("mail-bridge/.env.example")
+    assert not is_code_target(".env.sample")
+    assert not is_code_target(".env.template")
 
 
 def test_is_code_target_code_dirs():

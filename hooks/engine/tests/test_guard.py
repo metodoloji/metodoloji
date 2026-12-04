@@ -2230,6 +2230,24 @@ def test_scope_coverage_catches_uncovered_protected_file(tmp_path, monkeypatch):
     assert SCOPE_FIXTURE_PROBE in misses
 
 
+def test_scope_coverage_ignores_non_code_docs_artifacts(tmp_path, monkeypatch):
+    """The commit mirror reports what the write gate gates.
+
+    `docs/development/native/sprint-status.yaml` is a methodology artifact the
+    write gate never classifies as code (NON_CODE_EXTS). The mirror used to
+    exempt only `docs/*.md`, so every sprint-status edit was announced as
+    "outside every approved Code Scope" (cloud-mail S-017 commit). A non-code
+    target is not a scope miss.
+    """
+    from modules.guard import _check_scope_coverage
+    root = _scope_repo(
+        tmp_path, monkeypatch, scope="src/**",
+        probe="docs/development/native/sprint-status.yaml")
+    misses, ran = _check_scope_coverage(str(root))
+    assert ran is True
+    assert misses == []
+
+
 def test_quality_warns_on_scope_miss_at_commit_time(tmp_path, monkeypatch):
     """quality() on a git commit surfaces the uncovered file as a warn-only
     methodology_warning — announce, never block (the write gate owns blocks).

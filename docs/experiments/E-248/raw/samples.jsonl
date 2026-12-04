@@ -1,0 +1,6 @@
+{"probe": "an .env template is not a code target", "ok": true, "impl": "product"}
+{"probe": "a real source file is still a code target", "ok": true, "impl": "product"}
+{"probe": "the mirror ignores a non-code artifact", "ok": true, "impl": "product"}
+{"probe": "the mirror still flags real out-of-scope code", "ok": true, "impl": "product"}
+{"probe": "the mirror and the classifier agree file-for-file", "ok": true, "impl": "product"}
+{"probe": "scope matching keeps its boundary", "ok": true, "impl": "product"}

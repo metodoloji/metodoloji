@@ -1638,6 +1638,13 @@ def _check_scope_coverage(root: str) -> tuple[list[str], bool]:
         norm = f.replace("\\", "/")
         if any(gate_mod.scope_matches(sv, norm) for sv in scopes):
             continue
+        # The mirror must report what the WRITE gate gates. A non-code artifact
+        # (sprint-status.yaml, a JSON fixture, an image) never needed an
+        # experiment scope, so flagging it here invented a gap the operator
+        # could only silence by widening a record's Code Scope. The .md branch
+        # below predates this classifier and stays for docs/ spelling.
+        if not is_code_target(norm):
+            continue
         if norm.endswith((".md",)) and norm.startswith(("docs/",)):
             continue
         if is_free(norm):
