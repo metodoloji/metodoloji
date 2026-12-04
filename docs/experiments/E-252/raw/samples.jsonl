@@ -1,0 +1,5 @@
+{"probe": "a non-story slug gets no hint", "ok": true, "impl": "product"}
+{"probe": "a story slug names adopt", "ok": true, "impl": "product"}
+{"probe": "the shipped CLI accepts adopt", "ok": true, "impl": "product"}
+{"probe": "running adopt opens the run", "ok": true, "impl": "product"}
+{"probe": "a corrupt state keeps its own refusal", "ok": true, "impl": "product"}

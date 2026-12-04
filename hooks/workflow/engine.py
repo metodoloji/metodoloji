@@ -221,7 +221,16 @@ def _missing_or_corrupt(project_root: str, slug: str) -> dict:
         return {"ok": False,
                 "error": (f"workflow '{slug}' state file is corrupt (unreadable JSON): "
                           f"{rel} — repair or remove it; do NOT re-create over it")}
-    return _fail(f"no workflow '{slug}'")
+    # A bare "no workflow" left a real session guessing: the run it tried to
+    # advance was never opened, and nothing named the supported way to open one.
+    # Keep the stable phrase (callers and tests key on it) and add the next step.
+    hint = ""
+    if slug.startswith("S-") and slug[2:].isdigit():
+        hint = (f" Open the run this story implies with "
+                f"`workflow.py adopt --story {slug}` (a finished story has no "
+                f"run to open; its records stand on their own), or list runs "
+                f"with `workflow.py list`.")
+    return _fail(f"no workflow '{slug}'." + hint)
 
 
 # --- inspection ---------------------------------------------------------------

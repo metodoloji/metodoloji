@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -53,6 +54,31 @@ def _thread_lock(lock_path: str) -> threading.Lock:
         return lock
 
 
+_STORY_RUN_RE = re.compile(r"^[Ss]-(\d+)((?:-\d+)*)$")
+
+
+def canonical_run_slug(slug: str) -> str:
+    """One spelling per story run: `S-013` and `S-13` name the same run.
+
+    `adopt` stores a story run under the record's canonical id (E-186:
+    `S-001.md` -> `S-1`), but every read built the state filename from the
+    spelling the caller typed, so the run `adopt` created was invisible to the
+    very next `status --slug S-013` — the printed remedy could never clear the
+    condition it named (E-252). Identity is decided here, once, and
+    :func:`safe_slug` applies it to every filename a run reads or writes.
+
+    Only a story-shaped slug is folded (case and leading zeros); the sub-story
+    suffix is kept, and any other slug — `demo`, `test-007`, a spec id — is
+    returned untouched, because those are not record ids.
+    """
+    m = _STORY_RUN_RE.fullmatch(str(slug))
+    return f"S-{int(m.group(1))}{m.group(2)}" if m else str(slug)
+
+
+def _sanitize(slug: str) -> str:
+    return "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in str(slug))
+
+
 def safe_slug(slug: str) -> str:
     """The ONE sanitizer every filename built from a slug must go through.
 
@@ -65,9 +91,33 @@ def safe_slug(slug: str) -> str:
     E-008 extracted this rule for the STATE file; E-062 found the spec path and
     the stored `spec_file` still building filenames from raw input, so the rule
     now has one name and every caller uses it (a second copy is how the two
-    paths disagreed in the first place).
+    paths disagreed in the first place). E-252 folded run identity into the same
+    seam: the writer canonicalized a story id while the readers did not, so one
+    run had two filenames.
     """
-    return "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in str(slug))
+    return _sanitize(canonical_run_slug(slug))
+
+
+def _state_candidates(project_root: str, slug: str) -> list[str]:
+    """The filenames a run may live under, canonical spelling first.
+
+    A run written before E-252 (a direct `create --slug S-013`, or an
+    `adopt`-created run read back by typed spelling) sits under a spelling the
+    canonical form no longer builds. Those files must stay readable rather than
+    turn into "no workflow", so the typed and zero-padded spellings are tried
+    after the canonical one.
+    """
+    base = paths(project_root)["base"]
+    names = [safe_slug(slug), _sanitize(slug)]
+    m = _STORY_RUN_RE.fullmatch(str(slug))
+    if m:
+        names.append(f"S-{int(m.group(1)):03d}{m.group(2)}")
+    out: list[str] = []
+    for name in names:
+        path = os.path.join(base, f"{name}.state.json")
+        if path not in out:
+            out.append(path)
+    return out
 
 
 def paths(project_root: str) -> dict:
@@ -88,8 +138,16 @@ def state_path(project_root: str, slug: str) -> str:
     probe path with THIS function: a raw-slug probe checks a file that never
     exists, so a corrupt run is reported as missing (`no workflow ...`) while
     `list` names it corrupt.
+
+    E-252: an existing file wins over the canonical name, so a run stored under
+    the typed spelling keeps being read AND updated in place — no run is
+    orphaned by the identity fold.
     """
-    return os.path.join(paths(project_root)["base"], f"{safe_slug(slug)}.state.json")
+    candidates = _state_candidates(project_root, slug)
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+    return candidates[0]
 
 
 # Internal name kept: read_state/write_state and any existing readers use it.

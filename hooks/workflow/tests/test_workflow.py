@@ -750,6 +750,41 @@ def test_missing_run_still_says_no_workflow(tmp_path):
     assert "no workflow 'ghost'" in out["error"]
 
 
+def test_missing_story_run_names_adopt(tmp_path):
+    """A real session hit `complete --slug S-017` with no run open and read a
+    bare "no workflow 'S-017'": it did not know `adopt` existed and skipped the
+    kernel instead of opening the run. The refusal keeps the stable phrase and
+    names the supported next command."""
+    out = engine.status(str(tmp_path), "S-017")
+    assert out["ok"] is False
+    assert "no workflow 'S-017'" in out["error"]
+    assert "adopt --story S-017" in out["error"]
+
+
+def test_adopted_run_is_readable_under_either_spelling(tmp_path):
+    """E-252: `adopt` stores the canonical id (E-186: S-017 -> S-17), so a reader
+    that used the typed spelling reported "no workflow" for a run that exists —
+    the printed remedy could never clear the condition it named. One run, one
+    file, either spelling."""
+    root = str(tmp_path)
+    _story(tmp_path, sid="S-017", tier=1)
+    assert wf_cli.main(["adopt", "--story", "S-017",
+                        "--project-root", root]) == 0
+    assert engine.status(root, "S-017")["ok"] is True
+    assert engine.status(root, "S-17")["ok"] is True
+    files = list((tmp_path / ".metodoloji" / "workflow").glob("*.state.json"))
+    assert len(files) == 1
+
+
+def test_a_legacy_typed_spelling_run_stays_readable(tmp_path):
+    """E-252 must not orphan a run written before the identity fold: a run under
+    the typed spelling is still read (and updated) in place."""
+    root = str(tmp_path)
+    engine.create(root, _spec(), slug="S-013")
+    assert engine.status(root, "S-013")["ok"] is True
+    assert engine.status(root, "S-13")["ok"] is True
+
+
 # --- corrupt-state honesty: sanitizer agreement + create gate (E-008) --------
 # state_is_corrupt probed the RAW slug while store sanitizes it ("my run" ->
 # my_run.state.json), so seven commands reported "no workflow" for a run that
