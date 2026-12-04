@@ -139,24 +139,26 @@ def _write_minimal_chain(root: Path) -> dict:
     for rel in ("docs/experiments", "docs/development/stories", "docs/quality",
                 "scripts/bench"):
         (root / rel).mkdir(parents=True, exist_ok=True)
+    # Every raw sample declares its arm: the gate refuses an undeclared arm
+    # (E-064/E-069: a reference bench was approved as product evidence).
     (root / "scripts/bench/probe.py").write_text(
         "import json, pathlib\n"
         "raw = pathlib.Path('docs/experiments/E-001/raw')\n"
         "raw.mkdir(parents=True, exist_ok=True)\n"
         "with (raw / 'samples.jsonl').open('w') as fh:\n"
         "    for i in range(20):\n"
-        "        fh.write(json.dumps({'i': i, 'ok': True}) + '\\n')\n"
+        "        fh.write(json.dumps({'impl': 'product', 'i': i, 'ok': True}) + '\\n')\n"
         "print('probe_rate=1.00 (20/20)')\n", encoding="utf-8")
+    # The control arm must NOT write the measurement's evidence: the record
+    # seals that file's verdicts, so a control that clobbers it makes the
+    # seal describe the wrong run (E-170 caught exactly this in this fixture).
     (root / "scripts/bench/probe_broken.py").write_text(
         "import json, pathlib\n"
-        # The control arm must NOT write the measurement's evidence: the record
-        # seals that file's verdicts, so a control that clobbers it makes the
-        # seal describe the wrong run (E-170 caught exactly this in this fixture).
         "raw = pathlib.Path('docs/experiments/E-001/raw')\n"
         "raw.mkdir(parents=True, exist_ok=True)\n"
         "with (raw / 'control.jsonl').open('w') as fh:\n"
         "    for i in range(20):\n"
-        "        fh.write(json.dumps({'i': i, 'ok': False}) + '\\n')\n"
+        "        fh.write(json.dumps({'impl': 'reference', 'i': i, 'ok': False}) + '\\n')\n"
         "print('probe_rate=0.00 (0/20)')\n", encoding="utf-8")
     (root / "docs/experiments/E-001.md").write_text(
         "## Experiment: E-001 — fixture\n\n"

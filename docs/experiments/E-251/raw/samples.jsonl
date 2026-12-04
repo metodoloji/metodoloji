@@ -1,0 +1,4 @@
+{"probe": "the fixture declares both arms", "ok": true, "impl": "product"}
+{"probe": "every stage completes", "ok": true, "impl": "product"}
+{"probe": "the chain closes end to end", "ok": true, "impl": "product"}
+{"probe": "an arm-less fixture is refused by the gate", "ok": true, "impl": "product"}
