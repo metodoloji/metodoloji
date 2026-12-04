@@ -39,8 +39,15 @@ QR_SECTION_RE = re.compile(
 QR_PATH_RE = re.compile(
     r"QR Record Path\*\*:\s*(docs/quality/QR-\d+\.md)")
 QR_STORY_RE = re.compile(r"^\|\s*Story\s*\|\s*(.+?)\s*\|", re.MULTILINE)
+# The shipped QR template declares its subject as a field, not a table row:
+# `- **Story:** S-017`. Reading only the table form made every template-born
+# QR "no owner", so its embedded table could never sync.
+QR_STORY_FIELD_RE = re.compile(
+    r"^\s*-\s*\*\*(?:Story|Stories):\*\*\s*(.+?)\s*$", re.MULTILINE | re.IGNORECASE)
 NATIVE_STORY_RE = re.compile(r"^\|\s*Native Story\s*\|\s*(.+?)\s*\|",
                              re.MULTILINE)
+_STORY_REF_RE = re.compile(
+    r"\b(?:S-\d+|\d+-\d+-[a-z0-9][a-z0-9-]*)\b", re.IGNORECASE)
 S_STATUS_RE = re.compile(r"^\|\s*Status\s*\|\s*(.+?)\s*\|", re.MULTILINE)
 QR_STATUS_RE = re.compile(r"^\s*-\s*\*\*Status:\*\*\s*(.+?)\s*$", re.MULTILINE)
 
@@ -84,12 +91,34 @@ def _embedded_qr_section(s_text: str) -> str:
     return m.group(0) if m else ""
 
 
+def _story_ref(value: str) -> str:
+    """The story id in a declaration value (`S-017`, a path, or a native slug).
+
+    A declaration may be a bare id, a `docs/…/S-017.md` path, or a native key;
+    the alias index resolves any of them, so return the id token rather than a
+    decorated string that matches no alias.
+    """
+    value = value.strip().strip("[]")
+    m = _STORY_REF_RE.search(value)
+    if m:
+        return m.group(0)
+    return Path(value).name
+
+
 def qr_story_owner(qr_text: str) -> str:
-    """The story file name a QR record declares (`| Story | <path or name> |`)."""
+    """The story a QR record declares, in either shipped form.
+
+    `| Story | <path or name> |` is what the generator writes;
+    `- **Story:** <id>` is what the template writes. Both are declarations —
+    a reader that knew only one silently dropped the other.
+    """
     m = QR_STORY_RE.search(qr_text)
-    if not m or m.group(1) in ("", "—"):
-        return ""
-    return Path(m.group(1).strip()).name
+    if m and m.group(1) not in ("", "—"):
+        return _story_ref(m.group(1))
+    m = QR_STORY_FIELD_RE.search(qr_text)
+    if m and m.group(1) not in ("", "—"):
+        return _story_ref(m.group(1))
+    return ""
 
 
 _STORY_KEY_FIELD_RE = re.compile(r"^\s*-\s*\*\*Story key:\*\*\s*(.+?)\s*$",

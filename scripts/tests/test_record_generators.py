@@ -601,6 +601,28 @@ def test_sync_story_qr_resolves_a_qr_that_names_the_native_slug(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
 
 
+def test_sync_story_qr_resolves_the_qr_template_bullet_field(tmp_path):
+    """The shipped QR template declares `- **Story:** S-XXX`, not a table row.
+
+    `sync-story-qr.py` read only the `| Story |` table form, so a QR written
+    from `templates/_template_QR.md` had "no owner": its embedded table could
+    never sync, and a real session added a table row by hand to make the gate
+    happy. Both declaration forms name the same story.
+    """
+    (tmp_path / "docs" / "quality").mkdir(parents=True)
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (stories / "S-002.md").write_text(
+        "# Methodology Record: S-002\n\n- **Story key:** S-002\n\n"
+        "- **QR Record Path:** docs/quality/QR-002.md\n", encoding="utf-8")
+    (tmp_path / "docs" / "quality" / "QR-002.md").write_text(
+        "# Quality Review: QR-002 — probe\n\n"
+        "- **Date:** 2026-12-03\n- **Status:** APPROVED\n"
+        "- **Story:** S-002\n", encoding="utf-8")
+    r = _run_script("sync-story-qr.py", "--check", "--project-root", str(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
 def test_sync_story_qr_reports_a_non_utf8_record_and_check_fails(tmp_path):
     (tmp_path / "docs" / "quality").mkdir(parents=True)
     (tmp_path / "docs" / "development" / "stories").mkdir(parents=True)

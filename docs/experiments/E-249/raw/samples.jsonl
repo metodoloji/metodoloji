@@ -1,0 +1,6 @@
+{"probe": "a table-row declaration resolves", "ok": true, "impl": "product"}
+{"probe": "a bullet-field declaration resolves", "ok": true, "impl": "product"}
+{"probe": "path and slug spellings resolve to the id", "ok": true, "impl": "product"}
+{"probe": "an absent declaration yields no owner", "ok": true, "impl": "product"}
+{"probe": "an em-dash placeholder yields no owner", "ok": true, "impl": "product"}
+{"probe": "the reconciler accepts a template-born QR", "ok": true, "impl": "product"}
