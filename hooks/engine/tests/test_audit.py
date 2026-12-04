@@ -176,6 +176,33 @@ def test_kopru_qr_mentions_dod_but_no_items_warns():
     assert any("has no DoD items" in w for w in warnings)
 
 
+def test_kopru_qr_gate3_checklist_is_not_a_dod_item():
+    """The shipped QR template's Gate 3 checkboxes are not malformed DoD items.
+
+    Every QR created from templates/_template_QR.md carries a 15-item
+    checklist; the old parser read each checkbox as a DoD item and emitted 30
+    "without identifier"/"missing Verify" warnings. A real session converted
+    the whole checklist to a table to silence them. The checklist is its own
+    record surface; only identified DoD bullets/rows are DoD items.
+    """
+    content = (
+        "## DoD Verification Results\n\n"
+        "| DoD Item | Status | Evidence | Date |\n"
+        "|----------|--------|----------|------|\n"
+        "| DoD-001 | ✅ passed | pytest output | 2026-12-03 |\n"
+        "\n"
+        "## Checklist (Gate 3 Check)\n\n"
+        "- [ ] Test coverage >= 80%\n"
+        "- [x] All tests passed (unit, integration, e2e)\n"
+        "- [ ] AC and DoD verification results tables present\n"
+    )
+    warnings = _check_kopru_consumption(
+        "file_editor",
+        {"path": "docs/quality/QR-001.md", "content": content},
+    )
+    assert warnings == []
+
+
 def test_kopru_qr_prose_mention_is_not_a_dod_item():
     """A QR bullet that MENTIONS an id is prose, not an item (E-245).
 
@@ -200,6 +227,28 @@ def test_kopru_qr_prose_mention_is_not_a_dod_item():
         {"path": "docs/quality/QR-001.md", "content": content},
     )
     assert warnings == []
+
+
+def test_kopru_qr_checklist_only_gets_one_item_warning():
+    """Without an identified DoD item the QR gets ONE structural warning, not
+    one per checklist box: the boxes are not items, so they cannot each be a
+    malformed item."""
+    content = (
+        "## DoD Verification Results\n\n"
+        "| DoD Item | Status | Evidence | Date |\n"
+        "|----------|--------|----------|------|\n"
+        "\n"
+        "## Checklist (Gate 3 Check)\n\n"
+        "- [ ] Test coverage >= 80%\n"
+        "- [ ] AC and DoD verification results tables present\n"
+    )
+    warnings = _check_kopru_consumption(
+        "file_editor",
+        {"path": "docs/quality/QR-001.md", "content": content},
+    )
+    assert any("has no DoD items" in w for w in warnings)
+    assert not any("without identifier" in w for w in warnings)
+    assert not any("missing Verify" in w for w in warnings)
 
 
 def test_redacted_input_truncates_bodies_keeps_paths():
