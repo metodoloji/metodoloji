@@ -3206,7 +3206,7 @@ _SUBSCRIBE_RE = re.compile(
     r'--channel(?:=|\s+)([a-z][\w.-]*)')
 # A runbook's change-radar bullet, anchored by its marker phrase so the check
 # reads the radar line and not some unrelated `prd.*` mention elsewhere.
-_RADAR_MARKERS = ("change radar", "degisim radari")
+_RADAR_MARKERS = ("change radar", "değişim radarı")
 # DW-3: the channel is whatever the plane accepts (`MAX_CHANNEL_LEN`, any
 # `[a-z][\w.-]*`), not a fixed `(session|stop)` list. The old alternation made a
 # custom channel undocumentable: its segment failed to parse, so the bullet
