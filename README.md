@@ -1,6 +1,6 @@
 # metodoloji
 
-![version](https://img.shields.io/badge/version-0.3.48-0b7285?style=flat-square) ![license](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square) ![tests](https://img.shields.io/badge/tests-1%2C978-4c1?style=flat-square) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-555?style=flat-square)
+![version](https://img.shields.io/badge/version-0.3.49-0b7285?style=flat-square) ![license](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square) ![tests](https://img.shields.io/badge/tests-1%2C978-4c1?style=flat-square) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-555?style=flat-square)
 
 **A methodology plugin that applies approval gates to coding-agent actions through supported runtime hooks.**
 
@@ -216,6 +216,8 @@ metodoloji/
 ## Contributing
 
 Issues and PRs are welcome — across the skills, the hook engine, the workflow kernel and the docs. Every change lands with a record: open an experiment, measure it with a bench that has a working control, get it `APPROVED`, then implement inside the verified scope. Run the checks above before opening a PR.
+
+Source content is English: code comments, docstrings, skill prose, templates, built-in specs and shipped docs. Turkish is not a documentation language here — it appears only as data the code must match (status-word aliases, user trigger phrases, legacy document headings).
 
 ## License
 

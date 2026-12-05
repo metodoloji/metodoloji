@@ -64,7 +64,7 @@ def test_story_status_in_progress_reported(tmp_path, monkeypatch):
 
 
 def test_story_status_canonical_docs_path(tmp_path, monkeypatch):
-    # Seçenek A kanonik: docs/development/native/sprint-status.yaml first
+    # Option A canonical: docs/development/native/sprint-status.yaml first
     # (skills compose it as {implementation_artifacts}/sprint-status.yaml).
     cand = tmp_path / "docs/development/native"
     cand.mkdir(parents=True)

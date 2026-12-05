@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import re
+
 from .utils import brief_text
 
 # --- doctor (one-glance diagnostic) ---------------------------------------------------
 _DOCTOR_CAP_WARN_PCT = 90  # warn when a plane is this close to its cap
+
+#: A run key named by date rather than by record number (`IR-2026-12-02`). The
+#: relay uses both spellings; only the record-number form names a file.
+_DATE_RUN_KEY_RE = re.compile(r"^[A-Z]+-\d{4}-\d{1,2}-\d{1,2}$")
 
 
 def _cap_keys_target(cap: int) -> int:
@@ -303,8 +309,16 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
     record_orphans = []
     for _key in sorted(board["keys"]):
         _id = _state.record_id_of_stem(_key)
-        if _id and _id not in record_claims:
-            record_orphans.append(_key)
+        if not _id or _id in record_claims:
+            continue
+        # A date-shaped key (`IR-2026-12-02`) is a RUN key, not a record id: the
+        # relay names a run by its date while the record it points at is
+        # `IR-002.md` (help: "the run key is the board identity, the record is
+        # the file"). Reporting it as an orphan made every dated run key look
+        # detached although the key was live and its record existed.
+        if _DATE_RUN_KEY_RE.fullmatch(_key):
+            continue
+        record_orphans.append(_key)
     if record_orphans:
         _unset = _plugin_cmd("hooks/scripts/blackboard.py", "unset")
         for _key in record_orphans[:8]:

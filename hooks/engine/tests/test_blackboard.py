@@ -514,10 +514,10 @@ def test_stats_on_missing_project(root):
 
 # --- unicode -------------------------------------------------------------------
 def test_unicode_roundtrip(root):
-    bb.write_key(root, "prd.ürün", "AMAÇ: Türkçe karakterler ✓ 中文")
-    bb.add_contribution(root, "yazar", "taslak yazdı — karar: ✓")
+    bb.write_key(root, "prd.produkt", "ZIEL: Grüße ✓ 中文")
+    bb.add_contribution(root, "author", "draft written — verdict: ✓")
     board = bb.read_board(root)
-    assert board["keys"]["prd.ürün"]["value"].startswith("AMAÇ")
+    assert board["keys"]["prd.produkt"]["value"].startswith("ZIEL")
     assert board["contributions"][0]["what"].endswith("✓")
 
 
@@ -1464,12 +1464,12 @@ def test_consume_alerts_never_raises(root):
 
 
 def test_unicode_in_lists_and_canvas_cells(root):
-    bb.list_add(root, "L", "Türkçe ✓ 中文")
-    bb.canvas_create(root, "harita")
-    bb.canvas_set(root, "harita", "hücre-1", "AMAÇ: ✓")
+    bb.list_add(root, "L", "Grüße ✓ 中文")
+    bb.canvas_create(root, "map")
+    bb.canvas_set(root, "map", "cell-1", "ZIEL: ✓")
     board = bb.read_board(root)
-    assert board["keys"]["L"]["value"] == ["Türkçe ✓ 中文"]
-    assert bb.read_canvas(root, "harita")["cells"]["hücre-1"]["content"] == "AMAÇ: ✓"
+    assert board["keys"]["L"]["value"] == ["Grüße ✓ 中文"]
+    assert bb.read_canvas(root, "map")["cells"]["cell-1"]["content"] == "ZIEL: ✓"
 
 
 # ==============================================================================
@@ -1484,6 +1484,33 @@ def test_handoff_routes_to_skill_channel(root):
     assert pending[0]["kind"] == "handoff"
     assert pending[0]["text"].startswith("prd.acme:")
     assert "PRD final" in pending[0]["text"]
+
+
+def test_handoff_keeps_a_note_longer_than_a_plain_alert(root):
+    """A bridge must not lose the lesson to a notification's text budget.
+
+    A real retro hand-off was cut at 200 chars mid-word ("…Measu"), dropping the
+    measurement target the receiving skill had to act on. Plain alerts keep
+    their smaller budget.
+    """
+    note = "lessons: " + ("x" * 400) + " — measure the census closure rate"
+    bb.post_handoff(root, "research-experiment", "retro.2", note)
+    text = bb.pending_handoffs(root, "research-experiment")[0]["text"]
+    assert text.endswith("measure the census closure rate")
+    assert len(text) > bb.MAX_ALERT_TEXT
+
+    bb.post_alert(root, "session", "info", "y" * 400)
+    plain = [a for a in bb.read_board(root)["alerts"] if a["channel"] == "session"][0]
+    assert len(plain["text"]) == bb.MAX_ALERT_TEXT
+
+
+def test_handoff_text_survives_a_rebuild(root):
+    """A snapshot rebuild folds with the same per-channel budget."""
+    bb.post_handoff(root, "research-experiment", "retro.2", "z" * 600)
+    before = bb.pending_handoffs(root, "research-experiment")[0]["text"]
+    bb.rebuild(root)
+    after = bb.pending_handoffs(root, "research-experiment")[0]["text"]
+    assert before == after
 
 
 def test_handoff_channels_isolated_per_skill(root):
@@ -2485,7 +2512,7 @@ def test_doctor_warns_on_cap_pressure(root):
         bb.write_key(root, f"k{i:03d}", "x")
     d = bb.doctor(root)
     assert d["verdict"] == "NEEDS ATTENTION"
-    assert any("keys 128/128" in w for w in d["warnings"])
+    assert any(f"keys {bb.MAX_KEYS}/{bb.MAX_KEYS}" in w for w in d["warnings"])
 
 
 def test_doctor_warns_on_tmp_residue(root):
@@ -2892,6 +2919,32 @@ def test_stop_handoff_warning_does_not_block_alone_methodology(tmp_path, monkeyp
     out = stop_mod.stop({"cwd": str(tmp_path), "hook_event_name": "Stop"})
     assert out["decision"] == "allow"
     assert "PROACTIVE" in out["reason"]
+
+
+def test_doctor_does_not_call_a_date_named_run_key_an_orphan(tmp_path):
+    """`IR-2026-12-02` is a RUN key, not a record id.
+
+    The relay names a run by its date while the record it points at is
+    `IR-002.md`. Reading the date as an id made the key look detached and the
+    doctor told an operator to drop live state whose record was on disk.
+    """
+    (tmp_path / "docs" / "development").mkdir(parents=True)
+    (tmp_path / "docs" / "development" / "IR-002.md").write_text(
+        "# IR-002", encoding="utf-8")
+    bb.write_key(str(tmp_path), "IR-2026-12-02",
+                 "readiness: READY — report: docs/development/IR-002.md",
+                 type_="state")
+    d = bb.doctor(str(tmp_path))
+    assert not any("IR-2026-12-02" in w and "no file on disk" in w
+                   for w in d["warnings"])
+
+
+def test_doctor_still_flags_a_record_key_with_no_file(tmp_path):
+    """The fix must not silence the real orphan case it was written for."""
+    (tmp_path / "docs" / "quality").mkdir(parents=True)
+    bb.write_key(str(tmp_path), "QR-006", "QR record created", type_="state")
+    d = bb.doctor(str(tmp_path))
+    assert any("QR-006" in w and "no file on disk" in w for w in d["warnings"])
 
 
 def test_doctor_detects_duplicate_record_ids_real_layout(tmp_path):

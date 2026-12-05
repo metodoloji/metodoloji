@@ -1,23 +1,23 @@
 {
   "id": "seo-visibility",
   "version": 1,
-  "title": "SEO görünürlük ve hız/performans iyileştirme",
-  "intent": "Bir web sitesinin SEO görünürlüğünü ve hız/performansını sistematik olarak iyileştir. Süreç sırayla ilerler: siteyi analiz edip sorunları listele, her sorunu kod tabanıyla eşleştir, sorun başına çözüm senaryoları üretip en yüksek skoru seç, uygula, yeterli testle doğrula ve sonucu kaydet. Her adımın çıktısı sorunlar.md'de tek gerçek kaynak olarak tutulur; sıra ve geçişler workflow çekirdeği tarafından deterministik yönetilir.",
-  "artifact": "sorunlar.md",
+  "title": "SEO visibility and speed/performance improvement",
+  "intent": "Systematically improve a website's SEO visibility and its speed/performance. The process runs in order: analyse the site and list its problems, map each problem to the codebase, produce solution scenarios per problem and pick the highest score, apply, verify with sufficient tests, and record the result. Every step's output is kept in issues.md as the single source of truth; the order and the transitions are driven deterministically by the workflow kernel.",
+  "artifact": "issues.md",
   "start": "analyze",
   "stages": [
     {
       "id": "analyze",
-      "title": "Siteyi analiz et ve sorunları listele",
-      "goal": "gbot ve Google Search Console ile siteyi tara; bulunan her sorunu sorunlar.md'ye '- ISSUE-NNN ...' biçiminde bir liste elemanı olarak ekle. Hiçbir sorun atlanmaz ve hiçbiri ölçümsüz uydurulmaz.",
+      "title": "Analyse the site and list its problems",
+      "goal": "Scan the site with gbot and Google Search Console; add every problem found to issues.md as a list item in the form '- ISSUE-NNN ...'. No problem is skipped and none is invented without a measurement.",
       "actions": [
-        "gbot ve/veya Google Search Console verisini topla (indeksleme, taranabilirlik, meta, içerik, hız).",
-        "Her sorunu benzersiz bir ISSUE-NNN kimliğiyle sorunlar.md'ye liste elemanı olarak yaz.",
-        "Sorunu kanıtla: hangi sayfa/URL, hangi ölçüm, hangi tarih."
+        "Collect gbot and/or Google Search Console data (indexing, crawlability, meta, content, speed).",
+        "Write each problem to issues.md as a list item with a unique ISSUE-NNN id.",
+        "Prove the problem: which page/URL, which measurement, which date."
       ],
       "evidence": {
         "kind": "artifact",
-        "path": "sorunlar.md",
+        "path": "issues.md",
         "contains": ["ISSUE-"],
         "min": 1
       },
@@ -25,17 +25,17 @@
     },
     {
       "id": "map",
-      "title": "Sorunları kod tabanıyla eşleştir",
-      "goal": "Listedeki her ISSUE için kod tabanını analiz et; sorunun kaynağı olan dosya/satırı bul ve ilgili ISSUE elemanının alt elemanı olarak 'MAP:' satırıyla ekle.",
+      "title": "Map the problems to the codebase",
+      "goal": "Analyse the codebase for every ISSUE in the list; find the file/line that causes the problem and add it as a 'MAP:' line nested under the matching ISSUE item.",
       "requires": ["analyze"],
       "actions": [
-        "Her ISSUE-NNN için kod tabanında ilgili kaynağı bul (dosya:satır).",
-        "Eşlemeyi sorunlar.md'de ilgili ISSUE elemanının alt elemanı olarak 'MAP: <dosya:satır> — <kısa açıklama>' biçiminde yaz.",
-        "Eşleşmeyen sorunu 'MAP: N/A — <gerekçe>' olarak işaretle; sessizce atlama."
+        "For each ISSUE-NNN find the responsible source in the codebase (file:line).",
+        "Write the mapping in issues.md as a nested item under the matching ISSUE, in the form 'MAP: <file:line> — <short description>'.",
+        "Mark an unmappable problem as 'MAP: N/A — <reason>'; never skip it silently."
       ],
       "evidence": {
         "kind": "artifact",
-        "path": "sorunlar.md",
+        "path": "issues.md",
         "contains": ["MAP:"],
         "min": 1
       },
@@ -43,17 +43,17 @@
     },
     {
       "id": "plan",
-      "title": "Çözüm senaryoları üret ve en yüksek skoru seç",
-      "goal": "Her eşlenmiş sorun için çözüm senaryoları üret (SEO görünürlüğü ve hız/performans öncelikli), her senaryoyu ölçütlere göre puanla ve en yüksek skoru seç; seçimi 'FIX:' satırıyla ilgili MAP'in altına yaz.",
+      "title": "Produce solution scenarios and pick the highest score",
+      "goal": "For each mapped problem produce solution scenarios (SEO visibility and speed/performance first), score each scenario against the criteria and pick the highest score; write the choice as a 'FIX:' line under the matching MAP.",
       "requires": ["map"],
       "actions": [
-        "Her MAP için en az iki çözüm senaryosu üret.",
-        "Senaryoları SEO görünürlüğü ve hız/performans etkisine göre puanla; skoru gerekçesiyle yaz.",
-        "Seçilen senaryoyu ve gerekçesini 'FIX: <seçim> (skor: <n>)' biçiminde kaydet."
+        "Produce at least two solution scenarios per MAP.",
+        "Score the scenarios by SEO visibility and speed/performance impact; write the score with its rationale.",
+        "Record the chosen scenario and its rationale in the form 'FIX: <choice> (score: <n>)'."
       ],
       "evidence": {
         "kind": "artifact",
-        "path": "sorunlar.md",
+        "path": "issues.md",
         "contains": ["FIX:"],
         "min": 1
       },
@@ -61,17 +61,17 @@
     },
     {
       "id": "apply",
-      "title": "Çözümü uygula",
-      "goal": "Seçilen her FIX'i kod tabanında uygula. Ölçülebilir hız/performans iddiaları için metodolojinin Mod A deney kaydını (E kaydı) kullan — kod yazımı mekanik onay ister.",
+      "title": "Apply the fix",
+      "goal": "Apply every chosen FIX in the codebase. For a measurable speed/performance claim use the methodology's Mode A experiment record (an E record) — writing code requires mechanical approval.",
       "requires": ["plan"],
       "actions": [
-        "Seçilen FIX'leri uygula.",
-        "Ölçülebilir bir iyileştirme iddiası varsa E kaydı aç ve gate ile ölç.",
-        "Uygulanan değişikliği 'APPLIED: <ne yapıldı>' biçiminde ilgili FIX'in altına kaydet."
+        "Apply the chosen FIXes.",
+        "If there is a measurable improvement claim, open an E record and measure it with the gate.",
+        "Record the applied change as 'APPLIED: <what was done>' under the matching FIX."
       ],
       "evidence": {
         "kind": "artifact",
-        "path": "sorunlar.md",
+        "path": "issues.md",
         "contains": ["APPLIED:"],
         "min": 1
       },
@@ -79,17 +79,17 @@
     },
     {
       "id": "test",
-      "title": "Yeterli testle doğrula ve sonucu kaydet",
-      "goal": "Uygulanan her düzeltmeyi yeterli test/ölçümle doğrula; sonucu 'RESULT:' satırıyla kaydet. Doğrulanamayan bir düzeltme varsa 'regressed=true' bayrağını kaldır ve akışı apply'a geri döndür.",
+      "title": "Verify with sufficient tests and record the result",
+      "goal": "Verify every applied fix with sufficient tests/measurement; record the result as a 'RESULT:' line. If a fix cannot be verified, set the 'regressed=true' flag and send the flow back to apply.",
       "requires": ["apply"],
       "actions": [
-        "Her APPLIED düzeltme için test/ölçüm çalıştır (birim, e2e veya hız/SEO ölçümü).",
-        "Sonucu 'RESULT: <ölçüm> — <PASS|FAIL>' biçiminde kaydet.",
-        "Herhangi bir düzeltme FAIL ise 'workflow.py flag --key regressed --value true' ile bayrağı SET et; aksi halde bayrağı boş bırak."
+        "Run a test/measurement for every APPLIED fix (unit, e2e, or a speed/SEO measurement).",
+        "Record the result as 'RESULT: <measurement> — <PASS|FAIL>'.",
+        "If any fix FAILs, SET the flag with 'workflow.py flag --key regressed --value true'; otherwise leave the flag unset."
       ],
       "evidence": {
         "kind": "artifact",
-        "path": "sorunlar.md",
+        "path": "issues.md",
         "contains": ["RESULT:"],
         "min": 1
       },
@@ -100,8 +100,8 @@
     },
     {
       "id": "done",
-      "title": "Tamamlandı",
-      "goal": "Tüm sorunlar eşlendi, çözüm seçildi, uygulandı ve doğrulandı. Kapanış raporunu ver.",
+      "title": "Done",
+      "goal": "Every problem is mapped, a solution is chosen, applied and verified. Give the close-out report.",
       "terminal": true
     }
   ]

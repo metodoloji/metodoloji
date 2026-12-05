@@ -352,10 +352,10 @@ the `Uncertainty` line says so. Minimum 40 characters; a shorter one is ignored
 and the record says it was ignored.
 
 **A "no fifth file" claim is checked against the tree (E-094).** When the
-Census says a directory is exhausted (`beşinci bir dosya yoktur`, `no other
-file`), the gate compares the named files with their siblings before the
-measurement runs. Name every file of that kind, or name the `grep`/glob that
-derives the set — an unlisted sibling is refused with exit 2. E-090 approved
+Census says a directory is exhausted (`no other file`), the gate compares the
+named files with their siblings before the measurement runs. Name every file of
+that kind, or name the `grep`/glob that derives the set — an unlisted sibling,
+or a named file that is not on the tree, is refused with exit 2. E-090 approved
 1.0 over a set missing `tenants.test.js` (22 cases) because the gate read the
 line only for length. A claim about paths *inside* one file ("the four entry
 points in `server.js`") is not a directory claim and is not checked.

@@ -186,7 +186,7 @@ def test_templates_carry_the_fields_the_patterns_expect():
 # the story-key form `N-N-slug`; the check must count exactly the same lines.
 
 def _shipped_sprint_status() -> Path:
-    # Seçenek A dual-read: canonical docs/ first, legacy metodoloji-output/ fallback.
+    # Option A dual-read: canonical docs/ first, legacy metodoloji-output/ fallback.
     canonical = PLUGIN / "docs" / "development" / "native" / "sprint-status.yaml"
     if canonical.is_file():
         return canonical

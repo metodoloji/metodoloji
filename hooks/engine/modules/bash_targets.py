@@ -169,8 +169,8 @@ _EVAL_OPTION_RE = re.compile(r"^(?:-[cEer]+|--eval(?:=.*)?)$")
 # candidate), but "broad" must mean "could write", not "mentions a path": a
 # READ-ONLY one-liner had its quoted path treated as a write destination and
 # the guard denied it — `python3 -c "print(open('src/config.ts').read())"`
-# (real session, graph-engineering-arge, 2026-10-01: "salt-okunur bir python3
-# komutunu yazma sanıp blokladı").
+# (real session, graph-engineering-arge, 2026-10-01: it took a read-only python3
+# command for a write and blocked it).
 #
 # Fail-closed is preserved by inverting the test: the branch fires unless the
 # code is RECOGNIZABLY read-only. An unknown call like `run("scripts/gen.py")`

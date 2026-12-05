@@ -1316,6 +1316,23 @@ def test_census_closure_accepts_a_complete_listing(tmp_path):
     assert gate.census_closure_issue(census, root) is None
 
 
+def test_census_closure_flags_a_named_file_that_does_not_exist(tmp_path):
+    # A population nobody can open is not a closed set. When the directory the
+    # claim names does exist, a ghost filename is refused rather than passed.
+    root = _tree(tmp_path, "test/a.test.js")
+    census = "test/a.test.js ve test/ghost.test.js dosyalaridir; besinci bir dosya yoktur."
+    issue = gate.census_closure_issue(census, root)
+    assert issue and "ghost.test.js" in issue
+
+
+def test_census_closure_ignores_a_layout_the_tree_does_not_hold(tmp_path):
+    # A bench the experiment is about to write: the directory does not exist
+    # yet, so there is nothing to compare and the check stays silent.
+    root = _tree(tmp_path, "docs/a.md")
+    census = "scripts/bench/new-bench.js ve scripts/bench/other.js; besinci bir dosya yoktur."
+    assert gate.census_closure_issue(census, root) is None
+
+
 def test_census_closure_accepts_a_named_derivation(tmp_path):
     root = _tree(tmp_path, "test/a.test.js", "test/b.test.js", "test/c.test.js")
     census = ("scripts/bench/bench-*.js altindaki tum tezgahlar; sayim "

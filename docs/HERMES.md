@@ -1,195 +1,193 @@
-# Hermes Agent üzerinde Metodoloji
+# Metodoloji on Hermes Agent
 
-Metodoloji'nin Hermes Agent portu. Aynı kayıt zinciri (E → IR → SP → S → QR → PR),
-aynı mekanik kapılar, aynı 48 skill — tek fark, Hermes'in kendi plugin
-sözleşmesine bağlanması: kapı **gateway süreci içinde**, `pre_tool_call`
-üzerinden çalışır ve tool çağrısını gerçekten bloklar.
+The Hermes Agent port of Metodoloji. The same record chain (E → IR → SP → S → QR → PR),
+the same mechanical gates, the same 48 skills — the only difference is that it binds to
+Hermes's own plugin contract: the gate runs **inside the gateway process**, over
+`pre_tool_call`, and it really does block the tool call.
 
 ```
-plugin.yaml          Hermes manifesti (ad, sürüm, sağlanan tool/hook/komutlar)
-__init__.py          register(ctx) — tool + hook + skill + komut kaydı
-hermes_adapter.py    iki diyalekt arasındaki tek köprü (motoru alt süreçle çağırır)
-hermes_tools.py      5 deterministik tool (orient / init / verify / key / audit)
+plugin.yaml          Hermes manifest (name, version, provided tool/hook/commands)
+__init__.py          register(ctx) — tool + hook + skill + command registration
+hermes_adapter.py    the single bridge between the two dialects (calls the engine as a subprocess)
+hermes_tools.py      5 deterministic tools (orient / init / verify / key / audit)
 ```
 
-## Kurulum
+## Install
 
 ```bash
-# 1) Plugin'i kur (katalogdan veya Git'ten)
+# 1) Install the plugin (from the catalog or from Git)
 hermes plugins install metodoloji/metodoloji
-# ya da elle: repo'yu ~/.hermes/plugins/metodoloji/ altına koy
+# or by hand: put the repo under ~/.hermes/plugins/metodoloji/
 
-# 2) Etkinleştir (portable paketler devre dışı kurulur)
+# 2) Enable it (portable packages are installed disabled)
 hermes plugins enable metodoloji
 
-# 3) Kapıların yüklendiğini doğrula
+# 3) Verify the gates loaded
 hermes plugins doctor ~/.hermes/plugins/metodoloji
 #   → registrations: 5 tool(s), 6 hook(s)
 
-# 4) Yeni oturum / gateway yeniden başlatma (plugin'ler süreç açılışında keşfedilir)
+# 4) New session / gateway restart (plugins are discovered at process start)
 ```
 
-`hermes plugins enable` ayrıca `metodoloji` toolset'ini `platform_toolsets`'e
-ekler; yani araçlar bir sonraki oturumda görünür. Tool Search açıksa plugin
-araçları `tool_search` / `tool_call` arkasından gelir (Hermes'in tüm plugin
-araçları için geçerli davranışı).
+`hermes plugins enable` also adds the `metodoloji` toolset to `platform_toolsets`, so the
+tools become visible in the next session. With Tool Search on, plugin tools arrive behind
+`tool_search` / `tool_call` (Hermes's behaviour for every plugin tool).
 
-Gereksinimler: Hermes Agent (plugin + `pre_tool_call` API'si), Python 3.11+
-(motor `tomllib` kullanır), POSIX `sh` (Windows'ta Git Bash yeterli), Git 2.x.
+Requirements: Hermes Agent (plugin plus the `pre_tool_call` API), Python 3.11+ (the engine
+uses `tomllib`), POSIX `sh` (Git Bash is enough on Windows), Git 2.x.
 
-> Proje içindeki `./.hermes/plugins/` klasörü gateway tarafından **yüklenmez**.
-> Plugin kullanıcı dizinine kurulmalıdır.
+> A `./.hermes/plugins/` folder inside the project is **not loaded** by the gateway. The
+> plugin must be installed in the user's home directory.
 
-## Ne kaydeder
+## What it registers
 
-| Tür | Ad | Ne yapar |
+| Kind | Name | What it does |
 |---|---|---|
-| tool | `metodoloji_orient` | Salt-okunur durum özeti: kayıt envanteri, iskelet, gate key, board, bekleyen hand-off'lar |
-| tool | `metodoloji_init` | Kayıt iskeletini kurar (idempotent, mevcut dosyayı ezmez) |
-| tool | `metodoloji_verify` | Bir kaydın HMAC kapısını doğrular / gate key durumu / belgesel kayıt denetimi |
-| tool | `metodoloji_key` | Gate key durumu ve makine başına bir kez oluşturma (`action=status|init`) |
-| tool | `metodoloji_audit` | Sağlık kontrolü: `records` (hızlı) veya `full` (`check-plugin.sh`) |
-| hook | `pre_tool_call` | `write_file` / `patch` / `multi_edit` / `notebook_edit` / `terminal` / `execute_code` → motor `pre` (guard + quality + deploy), **bloklayabilir** |
-| hook | `post_tool_call` | Motor `audit` — redakte edilmiş denetim satırı (asla bloklamaz) |
-| hook | `pre_llm_call` | İlk turda oturum bağlamını enjekte eder (sistem prompt'una değil, kullanıcı mesajına — prompt cache bozulmaz) |
-| hook | `on_session_start` | Oturum durumunu sıfırlar |
-| hook | `on_session_end` | Motor `stop` — oturum raporu `.metodoloji/logs/hermes-stop.log`'a yazılır |
-| hook | `pre_verify` | `nudge_on_stop` kapalıyken no-op; açıkken açık işi tek sınırlı "devam et" turuna çevirir (Claude `Stop` karşılığı) |
-| skill | `metodoloji:<ad>` | Repodaki 48 skill — hem `skill_view("metodoloji:brainstorming")` hem `/metodoloji:brainstorming` slash komutu |
-| komut | `/metodoloji` | Durum özeti |
-| komut | `/metodoloji-init` | İskeleti kur (`--force` destekler) |
-| komut | `/metodoloji-gate-setup` | Gate key'i bir kez oluştur (varsa yeniden üretmez) |
-| komut | `/metodoloji-verify <kayıt>` | Tek kaydı doğrula |
-| komut | `/metodoloji-audit [full]` | Sağlık kontrolü |
-| komut | `/metodoloji-add <kaynak>` | Repository/docs URL'si veya yerel PDF/Markdown için external-context taslağı hazırlar; ajan analizi tamamlayıp `finalize` eder |
+| tool | `metodoloji_orient` | Read-only state summary: record inventory, skeleton, gate key, board, waiting hand-offs |
+| tool | `metodoloji_init` | Installs the record skeleton (idempotent, never overwrites an existing file) |
+| tool | `metodoloji_verify` | Verifies one record's HMAC gate / the gate-key state / a documentary record check |
+| tool | `metodoloji_key` | Gate-key state and one-time per-machine generation (`action=status|init`) |
+| tool | `metodoloji_audit` | Health check: `records` (fast) or `full` (`check-plugin.sh`) |
+| hook | `pre_tool_call` | `write_file` / `patch` / `multi_edit` / `notebook_edit` / `terminal` / `execute_code` → engine `pre` (guard + quality + deploy), **can block** |
+| hook | `post_tool_call` | Engine `audit` — a redacted audit line (never blocks) |
+| hook | `pre_llm_call` | Injects session context on the first turn (into the user message, not the system prompt — the prompt cache stays intact) |
+| hook | `on_session_start` | Resets session state |
+| hook | `on_session_end` | Engine `stop` — the session report is written to `.metodoloji/logs/hermes-stop.log` |
+| hook | `pre_verify` | No-op while `nudge_on_stop` is off; when on, turns open work into one bounded "continue" turn (the [CC] `Stop` counterpart) |
+| skill | `metodoloji:<name>` | The repo's 48 skills — both `skill_view("metodoloji:brainstorming")` and the `/metodoloji:brainstorming` slash command |
+| command | `/metodoloji` | State summary |
+| command | `/metodoloji-init` | Install the skeleton (supports `--force`) |
+| command | `/metodoloji-gate-setup` | Create the gate key once (never regenerates an existing one) |
+| command | `/metodoloji-verify <record>` | Verify a single record |
+| command | `/metodoloji-audit [full]` | Health check |
+| command | `/metodoloji-add <source>` | Prepares an external-context draft for a repository/docs URL or a local PDF/Markdown; the agent finishes the analysis and `finalize`s it |
 
-Hermes'te slash komutu işleyicisi metni **kullanıcıya** döndürür, modele değil —
-bu yüzden `commands/*.md` prosedürleri skill olarak da kaydedilir
-(`metodoloji:init`, `metodoloji:audit`, `metodoloji:verify`,
-`metodoloji:gate-setup`). Ajan bu prosedürleri `skill_view` ile okur.
+In Hermes the slash-command handler returns its text to the **user**, not to the model —
+which is why the `commands/*.md` procedures are also registered as skills
+(`metodoloji:init`, `metodoloji:audit`, `metodoloji:verify`, `metodoloji:gate-setup`). The
+agent reads those procedures with `skill_view`.
 
-## Kullanım akışı
+## Usage flow
 
 ```
-/metodoloji                     # neredeyiz?
-/metodoloji-init                # iskeleti kur (proje başına bir kez)
-... çalışma: ajan E kaydı açar, ölçer, APPROVED alır ...
+/metodoloji                     # where are we?
+/metodoloji-init                # install the skeleton (once per project)
+... work: the agent opens an E record, measures, gets APPROVED ...
 /metodoloji-verify docs/experiments/E-001.md
-/metodoloji-audit               # zincir boşlukları + gate durumu
-/metodoloji-add <kaynak>        # external-context taslağı + ajan analizi talimatı
+/metodoloji-audit               # chain gaps + gate state
+/metodoloji-add <source>        # external-context draft + agent-analysis instruction
 ```
 
-Kapı reddettiğinde gerekçe tool sonucunda modele döner. Ürün kodu doğrulanmış
-deney kapsamı ister; ölçüm tezgâhı kararsız bir kayıt altında aşamalanabilir;
-ölçülebilir iddia taşımayan yapısal işler ise gerekçeli yapısal beyanla
-tanımlanır. Ajan reddin nedenine göre kaydı, kapsamı veya yapısal beyanı düzeltir.
+When the gate refuses, the reason comes back to the model in the tool result. Product
+code requires a verified experiment scope; a measurement bench may be staged under an
+undecided record; structural work that carries no measurable claim is defined by a
+reasoned structural declaration. The agent fixes the record, the scope or the structural
+declaration according to the reason for the refusal.
 
-## Diğer runtime'larla eşleme
+## Mapping to the other runtimes
 
-| Kavram | Claude Code | OpenHands | OpenCode | **Hermes** |
+| Concept | [CC] | OpenHands | OpenCode | **Hermes** |
 |---|---|---|---|---|
-| Yazma aracı | `Write` / `Edit` | `file_editor` | `write` / `edit` / `patch` | `write_file` / `patch` / `multi_edit` |
-| Kabuk | `Bash` / `PowerShell` | `terminal` | `bash` / `shell` | `terminal` |
-| Kod yürütme | — | — | — | `execute_code` (yazma hedefleri kaynaktan çıkarılır) |
-| Kapı hook'u | `PreToolUse` (deny) | `PreToolUse` (deny) | `tool.execute.before` | `pre_tool_call` → `{"action": "block"}` |
-| Oturum bağlamı | `SessionStart` | `SessionStart` | session hook | `pre_llm_call` (ilk tur) |
-| Kapanış raporu | `Stop` | `Stop` | — | `on_session_end` |
+| Write tool | `Write` / `Edit` | `file_editor` | `write` / `edit` / `patch` | `write_file` / `patch` / `multi_edit` |
+| Shell | `Bash` / `PowerShell` | `terminal` | `bash` / `shell` | `terminal` |
+| Code execution | — | — | — | `execute_code` (write targets are derived from the source) |
+| Gate hook | `PreToolUse` (deny) | `PreToolUse` (deny) | `tool.execute.before` | `pre_tool_call` → `{"action": "block"}` |
+| Session context | `SessionStart` | `SessionStart` | session hook | `pre_llm_call` (first turn) |
+| Close-out report | `Stop` | `Stop` | — | `on_session_end` |
 
-Motor tarafında `--runtime=hermes` dalı (`hooks/engine/modules/utils.py`) tool
-adlarını iç sözleşmeye çevirir. `patch` adı OpenCode ile ortak olduğu için bu
-dal **runtime'a sabitlenmiştir**, isim tahminine bırakılmaz.
+On the engine side the `--runtime=hermes` branch (`hooks/engine/modules/utils.py`) maps
+tool names onto the internal contract. Because the name `patch` is shared with OpenCode,
+that branch is **pinned to the runtime** rather than left to name guessing.
 
-## Hata politikası (fail-closed nerede?)
+## Error policy (where is it fail-closed?)
 
-Bu hook'lar Hermes'in araç çağrılarına uygulanır; Metodoloji işletim sistemi
-seviyesinde bir sandbox değildir. `computer_use` varsayılan olarak dosya
-kapısının dışında kalır; çalışma-anında çözülemeyen `execute_code` yolları da
-ayar `deny` yapılmadıkça uyarı verip devam edebilir. Diğer runtime'larla ortak
-karar mantığı `hooks/engine/` içindedir; bu portun kendi kapsama sınırları
-aşağıdaki bölümde listelenir.
+These hooks apply to Hermes's tool calls; Metodoloji is not an operating-system-level
+sandbox. `computer_use` stays outside the file gate by default, and `execute_code` paths
+that cannot be resolved at run time may warn and continue unless the setting is `deny`.
+The decision logic shared with the other runtimes lives in `hooks/engine/`; this port's
+own coverage limits are listed in the section below.
 
-- `pre` (guard + quality + deploy): motor yoksa, çökerse veya 12 saniyede
-  yanıt vermezse çağrı **bloklanır**. Motorun kendi politikasıyla aynı.
-- `audit` / `stop` / `session_start`: rapor-only; hata oturumu kilitlemez.
-- Motor **asla import edilmez**, her zaman alt süreç: bir kapı modülündeki
-  `sys.exit`, bozuk bir kayıt veya takılan `git` gateway'i düşüremez.
+- `pre` (guard + quality + deploy): if the engine is missing, crashes, or does not answer
+  within 12 seconds, the call is **blocked**. Same as the engine's own policy.
+- `audit` / `stop` / `session_start`: report-only; an error never locks the session.
+- The engine is **never imported**, always a subprocess: a `sys.exit` in a gate module, a
+  corrupt record or a hung `git` cannot take the gateway down.
 
-## Onaylı akış — gerçek oturumda doğrulandı
+## The approved flow — verified in a real session
 
 ```
-1) docs/experiments/E-00N.md taslağı     → docs/ serbest, yazılır
-2) scripts/bench/<ölçüm>.py              → "staging": karar verilmemiş kayıt varsa yazılır
+1) docs/experiments/E-00N.md draft     → docs/ is free, it gets written
+2) scripts/bench/<measurement>.py      → "staging": written when an undecided record exists
 3) {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py
-   --record … --run …                    → APPROVED + GATE-OK token
-4) src/… yazımı                          → kapı açılır
+   --record … --run …                  → APPROVED + GATE-OK token
+4) writing src/…                       → the gate opens
 ```
 
-Bu sıra iki canlı Hermes oturumunda uçtan uca çalıştırıldı:
+This order ran end to end in two live Hermes sessions:
 
-| Kayıt | Ölçüm | Sonuç |
+| Record | Measurement | Result |
 |---|---|---|
-| E-001 | 15/15, eşik 0.90 | Gate **APPROVED**, ama guard **ADVISORY-BLOCK**: n=15 için %95 Wilson alt sınırı 0.80 < 0.90 → kod kapalı kaldı |
-| E-002 | 60/60, eşik 0.90 | Wilson alt sınırı 0.94 ≥ 0.90 → yazım açıldı, `src/app.py` gerçekten oluştu |
+| E-001 | 15/15, threshold 0.90 | Gate **APPROVED**, but the guard returned **ADVISORY-BLOCK**: for n=15 the 95% Wilson lower bound is 0.80 < 0.90 → code stayed closed |
+| E-002 | 60/60, threshold 0.90 | Wilson lower bound 0.94 ≥ 0.90 → writing opened, `src/app.py` was really created |
 
-Ders: *onay* tek başına yeterli değil — küçük örneklem kodu açmaz (metodolojinin
-4. kuralı, Hermes portuna özgü değil). Bench dosyası, ancak Code Scope'u onu
-kapsayan **karar verilmemiş** bir kayıt varsa yazılabilir (`scripts/bench/**`
-staging alanı); ürün kodu her zaman VERIFIED kayıt ister.
+Lesson: *approval* alone is not enough — a small sample does not open code (rule 4 of the
+methodology, not specific to the Hermes port). A bench file may only be written when an
+**undecided** record whose Code Scope covers it exists (`scripts/bench/**` is the staging
+area); product code always requires a VERIFIED record.
 
-## Canlı testte bulunup düzeltilenler
+## Found and fixed during live testing
 
-| Belirti | Kök neden | Düzeltme |
+| Symptom | Root cause | Fix |
 |---|---|---|
-| `/metodoloji` → "No module named 'hermes_tools'" | Komut işleyicileri paket içinde mutlak import kullanıyordu | İşleyiciler modül başında relative import ile bağlanır |
-| Kapanış raporu, **engellenen** yazımı "code written" sayıyordu | Bloklanan çağrı için de `post_tool_call` tetikleniyor ve denetim izine yazılıyordu | `tool_call_id` bazlı blok takibi: engellenen çağrı denetim izine girmez |
-| Onaylı kayıt varken yazım "received no input — fail-closed blocked" | `guard.py`'de `fr` (freshness modülü) import edilmeden kullanılıyordu → `NameError` → fail-closed sarmalayıcı | Yerel `from . import freshness as fr` + regresyon testi (düzeltme geri alınınca test aynı satırda düşüyor) |
-| Kapsam dışı yazım, ilgisiz bir ADVISORY kaydını gerekçe gösteriyordu | `find_approved`, kapsamı uyuşmayan kayıtlardan da `advisory` topluyordu | Doğru gerekçe ("scope not matched") artık advisory'den önce gelir |
+| `/metodoloji` → "No module named 'hermes_tools'" | Command handlers used absolute imports inside the package | Handlers bind with a relative import at module start |
+| The close-out report counted a **blocked** write as "code written" | `post_tool_call` also fired for a blocked call and wrote it to the audit trail | Block tracking keyed on `tool_call_id`: a blocked call never enters the audit trail |
+| With an approved record, writing said "received no input — fail-closed blocked" | `guard.py` used `fr` (the freshness module) without importing it → `NameError` → the fail-closed wrapper | Local `from . import freshness as fr` plus a regression test (the test fails on the same line when the fix is reverted) |
+| An out-of-scope write cited an unrelated ADVISORY record as its reason | `find_approved` also collected `advisory` from records whose scope did not match | The correct reason ("scope not matched") now comes before advisory |
 
-## Hermes'e özgü ayarlar
+## Hermes-specific settings
 
-Hermes'in kancaları Claude'unkinden farklı olduğu için beş davranış ayarlanabilir
-(`hermes config set plugins.entries.metodoloji.settings.<anahtar> <değer>`,
-sonra yeni oturum):
+Because Hermes's hooks differ from Claude's, five behaviours are configurable
+(`hermes config set plugins.entries.metodoloji.settings.<key> <value>`, then a new
+session):
 
-| Anahtar | Varsayılan | Ne yapar |
+| Key | Default | What it does |
 |---|---|---|
-| `execute_code_guard` | `warn` | `deny`: dosya yolu sabit değilse `execute_code` yazımını bloklar (varsayılan: uyarı) |
-| `block_gui_tools` | `false` | `true`: `computer_use` tamamen reddedilir (GUI, dosya kancasını görmez) |
-| `carry_stop_report` | `true` | Önceki oturumun `stop` raporunu bir sonraki oturum başında bir kez modele verir |
-| `nudge_on_stop` | `false` | `pre_verify` ile açık iş varsa tek seferlik "devam et" dürtmesi (Claude `Stop` benzeri) |
-| `include_skill_triggers` | `true` | Skill'in `triggers:` sözcüklerini kayıtlı açıklamaya ekler (Hermes yönlendirmeyi açıklamadan yapar) |
+| `execute_code_guard` | `warn` | `deny`: blocks an `execute_code` write when the file path is not constant (default: warn) |
+| `block_gui_tools` | `false` | `true`: rejects `computer_use` entirely (a GUI never sees the file hook) |
+| `carry_stop_report` | `true` | Hands the previous session's `stop` report to the model once at the start of the next session |
+| `nudge_on_stop` | `false` | A one-off "continue" nudge through `pre_verify` when open work remains (similar to Claude's `Stop`) |
+| `include_skill_triggers` | `true` | Appends the skill's `triggers:` words to the registered description (Hermes routes from the description) |
 
-## Hermes farkları — çözüm eşlemesi
+## Hermes differences — how each is handled
 
-| Fark | Çözüm |
+| Difference | Handling |
 |---|---|
-| `Stop` kancası yok | `on_session_end` raporu yazar; bir sonraki oturum başında **bir kez** modele verilir (SHA-256 işaretiyle aynı rapor tekrarlanmaz). İstenirse `nudge_on_stop` ile `pre_verify` üzerinden tek seferlik dürtme |
-| `execute_code` değişken yollu yazma | AST + sabit katlama: `p='src/a.py'; open(p,'w')`, `os.path.join`, `Path(...).write_text`, `shutil.copy/move`, `os.rename`, `to_csv/savefig` çözülür. Yalnızca çalışma anında belirlenen yollar (input/env/argv) çözülemez → uyarı veya `execute_code_guard=deny` |
-| `process_manage` (PTY stdin) | `write`/`submit` eylemleri `terminal` olarak kapıya girer; `list/poll/log/wait` serbest |
-| `computer_use` (GUI) | Dosya düzeyinde kapılanamaz; `block_gui_tools=true` ile tamamen reddedilir, varsayılanda dokunulmaz |
-| `triggers:` yönlendirmesi | İlk 3 tetik sözcüğü kayıtlı açıklamaya eklenir; ayrıca `/metodoloji:<skill>` slash komutu |
+| No `Stop` hook | `on_session_end` writes the report; it is handed to the model **once** at the start of the next session (a SHA-256 marker keeps the same report from repeating). If wanted, `nudge_on_stop` gives a one-off nudge through `pre_verify` |
+| `execute_code` writes through a variable path | AST plus constant folding: `p='src/a.py'; open(p,'w')`, `os.path.join`, `Path(...).write_text`, `shutil.copy/move`, `os.rename`, `to_csv/savefig` are resolved. Only paths determined at run time (input/env/argv) cannot be resolved → warn, or `execute_code_guard=deny` |
+| `process_manage` (PTY stdin) | The `write`/`submit` actions enter the gate as `terminal`; `list/poll/log/wait` stay free |
+| `computer_use` (GUI) | Cannot be gated at the file level; `block_gui_tools=true` rejects it entirely, the default leaves it alone |
+| `triggers:` routing | The first 3 trigger words are appended to the registered description; plus the `/metodoloji:<skill>` slash command |
 
-## Bilinen sınırlar
+## Known limits
 
-- **`execute_code` çalışma-anı yolları.** AST, sabit atamaları, `os.path.join`,
-  `Path(...)` ve kaydedici çağrıları çözer; yalnızca `input()`/env/argv'den gelen
-  yollar çözülemez. Varsayılan uyarıdır; `execute_code_guard=deny` ile bloklanır.
-- **`Stop` kancası yok.** Rapor `on_session_end`'de yazılır ve bir sonraki
-  oturumun başında bir kez modele verilir (aynı rapor tekrarlanmaz). `pre_verify`
-  ile sürekli dürtme yerine bu, metodolojinin "kapanışı asla kilitleme"
-  kuralını korur; `nudge_on_stop=true` isteğe bağlı olarak Claude `Stop`
-  davranışına yaklaşır (Hermes 3 dürtmeyle sınırlar).
-- **Skill sayısı.** 48 skill'in açıklaması sistem prompt'undaki
-  `<available_skills>` listesine girer. Yalnızca kapıları istiyorsanız:
-  `METODOLOJI_HERMES_SKIP_SKILLS=1`.
-- **`hermes plugins validate` güvenlik taraması.** İşlevsel kontrollerin tümü
-  geçer; içerik tarayıcısı skill referanslarındaki *doküman örneklerini*
-  (curl örneği, `eval` snippet'i, prompt-injection SSS örneği) işaretler. Bu
-  yalnızca katalog başvurusu için engeldir, çalışmayı etkilemez.
-- **Scope coverage uyarısı.** Bu portun kendi dosyaları (`hermes_adapter.py`,
-  `hermes_tools.py`) metodoloji disiplinine göre onaylı bir deney kapsamında
-  değil; `check-plugin.sh` bunu "outside every approved Code Scope" olarak
-  raporlar. Yeni kod için E kaydı açılması beklenir — aracın kendi kuralı.
+- **`execute_code` run-time paths.** The AST resolves constant assignments,
+  `os.path.join`, `Path(...)` and writer calls; only paths coming from `input()`/env/argv
+  cannot be resolved. The default is to warn; `execute_code_guard=deny` blocks it.
+- **No `Stop` hook.** The report is written in `on_session_end` and handed to the model
+  once at the start of the next session (the same report never repeats). Rather than
+  nudging continuously through `pre_verify`, this preserves the methodology's "never lock
+  the close" rule; `nudge_on_stop=true` optionally approaches Claude's `Stop` behaviour
+  (Hermes caps it at 3 nudges).
+- **Skill count.** The descriptions of the 48 skills enter the `<available_skills>` list in
+  the system prompt. If you only want the gates: `METODOLOJI_HERMES_SKIP_SKILLS=1`.
+- **`hermes plugins validate` security scan.** All functional checks pass; the content
+  scanner flags *documentation examples* in skill references (a curl example, an `eval`
+  snippet, a prompt-injection FAQ example). This blocks only catalog submission, it does
+  not affect operation.
+- **Scope coverage warning.** This port's own files (`hermes_adapter.py`, `hermes_tools.py`)
+  are not inside an approved experiment scope under the methodology discipline;
+  `check-plugin.sh` reports this as "outside every approved Code Scope". An E record is
+  expected for new code — the tool's own rule.
 
 ## Test
 
@@ -197,7 +195,7 @@ sonra yeni oturum):
 uv run --no-project --with pytest python -m pytest hooks/engine/tests/test_hermes_runtime.py -q
 ```
 
-36 test: tool sözlüğü eşlemesi, `execute_code` hedef çıkarımı (yanlış pozitif
-dahil), adaptörün blok/fail-closed davranışı, engellenen çağrının denetim izine
-girmemesi, komut işleyicilerinin paket importu ve manifest sürüm eşitliği.
-Onaylı-yazım `NameError` regresyonu `hooks/engine/tests/test_guard.py` içindedir.
+36 tests: tool-dictionary mapping, `execute_code` target extraction (including the false
+positive), the adapter's block/fail-closed behaviour, a blocked call not entering the audit
+trail, the command handlers' package import, and manifest version equality. The
+approved-write `NameError` regression lives in `hooks/engine/tests/test_guard.py`.

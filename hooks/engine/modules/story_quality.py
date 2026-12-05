@@ -22,7 +22,7 @@ _STORY_KEY_FIELD_RE = re.compile(
     r"\*\*Story key:\*\*\s*([A-Za-z0-9][A-Za-z0-9._-]*)", re.IGNORECASE)
 
 def _iter_story_files(root: str):
-    """Story files across the methodology + Seçenek A native roots (sorted)."""
+    """Story files across the methodology + Option A native roots (sorted)."""
     from . import guard as _guard
     _STORY_READ_ROOTS = _guard._STORY_READ_ROOTS
     pathlib = _guard.pathlib

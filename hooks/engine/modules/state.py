@@ -166,6 +166,9 @@ def canonical_record_id(value: str) -> str:
 #: nor a record, while `E-9`, `E-009` and `E-009-title` are one record.
 _RECORD_STEM_FILE_RE = re.compile(
     r"^(?P<kind>[A-Z]+)-(?P<num>\d+)(?:-(?P<slug>.+))?$")
+#: A slug that is itself a digit segment chain is ID, not title: date-named
+#: records (`SP-2026-01-15`) are a supported convention (guard tests name them).
+_NUMERIC_SLUG_RE = re.compile(r"^\d+(?:-\d+)*$")
 
 
 def record_id_of_stem(stem: str) -> str:
@@ -177,11 +180,21 @@ def record_id_of_stem(stem: str) -> str:
     to the board's duplicate scan, so the second file for one id was admitted
     and every later lookup had to call the id ambiguous. Identity is the id, not
     the name.
+
+    Numeric segments after the first belong to the id (`SP-2026-01-15` ->
+    `SP-2026-1-15`); only a non-numeric slug is dropped (`E-009-title` -> `E-9`).
+    Reading just the leading number made every date-named record of one year
+    share the id `SP-2026`, so a January and a November record looked like one
+    duplicate pair and neither could be told apart.
     """
     m = _RECORD_STEM_FILE_RE.fullmatch(str(stem or "").strip())
     if not m:
         return ""
-    return f"{m.group('kind')}-{int(m.group('num'))}"
+    segments = [m.group("num")]
+    slug = m.group("slug")
+    if slug and _NUMERIC_SLUG_RE.fullmatch(slug):
+        segments.extend(slug.split("-"))
+    return f"{m.group('kind')}-{'-'.join(str(int(s)) for s in segments)}"
 
 
 # The .md walk behind record_files is shared through the CALLER's batch cache:
@@ -567,7 +580,7 @@ def mcp_steering_line(inventory: dict) -> str:
                                limit=200, sep=", ", noun="server")
 
 
-# Canonical path first (Seçenek A: skills compose it as
+# Canonical path first (Option A: skills compose it as
 # {implementation_artifacts}/sprint-status.yaml); the rest are legacy fallbacks.
 _SPRINT_STATUS_CANDIDATES = (
     "docs/development/native/sprint-status.yaml",

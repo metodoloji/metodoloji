@@ -14,7 +14,7 @@ Status: done
 
 > **Shipped example — not a live record.** This story and the
 > `sprint-status.yaml` beside it are the plugin's reference sample of the
-> Seçenek-A native output (the board lists 33 stories and ships no other story
+> Option-A native output (the board lists 33 stories and ships no other story
 > file, so it is a reference board, not a live chain). The records this sample
 > points at — `S-001`, the `E-013`-era experiment, `QR-001`, `PR-001` — belonged
 > to the 2026-09-16→18 dogfood round and were pruned by the `clean` commit

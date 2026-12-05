@@ -62,6 +62,22 @@ def test_record_inventory_counts_title_slugged_records(tmp_path):
     assert "S" in inv and inv["S"]["count"] == 1
 
 
+def test_record_id_keeps_numeric_segments_and_drops_a_title_slug():
+    """A date-named record's segments are identity; a title slug is not.
+
+    Reading only the leading number gave every date-named record of one year
+    the same id (`SP-2026`), so two distinct records read as a duplicate pair
+    and the board could not tell which one a run named.
+    """
+    assert state.record_id_of_stem("SP-2026-01-15") == "SP-2026-1-15"
+    assert state.record_id_of_stem("SP-2026-1-5") == "SP-2026-1-5"
+    assert state.record_id_of_stem("SP-2026-01-15") != state.record_id_of_stem("SP-2026-11-02")
+    # the title-slug contract is unchanged
+    assert state.record_id_of_stem("E-009-title") == "E-9"
+    assert state.record_id_of_stem("E-056-gate-heading-guard") == "E-56"
+    assert state.record_id_of_stem("note-1") == ""
+
+
 def test_record_files_finds_a_record_in_an_archive_subdir(tmp_path):
     """A home is a tree: a superseded record moved to `archive/` is still that
     record, not "no record" (the write gate already treats the id as claimed)."""
@@ -179,9 +195,9 @@ def _write_plan(tmp_path, body):
 
 def test_epic_plan_slices_counts_only_headings_inside_their_epic(tmp_path):
     _write_plan(tmp_path,
-                "## EP-1 — Denetim izi\n\n"
+                "## EP-1 — Audit trail\n\n"
                 "### S-101 — a\n\n### S-102 — b\n\n"
-                "## EP-5 — Kiracı izolasyonu\n\n"
+                "## EP-5 — Tenant isolation\n\n"
                 "### S-501 — c\n")
     plan = state.epic_plan_slices(tmp_path)
     assert plan["epic-1"]["slices"] == 2

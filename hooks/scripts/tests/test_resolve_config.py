@@ -259,7 +259,7 @@ def test_legacy_core_yaml_authority_over_module_stamps(plugin, tmp_path):
     out = _run(plugin, project, "--key", "core.user_name")
     assert out == {"core.user_name": "CoreAuthority"}
 def test_docs_output_layer_wins_over_legacy_metodoloji_output(plugin, tmp_path):
-    # Seçenek A kanonik: docs/ beats legacy metodoloji-output/ when both present.
+    # Option A canonical: docs/ beats legacy metodoloji-output/ when both present.
     project = _make_project(tmp_path)
     _write_toml(project / "metodoloji-output" / "config.toml", '[core]\noutput_folder = "legacy"\n')
     _write_toml(project / "docs" / "config.toml", '[core]\noutput_folder = "canonical"\n')

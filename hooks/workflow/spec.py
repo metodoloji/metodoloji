@@ -14,12 +14,12 @@ Spec shape (JSON)::
       "version": 1,
       "title": "SEO visibility + performance",
       "intent": "one paragraph: what this workflow is for",
-      "artifact": "sorunlar.md",          # optional durable source of truth
+      "artifact": "issues.md",          # optional durable source of truth
       "start": "analyze",
       "stages": [
         {"id": "analyze", "title": "...", "goal": "...",
          "actions": ["what the executor must do"],
-         "evidence": {"kind": "artifact", "path": "sorunlar.md",
+         "evidence": {"kind": "artifact", "path": "issues.md",
                       "contains": ["ISSUE-"], "min": 1},
          "next": [{"to": "map"}]},
         {"id": "map", "title": "...", "requires": ["analyze"], "next": [{"to": "plan"}]},

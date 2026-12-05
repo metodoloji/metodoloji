@@ -202,10 +202,10 @@ def test_build_does_not_claim_completion_when_the_plan_has_unwritten_slices(tmp_
     plan = tmp_path / "docs" / "planning" / "epics.md"
     plan.parent.mkdir(parents=True, exist_ok=True)
     plan.write_text(
-        "## EP-1 — Denetim izi\n\n"
-        "### S-101 — Audit zinciri şeması\n\n"
-        "### S-102 — Zincir doğrulama\n\n"
-        "### S-103 — Denetim kaydı okuma yüzeyi\n",
+        "## EP-1 — Audit trail\n\n"
+        "### S-101 — Audit chain schema\n\n"
+        "### S-102 — Chain verification\n\n"
+        "### S-103 — Audit record read surface\n",
         encoding="utf-8")
     steps = " \n".join(orient.build(tmp_path)["next_steps"])
     assert "every story done" not in steps
@@ -225,7 +225,7 @@ def test_build_still_advises_roll_up_when_the_plan_agrees(tmp_path):
                   "  5-2-b: done\n")
     plan = tmp_path / "docs" / "planning" / "epics.md"
     plan.parent.mkdir(parents=True, exist_ok=True)
-    plan.write_text("## EP-5 — Kiracı izolasyonu\n\n### S-501 — a\n### S-502 — b\n",
+    plan.write_text("## EP-5 — Tenant isolation\n\n### S-501 — a\n### S-502 — b\n",
                     encoding="utf-8")
     steps = " \n".join(orient.build(tmp_path)["next_steps"])
     assert "plans 2 slices" in steps

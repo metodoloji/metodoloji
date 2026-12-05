@@ -24,7 +24,7 @@ verbatim. Never search the filesystem for it and never print the gate key.
 | Local Markdown / text / folder | `docs/vendor/foo.md`, `docs/vendor/foo/` | host file reader; analyze in place |
 
 Extract the first URL or path from the user's sentence; treat the surrounding
-words (“reposunu ekle”, “frameworkünü ekle”) as intent, not as a second source.
+words ("add my repo", "add the framework") as intent, not as a second source.
 If the source is ambiguous or there are several, ask once and stop. `--name`
 may be supplied by the user; otherwise the tool derives one from the source.
 Local paths resolve from the shell's working directory — pass an absolute path

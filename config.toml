@@ -28,7 +28,7 @@ output_folder = "{project-root}/docs"
 # When the plugin is installed, {metodoloji-root} = plugin dir, {project-root} = target repo.
 # Methodology outputs (story, experiment, planning, test artifacts) must ALWAYS be
 # created in the target repo — never on the plugin.
-# Seçenek A (docs-kanonik): native METODOLOJI outputs live under {project-root}/docs
+# Option A (docs-canonical): native METODOLOJI outputs live under {project-root}/docs
 # (planning → docs/planning, stories → docs/development/native,
 # sprint-status → docs/development/native, test → docs/quality/...).
 # Legacy {project-root}/metodoloji-output paths are still READ as fallback

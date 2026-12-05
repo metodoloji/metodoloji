@@ -485,8 +485,8 @@ def test_hash_inside_quotes_and_midword_preserved():
 
 # --- inline interpreter eval: read-only code yields no write target --------
 #
-# Live false positive (graph-engineering-arge, 2026-10-01: "salt-okunur bir
-# python3 komutunu yazma sanıp blokladı"): the guard blocked a READ-ONLY
+# Live false positive (graph-engineering-arge, 2026-10-01: it took a read-only
+# python3 command for a write and blocked it): the guard blocked a READ-ONLY
 # one-liner because the eval branch treated every quoted path as a write
 # destination. The branch now steps aside only for code that is RECOGNIZABLY
 # a pure read — anything unrecognized stays fail-closed (see the two

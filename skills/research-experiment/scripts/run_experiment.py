@@ -692,8 +692,28 @@ def census_closure_issue(census: str, project_root: str | None) -> str | None:
                 "files nor how they were derived — list the set or name the "
                 "grep/glob that produces it.")
     resolved = _census_named_files(project_root, tokens)
+
+    # A named file that is not on the tree makes the claim uncheckable. If its
+    # DIRECTORY exists the claim is checkable and wrong ("test/ghost-a.test.js
+    # and test/ghost-b.test.js, and there is no third"): passing it would accept
+    # a population nobody can open, the fail-open E-090 slipped through. When
+    # not even the directory exists the tree simply does not hold that layout (a
+    # bench the experiment is about to write), so there is nothing to compare.
+    root_path = pathlib.Path(project_root)
+    try:
+        bases = [root_path, *[p for p in root_path.iterdir() if p.is_dir()]]
+    except OSError:
+        return None
+    ghosts = [t for t in tokens if t not in resolved
+              and any((base / pathlib.Path(t).parent).is_dir() for base in bases)]
+    if ghosts:
+        return ("Census claims its directory is exhausted but names file(s) "
+                f"that do not exist: {', '.join(ghosts[:5])}. Name the real "
+                "files (the check compares them with their directory) or name "
+                "the grep/glob that derives the set.")
+
     if not resolved:
-        return None  # nothing on this tree to compare; not a claim about it
+        return None
 
     named_abs = {p for paths in resolved.values() for p in paths}
     by_dir: dict[str, set[str]] = {}
@@ -2737,7 +2757,13 @@ def corpus_report(records_dir: str) -> int:
         except ValueError:
             pass
         m = re.search(r"n=([0-9]+)", fields.get("Raw Results", "") or "")
-        if m and int(m.group(1)) <= 8:
+        # A contract's n is the size of a CLOSED set, not a sample: every case
+        # is enumerated and must pass, so there is no sampling bound to
+        # complain about. Counting them here reported "72 small samples" over a
+        # corpus that was 93/93 contracts — a warning about a problem the
+        # record kind exists to rule out.
+        if (m and int(m.group(1)) <= 8
+                and record_kind(text) != KIND_CONTRACT):
             small_n += 1
 
     top = sorted(metrics.items(), key=lambda kv: -kv[1])[:5]

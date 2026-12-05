@@ -283,3 +283,29 @@ def test_corpus_report_surfaces_the_distribution():
     assert "records" in res.stdout
     assert "exact-zero claims" in res.stdout
     assert "comparison claims" in res.stdout
+
+
+def test_corpus_report_does_not_count_a_contract_as_a_small_sample(tmp_path):
+    """A contract's n is a closed set, not a sample.
+
+    Counting it reported "small samples" over a corpus of contracts — a warning
+    about sampling noise in records whose whole point is that there is none.
+    """
+    recs = tmp_path / "experiments"
+    recs.mkdir()
+    (recs / "E-901.md").write_text(
+        "## Experiment: E-901 — closed set\n"
+        "- **Status:** completed\n"
+        "- **Record Kind:** contract\n"
+        "- **Theory:** closed\n"
+        "- **Hypothesis:** H-901: \"closed_validity == 1.0\"\n"
+        "- **Measurement Metrics:** closed_validity == 1.0\n"
+        "- **Census:** the three enumerated cases are the complete set\n"
+        "- **Raw Results:** measured=1.0; n=3\n"
+        "- **Decision:** APPROVED\n",
+        encoding="utf-8")
+    res = subprocess.run(
+        [sys.executable, str(GATE), "--corpus-report", str(recs)],
+        capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "small samples (n <= 8)  : 0" in res.stdout

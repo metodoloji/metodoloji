@@ -1,34 +1,34 @@
 # scratch/
 
-Serbest deneme alanı — guard denetimi yok, gate gerektirmez.
+Free exploration area — no guard inspection, no gate required.
 
-## Ne yazılır?
+## What goes here?
 
-- Hızlı prototipleme kodları
-- Tek seferlik deneme scriptleri
-- Geçici analiz dosyaları
-- Investigation notları
-- Benchmark denemeleri (kalıcı olanlar `scripts/bench/`'e taşınır)
+- Quick prototyping code
+- One-off experiment scripts
+- Temporary analysis files
+- Investigation notes
+- Benchmark attempts (anything kept moves to `scripts/bench/`)
 
-## Ne yazılmaz?
+## What does not?
 
-- Kalıcı production kodu (guard engeller)
-- Gate geçen deneme kayıtları (`docs/experiments/`'e gider)
-- Methodology çıktıları (`docs/design/`, `docs/research/`, `docs/development/`'e gider)
+- Permanent production code (the guard blocks it)
+- Experiment records that must pass a gate (those go to `docs/experiments/`)
+- Methodology outputs (those go to `docs/design/`, `docs/research/`, `docs/development/`)
 
-## Kurallar
+## Rules
 
-- `scratch/` altındaki dosyalar **gate gerektirmez** — serbestçe yazılabilir
-- Ama **measurement scriptleri** scratch'te **olamaz** — `scripts/bench/`'e konur
-- Scratch'teki dosyalar `.gitignore`'a eklenebilir (kalıcı değilse)
-- Güvenlik desenleri (`gate-key`, `secret`, `token`) scratch'te **yasak**
+- Files under `scratch/` **need no gate** — write freely
+- But **measurement scripts** must **not** live in scratch — they go to `scripts/bench/`
+- Scratch files may be added to `.gitignore` (when not meant to last)
+- Security patterns (`gate-key`, `secret`, `token`) are **forbidden** in scratch
 
-## Organizasyon
+## Layout
 
 ```
 scratch/
-├── README.md           ← bu dosya
-├── <deneme-adi>/       ← her deneme kendi klasöründe
+├── README.md           ← this file
+├── <attempt-name>/     ← each attempt in its own folder
 │   ├── explore.py
 │   └── notes.md
 └── ...

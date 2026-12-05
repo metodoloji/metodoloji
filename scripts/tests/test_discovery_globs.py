@@ -22,8 +22,8 @@ PLUGIN = Path(__file__).resolve().parents[2]
 
 # The spine file name is not the test's to invent: `lint_spine.py` reads it by
 # that exact constant, so the discovery patterns must find the name the linter
-# already enforces (the transcript: "ARCHITECTURE-SPINE.md şablonun kendi verdiği
-# isim — lint_spine.py bile o adı arıyor").
+# already enforces (the transcript: "ARCHITECTURE-SPINE.md is the name the
+# template itself gives — even lint_spine.py looks for that name").
 _LINTER = PLUGIN / "skills/architecture/scripts/lint_spine.py"
 _ARCH_ARTIFACT = re.search(
     r'^SPINE\s*=\s*["\']([^"\']+)["\']',

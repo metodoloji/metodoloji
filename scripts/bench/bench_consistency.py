@@ -112,7 +112,7 @@ _PLACEHOLDER_CHARS = ("{", "<", "*", "...")
 
 # Public counts the docs repeat; every occurrence must match the filesystem.
 # `(?<![\d.])` keeps a numbered section heading from reading as a count claim
-# ("13.1 Skill kataloğu", "### 4.16 Skill aileleri" -> the "1 Skill"/"16 Skill"
+# ("13.1 Skill catalogue", "### 4.16 Skill families" -> the "1 Skill"/"16 Skill"
 # false positives in E-001); a real claim is never glued to a dotted number.
 _SKILLS_CLAIM_RE = re.compile(r"(?<![\d.])(\d+)\s+(?:\*\*)?(?:METODOLOJI\s+)?skills?\b", re.IGNORECASE)
 _BRIDGE_TOML_CLAIM_RE = re.compile(r"(?<![\d.])(\d+)\s+(?:\*\*)?(?:bridge|customization)\s+TOMLs",
@@ -3206,7 +3206,7 @@ _SUBSCRIBE_RE = re.compile(
     r'--channel(?:=|\s+)([a-z][\w.-]*)')
 # A runbook's change-radar bullet, anchored by its marker phrase so the check
 # reads the radar line and not some unrelated `prd.*` mention elsewhere.
-_RADAR_MARKERS = ("change radar", "değişim radarı")
+_RADAR_MARKERS = ("change radar", "degisim radari")
 # DW-3: the channel is whatever the plane accepts (`MAX_CHANNEL_LEN`, any
 # `[a-z][\w.-]*`), not a fixed `(session|stop)` list. The old alternation made a
 # custom channel undocumentable: its segment failed to parse, so the bullet
@@ -3296,7 +3296,6 @@ _EDGE_RE = re.compile(r"link --a (\S+) --b (\S+) --relation (\S+)")
 # `owns` is the engine's automatic canvas edge and `supersedes` is a re-run
 # marker; neither is ever hand-written on a skill close-out.
 _RELATION_VOCAB = ("informs", "constrains", "validates")
-_GRAPH_DOC_MARKERS = ("Graph (relay traceability)", "Graph (relay izlenebilirliği)")
 
 
 def _shipped_relay_edges() -> dict:

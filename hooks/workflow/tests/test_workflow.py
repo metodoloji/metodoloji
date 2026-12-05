@@ -206,7 +206,7 @@ def test_cli_create_builtin_and_drive(tmp_path, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and out["state"]["current"] == "analyze"
 
-    _write(tmp_path / "sorunlar.md", "- ISSUE-001 meta eksik\n")
+    _write(tmp_path / "issues.md", "- ISSUE-001 missing meta\n")
     assert wf_cli.main(["--project-root", root, "complete", "--slug", "seo-visibility",
                         "--stage", "analyze"]) == 0
     capsys.readouterr()

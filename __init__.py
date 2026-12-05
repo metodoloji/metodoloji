@@ -317,8 +317,8 @@ def on_pre_verify(session_id: str, coding: bool = False, attempt: int = 0, **kwa
         return None
     return {
         "action": "continue",
-        "message": ("Metodoloji kapanış raporu (report-only — kapatmayı engellemez, "
-                    "yalnızca açık işi hatırlatır): " + report),
+        "message": ("Metodoloji close-out report (report-only — it does not block "
+                    "closing, it only recalls open work): " + report),
     }
 
 

@@ -56,7 +56,7 @@ FIXTURE_STORY = Path(__file__).resolve().parent / "fixtures" / "example-1-1-benc
 
 
 def _shipped_story() -> Path:
-    # Seçenek A dual-read: canonical docs/development/native/ first, legacy
+    # Option A dual-read: canonical docs/development/native/ first, legacy
     # fallback, then the fixture. The canonical copy carries the `_` prefix: it
     # is the plugin's reference example, so the story scanner skips it (an
     # example is not a story that can reach `done` without a record chain).

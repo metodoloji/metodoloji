@@ -22,7 +22,7 @@ kernel then runs it mechanically. If the intent changes, the spec changes — vi
   "version": 1,
   "title": "SEO visibility + performance",
   "intent": "one paragraph: what this workflow is for",
-  "artifact": "sorunlar.md",
+  "artifact": "issues.md",
   "start": "analyze",
   "stages": [
     {
@@ -30,14 +30,14 @@ kernel then runs it mechanically. If the intent changes, the spec changes — vi
       "title": "Analyze the site and list the issues",
       "goal": "what this stage achieves, in the user's terms",
       "actions": ["concrete step the executor must take", "..."],
-      "evidence": {"kind": "artifact", "path": "sorunlar.md",
+      "evidence": {"kind": "artifact", "path": "issues.md",
                    "contains": ["ISSUE-"], "min": 1},
       "next": [{"to": "map"}]
     },
     {
       "id": "test",
       "title": "Verify",
-      "evidence": {"kind": "artifact", "path": "sorunlar.md",
+      "evidence": {"kind": "artifact", "path": "issues.md",
                    "contains": ["RESULT:"], "min": 1},
       "next": [{"to": "apply", "when": {"key": "regressed", "equals": "true"}},
                {"to": "done"}]

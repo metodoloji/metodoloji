@@ -373,7 +373,7 @@ def _validate_story_experiment_refs(content: str, root: str = "") -> tuple[bool,
 
 # Directories that can hold methodology records, relative to the project root.
 # `docs/` covers the canonical layout (docs/experiments, docs/development,
-# docs/development/stories, docs/quality, plus Seçenek A native outputs
+# docs/development/stories, docs/quality, plus Option A native outputs
 # docs/planning + docs/development/native) plus the legacy per-type dirs;
 # `metodoloji-output/` is the pre-migration artifacts tree, kept as legacy fallback.
 # A project on either layout gets the check.
@@ -573,7 +573,7 @@ def _validate_story_metadata(content: str) -> tuple[bool, str]:
     # for a story still being written, and nothing else closes it: every AC
     # unmeasured, status flipped to done, and the chain reads green — the
     # exact shape a real session shipped (Agently S-001, 2026-11-16: six ACs,
-    # all `Experiment: —` / `Measured: false` / [HYPOTHESIS], story "hazır").
+    # all `Experiment: —` / `Measured: false` / [HYPOTHESIS], story marked ready).
     # Tier 1 is exempt by policy (trivial/doc/hotfix needs no measured basis).
     if current_status == "done" and acs:
         from .config import story_rigor_label, story_rigor_tier

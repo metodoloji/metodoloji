@@ -660,14 +660,14 @@ def test_session_start_announces_the_active_workflow(tmp_path, monkeypatch):
     spec = {
         "id": "seo",
         "title": "SEO visibility",
-        "artifact": "sorunlar.md",
+        "artifact": "issues.md",
         "start": "analyze",
         "stages": [
-            {"id": "analyze", "title": "Sorunlari listele",
-             "evidence": {"kind": "artifact", "path": "sorunlar.md",
+            {"id": "analyze", "title": "List the problems",
+             "evidence": {"kind": "artifact", "path": "issues.md",
                           "contains": ["ISSUE-"]},
              "next": [{"to": "done"}]},
-            {"id": "done", "title": "Tamamlandi", "terminal": True},
+            {"id": "done", "title": "Done", "terminal": True},
         ],
     }
     assert wf_engine.create(str(root), spec)["ok"] is True
@@ -678,7 +678,7 @@ def test_session_start_announces_the_active_workflow(tmp_path, monkeypatch):
     ctx = res["additionalContext"]
     assert "WORKFLOW 'seo' is active" in ctx
     assert "stage 1/2 'analyze'" in ctx
-    assert "sorunlar.md" in ctx
+    assert "issues.md" in ctx
     assert "then the kernel computes 'done'" in ctx
     # Read-only: announcing the position never advances it.
     assert state_file.read_bytes() == before

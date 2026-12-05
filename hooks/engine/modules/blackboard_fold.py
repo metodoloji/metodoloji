@@ -274,7 +274,12 @@ def _apply_event(board: dict, ev: dict) -> None:
             "id": ev.get("id", ""),
             "channel": str(ev.get("channel", "session"))[:_bb.MAX_CHANNEL_LEN],
             "kind": str(ev.get("kind", "info"))[:20],
-            "text": str(ev.get("text", ""))[:_bb.MAX_ALERT_TEXT],
+            # Fold with the same per-channel budget the write used: a replay
+            # must not re-cut a handoff note the write preserved.
+            "text": str(ev.get("text", ""))[:(
+                _bb.MAX_HANDOFF_TEXT
+                if str(ev.get("channel", "")).startswith("handoff.")
+                else _bb.MAX_ALERT_TEXT)],
             "ts": ev.get("ts", 0.0),
         }
         # Persist the poster-attributed sender so snapshot readers keep the
@@ -311,7 +316,12 @@ def _apply_event(board: dict, ev: dict) -> None:
         if target_id:
             for a in board["alerts"]:
                 if a.get("id") == target_id:
-                    a["text"] = str(ev.get("text", ""))[:_bb.MAX_ALERT_TEXT]
+                    # Same per-channel budget as the write, so a corrected
+                    # handoff note keeps its full text.
+                    a["text"] = str(ev.get("text", ""))[:(
+                        _bb.MAX_HANDOFF_TEXT
+                        if str(a.get("channel", "")).startswith("handoff.")
+                        else _bb.MAX_ALERT_TEXT)]
                     if ev.get("sender") and _bb._SENDER_RE.match(str(ev.get("sender")).strip()):
                         a["sender"] = str(ev.get("sender")).strip()
                     break

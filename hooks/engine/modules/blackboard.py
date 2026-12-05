@@ -83,7 +83,14 @@ class AlertKind(Enum):
         return self.value
 
 # --- Limits (oldest expire first) -------------------------------------------
-MAX_KEYS = 128
+# The key plane holds per-record run keys (`E-0NN`, `QR-0NN`, …), so its size
+# has to fit a project's whole record corpus: a live project with 93 experiment
+# records and 20 QR records sat at 128/128, and every new experiment silently
+# expired an older approval's board entry. The record file stays the evidence,
+# but the relay stopped being able to name the run. Sized with the other
+# per-claim planes (MAX_WITNESSES, MAX_OPEN_HANDOFFS) rather than the small
+# control planes.
+MAX_KEYS = 512
 MAX_TAGS = 32
 MAX_CONTRIBUTIONS = 64
 MAX_EVENTS = 10_000
@@ -111,6 +118,11 @@ MAX_LINKS = 128
 MAX_SUBSCRIPTIONS = 16
 MAX_ALERTS = 32               # global, oldest expire
 MAX_ALERT_TEXT = 200
+#: A hand-off note is a BRIDGE, not a notification: the receiving skill reads it
+#: instead of the retrospective that produced it, so a 200-char cut drops the
+#: measurement target and leaves a sentence that ends mid-word ("…Measu"). The
+#: cap stays bounded, it just has to fit a real lesson with its remedy.
+MAX_HANDOFF_TEXT = 1000
 MAX_CONSUMED_SENDERS = 256    # distinct sender names in the folded 'consumed' tally
 MAX_OPEN_HANDOFFS = 512       # entries in the folded open-handoff attribution ledger
 MAX_WITNESSES = 512           # code-state anchors (claims share a target's slot)
@@ -934,7 +946,9 @@ def _route_alerts(paths: dict, board: dict, match: str, kind: str, text: str) ->
     """Route one alert to every subscription whose pattern matches `match`.
     Dedup identical (channel, kind, text) alerts; append as real events so
     replay reproduces them."""
-    text = str(text)[:MAX_ALERT_TEXT]
+    # A subscriber may be watching a handoff channel, so the larger bridge
+    # budget applies here too; the per-alert write caps it to the same value.
+    text = str(text)[:MAX_HANDOFF_TEXT]
     for sub in board["subscriptions"]:
         try:
             hit = fnmatch.fnmatchcase(match, sub["pattern"])
@@ -1775,9 +1789,13 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
                         f"mapping to 'info'\n")
         kind_str = "info"
     
+    # A hand-off channel carries a bridge, not a notification: give it the
+    # larger budget so the lesson survives to the skill that must act on it.
+    _text_cap = (MAX_HANDOFF_TEXT if str(channel).startswith("handoff.")
+                 else MAX_ALERT_TEXT)
     event = {"event": "alert", "channel": str(channel).strip()[:MAX_CHANNEL_LEN] or "session",
              "kind": kind_str,
-             "text": str(text).strip()[:MAX_ALERT_TEXT],
+             "text": str(text).strip()[:_text_cap],
              "id": f"m{int(time.time() * 1000):013d}", "ts": time.time()}
     # Explicit sender rides with the event (event-sourced, additive): a signal
     # from a shared run-key namespace is attributed to the stage that posted it
