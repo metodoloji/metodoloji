@@ -152,6 +152,18 @@ python3 {metodoloji-root}/scripts/create-record.py --kind contract --id E-<n> --
   --raw-samples docs/experiments/E-<n>/raw/samples.jsonl
 ```
 
+**Optional semantic pre-flight.** When the project has enabled Jev
+(`docs/JEV.md`), a draft can be checked before measurement:
+
+```bash
+python3 {metodoloji-root}/hooks/scripts/jev.py check-record \
+  --record docs/experiments/E-<n>.md --artifact auto
+```
+
+It is optional and advisory: it never edits the record and never changes the
+gate's decision. `--dry-run` previews the request with no key and no network;
+exit `3` means "skip and continue".
+
 `--kind experiment` is the default. Do not add sampling statistics to a contract
 run; its `Uncertainty` line reads `none (contract — closed deterministic input set …)`.
 
@@ -381,6 +393,11 @@ Omitting it is allowed for legacy records but writes `Falsifiability: UNVERIFIED
 the record claims. No key, no writes. It is the only check that tests a number
 against the world rather than against itself — run it before trusting a record
 you did not produce.
+
+The chain gate can run it for you at story close: `[hooks] reproduce = "warn"`
+reports a record whose value does not come back, `"deny"` blocks the story
+stage. It is `"off"` by default — a bench can take minutes and the gate runs on
+every story close, so a project whose numbers must survive a rerun opts in.
 
 **Dry-run preview — never decide a record by accident.** Passing `--dry-run`
 computes the full decision — parsed claim/threshold, measured

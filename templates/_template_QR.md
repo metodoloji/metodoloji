@@ -135,6 +135,18 @@
 
 ---
 
+## Semantic Review
+
+> Optional and advisory. Copy the `note` line from
+> `docs/experiments/.semantic/E-<n>.json` and
+> `docs/development/.semantic/S-<n>.json`; write `not run` when an artifact is
+> absent. These notes never change the Decision above.
+
+- **Record pre-flight:** [note line, or `not run`]
+- **Story advisory:** [note line, or `not run`]
+
+---
+
 ## Checklist (Gate 3 Check)
 
 ### Mechanical (automatic, mandatory)

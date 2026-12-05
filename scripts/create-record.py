@@ -162,6 +162,16 @@ def _parse_fields(text: str) -> dict[str, list[str]]:
     return out
 
 
+def parse_record_fields(text: str) -> dict[str, list[str]]:
+    """Public reader for surfaces that must not re-implement this grammar.
+
+    `_parse_fields` stays the implementation; this alias exists so a consumer
+    (e.g. hooks/scripts/jev.py) reads the record the same way the schema tool
+    does instead of growing a second, divergent field parser.
+    """
+    return _parse_fields(text)
+
+
 def _one(fields: dict[str, list[str]], key: str) -> str:
     values = fields.get(key) or []
     return values[0].strip() if values else ""

@@ -249,6 +249,18 @@ def freshness_setting(key: str) -> str:
     value = _read_config_section("freshness").get(key, "").strip()
     return value if value else _FRESHNESS_DEFAULTS.get(key, "")
 
+_REPRODUCE_MODES = ("off", "warn", "deny")
+
+def reproduce_mode() -> str:
+    """`[hooks] reproduce`: off | warn | deny. Unknown values fall back to off.
+
+    Default is off: the chain gate runs on every story close, and re-running a
+    multi-minute bench each time is a tax the default cannot impose on every
+    project. A project that wants the check opts in by naming the mode.
+    """
+    val = _read_hooks_section().get("reproduce", "off").strip().lower()
+    return val if val in _REPRODUCE_MODES else "off"
+
 
 def _hook_gate_value(gate_key: str, *args) -> str:
     """Return the value of a [hooks] gate key: 'hard'/'soft' when set, else default.
@@ -294,6 +306,15 @@ _VALID_HOOKS_KEYS = frozenset({
     #   "deny" → an APPROVED record whose scope moved no longer unlocks code
     # Read live per-call by modules/freshness.py:mode().
     "freshness",
+    # Reproduce plane (retro.3): re-run an E record's Measurement Command before
+    # a story closes. S-028 shipped an APPROVED contract whose value did not
+    # come back on a rerun, and no gate ran the command, so nothing noticed
+    # (E-098). Read live per-call by chain-gate.py.
+    #   "off"  → no re-run (default: a bench can take minutes, and this gate
+    #            runs on every story close)
+    #   "warn" → re-run and REPORT a mismatch; the stage still completes
+    #   "deny" → a record that does not reproduce blocks the story stage
+    "reproduce",
 })
 
 

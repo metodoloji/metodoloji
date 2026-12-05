@@ -1,6 +1,6 @@
 # metodoloji
 
-![version](https://img.shields.io/badge/version-0.3.50-0b7285?style=flat-square) ![license](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square) ![tests](https://img.shields.io/badge/tests-1%2C978-4c1?style=flat-square) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-555?style=flat-square)
+![version](https://img.shields.io/badge/version-0.3.51-0b7285?style=flat-square) ![license](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square) ![tests](https://img.shields.io/badge/tests-1%2C978-4c1?style=flat-square) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-555?style=flat-square)
 
 **A methodology plugin that applies approval gates to coding-agent actions through supported runtime hooks.**
 
@@ -184,6 +184,17 @@ python3 {metodoloji-root}/scripts/external-context.py check --project-root . --s
 ```
 
 The seven checks above (pytest plus the six audits) are the local gate every change must clear before it lands.
+
+### Optional semantic review (Jev)
+
+Jev is an **opt-in, advisory** extra — off by default, never on a hook path, and
+never a gate decision. With `[jev] enabled = false` (the shipped default) no
+code, key, or network call is involved. A project opts in in its own
+`docs/config.toml` with two switches (`enabled` + `egress = "redacted"`), a
+surface allowlist, and a key read from the environment or a `0600` file outside
+the repository. Only `hooks/scripts/jev_runtime.py` talks to the service; the
+rest of the plugin stays offline. Setup, cost, egress and commands:
+[`docs/JEV.md`](docs/JEV.md). Exit `3` means "unavailable — skip and continue".
 
 `scripts/bench/` holds the measurement instruments — one closed-set bench per claim, each with a `--broken` control arm that must score below the threshold (a bench that cannot tell working code from broken code is not evidence). CI runs two separate workflows. `.github/workflows/quality.yml` runs the Python suite and the plugin/record audits on pull requests, plus the OpenCode bridge tests in their own Node job. `.github/workflows/release-numbers.yml` is release-number only: it writes no version and creates no commit — the number is written into the commit that owns it by the committed pre-commit hook (install once per clone: `git config core.hooksPath .githooks`), and the pipeline verifies each pushed commit's tree against the number its position owns, then publishes `vX.Y.Z`. A wrong number is a red job naming the number it should be, never a bot commit. Negative gate checks remain available locally with `{metodoloji-root}/scripts/check-plugin.sh --negtest` and `{metodoloji-root}/scripts/check-custom.sh --negtest`.
 

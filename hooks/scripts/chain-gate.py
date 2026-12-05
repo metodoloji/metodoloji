@@ -31,6 +31,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import re
 import subprocess
@@ -63,6 +64,12 @@ def _say(msg: str) -> int:
 
 
 _EXCERPT_LIMIT = 300
+
+# A re-run is a real measurement, not a lint: the plugin-wide 120 s command
+# timeout would kill a legitimate load bench. Default 5 min, overridable.
+_DEFAULT_REPRODUCE_TIMEOUT = 300
+_DEFAULT_REPRODUCE_TIMEOUT_MIN = 60
+_MAX_REPRODUCE_TIMEOUT = 3600
 
 
 def _excerpt(text: str, limit: int = _EXCERPT_LIMIT) -> str:
@@ -136,10 +143,10 @@ def _status(path: pathlib.Path) -> str:
     return m.group(1).strip() if m else ""
 
 
-def _run(argv: list[str]) -> tuple[int, str]:
+def _run(argv: list[str], timeout: int = 120) -> tuple[int, str]:
     try:
         proc = subprocess.run(argv, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=120,
+                              encoding="utf-8", errors="replace", timeout=timeout,
                               stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 2, f"cannot run {pathlib.Path(argv[0]).name}: {exc}"
@@ -306,8 +313,80 @@ def _gate_story(root: pathlib.Path) -> int:
         text, story.relative_to(root).as_posix(), str(root))
     if not ok:
         return _say(f"{story.name}: chain — {why}")
+    rc = _reproduce_check(root, text, story)
+    if rc != 0:
+        return rc
     print(f"story: {story.name} metadata and chain hold")
     return 0
+
+
+def _story_e_refs(text: str) -> list[str]:
+    """The E records a story's ACs and frontmatter name, in order."""
+    from hooks.engine.modules import guard, story_records
+    found: list[str] = []
+    for ac in guard._parse_ac_metadata(text):
+        ref = (ac.get("experiment") or "").strip()
+        if ref.startswith("E-") and ref not in found:
+            found.append(ref)
+    for r in story_records._parse_experiment_refs(text):
+        rid = str(r.get("id", "")).strip()
+        if rid.startswith("E-") and rid not in found:
+            found.append(rid)
+    return found
+
+
+def _reproduce_check(root: pathlib.Path, text: str, story: pathlib.Path) -> int:
+    """Re-run each declared E record's command before the story closes.
+
+    An APPROVED record only says the number was produced under control; it says
+    nothing about whether the number is still true of this code. S-028 closed a
+    story on a contract whose value came back different on a rerun, and no gate
+    ran the command, so nothing noticed (E-098).
+
+    Off by default: a bench can take minutes and this gate runs on every story
+    close. `warn` reports and lets the stage complete; `deny` blocks it.
+    """
+    from hooks.engine.modules.config import reproduce_mode
+    mode = reproduce_mode()
+    if mode == "off":
+        return 0
+    refs = _story_e_refs(text)
+    if not refs:
+        return 0
+    verifier = (_ROOT / "skills" / "research-experiment" / "scripts"
+                / "run_experiment.py")
+    failures: list[str] = []
+    for rid in refs:
+        path = _record(root, "experiment", rid)
+        if path is None:
+            continue        # the experiment stage owns existence; not this gate's call
+        rc, out = _run([sys.executable, str(verifier), "--reproduce",
+                        "--record", str(path), "--project-root", str(root)],
+                       timeout=_reproduce_timeout())
+        # rc 2 = no measurement command to re-run: a record that was never
+        # re-runnable, which is a finding but not a wrong number.
+        if rc == 1:
+            failures.append(f"{rid}: {_excerpt(out)}")
+        elif rc == 2:
+            print(f"reproduce: {rid} has no re-runnable command — skipped")
+    if not failures:
+        print(f"reproduce: {len(refs)} record(s) still yield their recorded value")
+        return 0
+    detail = "; ".join(failures)
+    if mode == "warn":
+        print(f"reproduce: WARN — {detail}")
+        return 0
+    return _say(f"{story.name}: reproduce failed — {detail}")
+
+
+def _reproduce_timeout() -> int:
+    """Seconds a re-run may take: METODOLOJI_REPRODUCE_TIMEOUT, clamped."""
+    raw = os.environ.get("METODOLOJI_REPRODUCE_TIMEOUT", "").strip()
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        value = _DEFAULT_REPRODUCE_TIMEOUT
+    return max(_DEFAULT_REPRODUCE_TIMEOUT_MIN, min(value, _MAX_REPRODUCE_TIMEOUT))
 
 
 def _qr_for_story(root: pathlib.Path, key: str) -> pathlib.Path | None:

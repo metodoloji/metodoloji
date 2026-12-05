@@ -293,7 +293,7 @@ def test_invalid_key_message_counts_the_last_hidden_key(tmp_path, monkeypatch):
     _, error = config._validate_hooks_config()
     assert error.endswith("; … (+1 more key) (valid: blackboard, "
                           "blackboard_backend, code_guard, deploy_guard, "
-                          "freshness, quality_gate, stop_guard)")
+                          "freshness, quality_gate, reproduce, stop_guard)")
 
 
 def test_invalid_key_list_fits_without_a_marker(tmp_path, monkeypatch):

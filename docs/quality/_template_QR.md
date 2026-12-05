@@ -97,7 +97,7 @@
   - Readability: ✓ Good / ⚠ Fair / ✗ Poor
   - Maintainability: ✓ Good / ⚠ Fair / ✗ Poor
   - Design patterns: ✓ Appropriate / ⚠ Could improve / ✗ Problematic
-- **Approval:** ✓ APPROVED / ⚠ APPROVED WITH COMMENTS / ✗ CHANGES REQUESTED
+- **Approval:** ✓ APPROVED / ✗ CHANGES REQUESTED (comment-only observations go in the rationale)
 - **Rationale:** [Approval/rejection rationale]
 
 ### Documentation
@@ -132,6 +132,18 @@
   - [Reason 2: security issue]
   - [Reason 3: code review requested changes]
 - **Next step:** merge | revision required | plan deploy
+
+---
+
+## Semantic Review
+
+> Optional and advisory. Copy the `note` line from
+> `docs/experiments/.semantic/E-<n>.json` and
+> `docs/development/.semantic/S-<n>.json`; write `not run` when an artifact is
+> absent. These notes never change the Decision above.
+
+- **Record pre-flight:** [note line, or `not run`]
+- **Story advisory:** [note line, or `not run`]
 
 ---
 

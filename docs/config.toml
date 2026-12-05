@@ -12,3 +12,13 @@
 project_name = "metodoloji"
 document_output_language = "English"
 communication_language = "Turkish"
+
+# Optional semantic review (docs/JEV.md). Off by default; the plugin never
+# reads a key from config. Phase-1 calibration ran 2026-12-05 with
+# enabled=true, egress="redacted", surfaces=["record-preflight"] and
+# daily_call_cap=400; recorded answers live in
+# scripts/bench/fixtures/jev/recorded-answers.jsonl.
+[jev]
+enabled = false
+egress = "off"
+surfaces = []

@@ -271,6 +271,14 @@ Activation is complete. If `activation_steps_prepend` or `activation_steps_appen
   - [ ] Breaking changes handled?
   - [ ] Technical debt recorded?
 
+<action>Semantic review (optional):</action>
+
+Before deciding, read `{project-root}/docs/experiments/.semantic/E-<n>.json` for
+the story's experiment and `{project-root}/docs/development/.semantic/S-<n>.json`
+for the story itself. Copy each artifact's `note` line into `## Semantic Review`;
+when an artifact is absent, write `not run`. These notes are advisory and never
+change the Decision.
+
 <action>Decision logic:</action>
 
 | Condition | Decision |
@@ -292,6 +300,10 @@ Activation is complete. If `activation_steps_prepend` or `activation_steps_appen
   - {Reason 1}
   - {Reason 2}
 - **Next step:** merge | revision required | staging test | production deploy
+
+## Semantic Review
+
+{note lines copied from the E/S artifacts, or "not run"}
 ```
 </step>
 
@@ -316,6 +328,7 @@ Activation is complete. If `activation_steps_prepend` or `activation_steps_appen
   - [ ] Code review section with specific feedback
   - [ ] Breaking changes and tech debt sections
   - [ ] Decision section with clear APPROVED/REJECTED status
+  - [ ] Semantic Review notes copied, or `not run` recorded
   - [ ] Gate 3 checklist (all items reviewed)
 
 <action>Write QR file to: {quality_location}/QR-{id}.md</action>
