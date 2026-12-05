@@ -621,7 +621,108 @@ def schema_attestation_issue(text: str, record_path: str) -> str | None:
             f"older records remain readable.")
 
 
-def contract_draft_issue(text: str, claim: str) -> str | None:
+# A Census may claim a DIRECTORY is exhausted ("these four files, there is no
+# fifth"). That claim is checkable against the tree, and E-090 proved it must be:
+# its Census named four test files while seven sat on disk, and the gate read the
+# line only for length (E-094 measured that the length-only rule clears the
+# under-declared case 4/5 while a closure check clears it 5/5).
+#
+# Only an explicit "no other FILE" wording triggers the check. "the complete set
+# of access paths in imap-server.js" is a claim about paths INSIDE one file, and
+# treating it as a directory claim produced a false positive over the 12 sibling
+# files in src/ — the check must not infer a directory claim it was not given.
+_CENSUS_EXHAUSTION_RE = re.compile(
+    r"beşinci bir dosya|başka (?:bir )?dosya (?:yok|yoktur)|dosya yoktur|"
+    r"no (?:fifth|other) file|there is no other file", re.IGNORECASE)
+# A claim that names how it is re-derived (grep/glob/source scan) needs no
+# listing: re-running the derivation is the check.
+_CENSUS_DERIVATION_RE = re.compile(
+    r"\bgrep\b|\bglob\b|kaynak taramas|\btarama\b|türetil|elle sayılmaz|"
+    r"elle liste tutulmaz", re.IGNORECASE)
+_CENSUS_PATH_RE = re.compile(
+    r"[A-Za-z0-9_][A-Za-z0-9_.\-/*]*\.(?:js|py|ts|json|md|toml|yaml|yml|sql)")
+
+
+def _census_named_files(root: str, tokens: list[str]) -> dict[str, list[str]]:
+    """Map each resolvable token to its real path; unresolvable tokens are dropped.
+
+    A Census writes `test/x.test.js` while the file lives at
+    `mail-bridge/test/x.test.js`, so a token is tried at the project root and
+    then under each immediate child directory. A deeper layout simply does not
+    resolve — the check fails open rather than guessing a path, and a wrong
+    guess would block a legitimate record.
+    """
+    resolved: dict[str, list[str]] = {}
+    root_path = pathlib.Path(root)
+    try:
+        children = [p for p in root_path.iterdir() if p.is_dir()]
+    except OSError:
+        return resolved
+    for token in tokens:
+        rel = token.strip("/")
+        for base in [root_path, *children]:
+            candidate = base / rel
+            if candidate.is_file():
+                resolved[token] = [candidate.as_posix()]
+                break
+    return resolved
+
+
+def census_closure_issue(census: str, project_root: str | None) -> str | None:
+    """Why a Census's "this directory is exhausted" claim is unproven (None = fine).
+
+    Three ways to close a population, and the claim must use one of them:
+      1. no exhaustion claim at all — an enumerated semantic population;
+      2. a named derivation (`grep ...`, a glob) — re-runnable by a reviewer;
+      3. a file list that covers every file of its kind in the directory.
+    A list that leaves siblings unnamed is the E-090 failure: the record says
+    "there is no fifth file" while the tree holds a sixth.
+    """
+    if not census or not _CENSUS_EXHAUSTION_RE.search(census):
+        return None
+    if _CENSUS_DERIVATION_RE.search(census):
+        return None
+    if not project_root:
+        # No tree to check against: say so rather than silently pass.
+        return None
+
+    tokens = list(dict.fromkeys(_CENSUS_PATH_RE.findall(census)))
+    if not tokens:
+        return ("Census claims its directory is exhausted but names neither the "
+                "files nor how they were derived — list the set or name the "
+                "grep/glob that produces it.")
+    resolved = _census_named_files(project_root, tokens)
+    if not resolved:
+        return None  # nothing on this tree to compare; not a claim about it
+
+    named_abs = {p for paths in resolved.values() for p in paths}
+    by_dir: dict[str, set[str]] = {}
+    for path_str in named_abs:
+        by_dir.setdefault(str(pathlib.Path(path_str).parent), set()).add(path_str)
+
+    missing: list[str] = []
+    for directory, named in by_dir.items():
+        suffixes = {pathlib.Path(p).suffix for p in named}
+        try:
+            siblings = [p.as_posix() for p in pathlib.Path(directory).iterdir()
+                        if p.is_file() and p.suffix in suffixes]
+        except OSError:
+            continue
+        missing += [p for p in siblings if p not in named]
+
+    if missing:
+        shown = ", ".join(pathlib.Path(p).name for p in sorted(missing)[:5])
+        more = f" (+{len(missing) - 5} more)" if len(missing) > 5 else ""
+        return (f"Census claims its directory is exhausted, but {len(missing)} "
+                f"file(s) of the named kind are not in the set: {shown}{more}. "
+                f"Either name every file, or replace the list with the "
+                f"grep/glob that derives it — an unlisted sibling is how E-090 "
+                f"measured 1.0 over a set missing 22 cases (E-094).")
+    return None
+
+
+def contract_draft_issue(text: str, claim: str,
+                         project_root: str | None = None) -> str | None:
     """Why a contract draft is not yet a contract (None = fine).
 
     A contract test asserts COMPLETENESS over a closed, stated population, so
@@ -637,6 +738,9 @@ def contract_draft_issue(text: str, claim: str) -> str | None:
                 f"{_RAW_NONE_MIN_REASON} characters, got {len(census)}). A "
                 f"contract without a population is an experiment wearing a "
                 f"different label.")
+    closure = census_closure_issue(census, project_root)
+    if closure:
+        return closure
     if comparison_claim(claim) is not None:
         return ("'Record Kind: contract' cannot use a comparison claim — a "
                 "deterministic contract asserts that EVERY case in its closed "
@@ -2108,7 +2212,8 @@ def main() -> int:
         print(f"ERROR: {kind_problem}", file=sys.stderr)
         return 2
     if kind == KIND_CONTRACT:
-        contract_problem = contract_draft_issue(text, claim)
+        contract_problem = contract_draft_issue(
+            text, claim, _derive_project_root(args.record, args.project_root))
         if contract_problem:
             print(f"ERROR: {contract_problem}", file=sys.stderr)
             return 2

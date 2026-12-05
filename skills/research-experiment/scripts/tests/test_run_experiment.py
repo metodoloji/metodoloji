@@ -1289,6 +1289,62 @@ def test_contract_draft_requires_per_case_samples():
     assert "Raw Samples" in gate.contract_draft_issue(text, "rate == 1.0")
 
 
+# --- census closure: the "no fifth file" claim is checked against the tree ---
+# E-090: a Census named four test files and said there was no fifth, while the
+# directory held eight; the gate read the line only for length and approved 1.0.
+# E-094 measured the closure rule against that record (5/5 vs the length-only
+# control's 4/5).
+
+def _tree(tmp_path, *files):
+    for rel in files:
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("// x\n", encoding="utf-8")
+    return str(tmp_path)
+
+
+def test_census_closure_flags_an_unlisted_sibling(tmp_path):
+    root = _tree(tmp_path, "test/a.test.js", "test/b.test.js", "test/c.test.js")
+    census = "test/a.test.js ve test/b.test.js dosyalaridir; besinci bir dosya yoktur."
+    issue = gate.census_closure_issue(census, root)
+    assert issue and "c.test.js" in issue
+
+
+def test_census_closure_accepts_a_complete_listing(tmp_path):
+    root = _tree(tmp_path, "test/a.test.js", "test/b.test.js")
+    census = "test/a.test.js ve test/b.test.js dosyalaridir; besinci bir dosya yoktur."
+    assert gate.census_closure_issue(census, root) is None
+
+
+def test_census_closure_accepts_a_named_derivation(tmp_path):
+    root = _tree(tmp_path, "test/a.test.js", "test/b.test.js", "test/c.test.js")
+    census = ("scripts/bench/bench-*.js altindaki tum tezgahlar; sayim "
+              "`grep -l legacy scripts/bench/*.js` ile yapilir.")
+    assert gate.census_closure_issue(census, root) is None
+
+
+def test_census_closure_ignores_a_semantic_population(tmp_path):
+    root = _tree(tmp_path, "test/a.test.js", "test/b.test.js")
+    census = "the five enumerated cases are the complete closed set"
+    assert gate.census_closure_issue(census, root) is None
+
+
+def test_census_closure_ignores_a_claim_about_paths_inside_one_file(tmp_path):
+    # "the complete set of access paths IN server.js" is about paths inside the
+    # file, not the files of its directory — reading it as a directory claim
+    # flagged a legitimate record over the 12 siblings in src/.
+    root = _tree(tmp_path, "src/server.js", "src/a.js", "src/b.js")
+    census = "the access paths in src/server.js are the complete set of write routes"
+    assert gate.census_closure_issue(census, root) is None
+
+
+def test_contract_draft_checks_closure_when_a_root_is_given(tmp_path):
+    root = _tree(tmp_path, "test/a.test.js", "test/b.test.js", "test/c.test.js")
+    text = _contract_text(Census="test/a.test.js ve test/b.test.js; besinci bir dosya yoktur.")
+    assert gate.contract_draft_issue(text, "rate == 1.0") is None  # no tree, no check
+    assert gate.contract_draft_issue(text, "rate == 1.0", root) is not None
+
+
 # --- schema attestation for new drafts --------------------------------------
 
 def test_attestation_required_for_a_new_record():
