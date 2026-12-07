@@ -40,7 +40,25 @@ python3 {metodoloji-root}/skills/code-review/scripts/deferred-work.py \
 
 **Fallback:** If `{deferred_work_file}`'s parent directory does not exist, skip the deferred-work write and note to the user that deferred findings are only in the story file (or the conversation if no spec file was provided).
 
+**Optional duplicate check (advisory).** If at least one defer finding was
+written and the project lists `deferred-dedupe`, run once:
+
+```bash
+python3 {metodoloji-root}/hooks/scripts/jev.py dedupe \
+  --entries {deferred_work_file} --note-out -
+```
+
+Show the returned `- **Deferred dedupe:** ...` line next to the defer list. A
+candidate pair is a question for the human, not a merge: never combine, close,
+renumber, or edit entries on the model's word. Confirm with the user before any
+ledger change. Exit `3` means skip and continue.
+
 ### 3. Present summary
+
+When findings carry advisory `jev` metadata, add one `Second opinion` paragraph
+after the counts: list each re-check note appended in step 3, state that no
+severity or routing changed, and name any finding whose AC evidence the reader
+flagged. If none disagreed, say the reader agreed with triage.
 
 Announce what was written:
 

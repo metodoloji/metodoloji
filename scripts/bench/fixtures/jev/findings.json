@@ -1,0 +1,442 @@
+{
+  "schema": "metodoloji.findings/v1",
+  "review_id": "QR-003",
+  "review_mode": "full",
+  "findings": [
+    {
+      "id": "1",
+      "source": "blind+edge",
+      "title": "Retry loop keeps a live timer",
+      "detail": "setTimeout is never cleared when the request aborts, so the process retries against a closed socket and keeps the event loop alive.",
+      "location": {
+        "file": "src/http/client.ts",
+        "line": 42
+      },
+      "triage_severity": "low",
+      "category": "correctness"
+    },
+    {
+      "id": "2",
+      "source": "blind+edge",
+      "title": "Cache grows without a bound",
+      "detail": "The answer cache appends every response and never evicts, so memory grows with uptime.",
+      "location": {
+        "file": "src/cache/store.ts",
+        "line": 88
+      },
+      "triage_severity": "medium",
+      "category": "performance",
+      "ac": {
+        "id": "AC-102",
+        "text": "A lookahead answer is served from cache after the first call.",
+        "evidence": "a cache directory listing shows one entry"
+      }
+    },
+    {
+      "id": "3",
+      "source": "blind+edge",
+      "title": "Error path prints the API key",
+      "detail": "The 401 handler formats config.api_key into the error message that is written to the log.",
+      "location": {
+        "file": "src/config/load.ts",
+        "line": 17
+      },
+      "triage_severity": "low",
+      "category": "security"
+    },
+    {
+      "id": "4",
+      "source": "blind+edge",
+      "title": "Pagination skips the last row",
+      "detail": "The loop compares with < instead of <=, so a page of exactly page_size rows drops one record.",
+      "location": {
+        "file": "src/api/page.ts",
+        "line": 120
+      },
+      "triage_severity": "low",
+      "category": "correctness",
+      "ac": {
+        "id": "AC-104",
+        "text": "A page of page_size rows returns every row exactly once.",
+        "evidence": "test_pagination asserts len(rows) == page_size and rows[-1].id == expected_id"
+      }
+    },
+    {
+      "id": "5",
+      "source": "blind+edge",
+      "title": "Write is not awaited",
+      "detail": "saveArtifact() is called without await, so the function returns before the file is replaced.",
+      "location": {
+        "file": "src/store/write.ts",
+        "line": 54
+      },
+      "triage_severity": "medium",
+      "category": "correctness"
+    },
+    {
+      "id": "6",
+      "source": "blind+edge",
+      "title": "Log message has a typo",
+      "detail": "'artiifact' is misspelled in one log line.",
+      "location": {
+        "file": "src/log.ts",
+        "line": 9
+      },
+      "triage_severity": "low",
+      "category": "style"
+    },
+    {
+      "id": "7",
+      "source": "blind+edge",
+      "title": "Redundant null check",
+      "detail": "The value was already narrowed, so the extra check can never fire.",
+      "location": {
+        "file": "src/util.ts",
+        "line": 33
+      },
+      "triage_severity": "low",
+      "category": "style"
+    },
+    {
+      "id": "8",
+      "source": "blind+edge",
+      "title": "Sort comparator is inconsistent",
+      "detail": "The comparator returns a-b for strings after a numeric cast, so ordering depends on input order.",
+      "location": {
+        "file": "src/report/sort.ts",
+        "line": 210
+      },
+      "triage_severity": "low",
+      "category": "correctness",
+      "ac": {
+        "id": "AC-108",
+        "text": "findings() returns rows sorted by descending p, ties by code.",
+        "evidence": "test asserts exact row order for a shuffled input"
+      }
+    },
+    {
+      "id": "9",
+      "source": "blind+edge",
+      "title": "Parser test asserts only length",
+      "detail": "The test checks len(rows) == 3 and never asserts a cell value.",
+      "location": {
+        "file": "tests/test_parser.py",
+        "line": 45
+      },
+      "triage_severity": "medium",
+      "category": "tests",
+      "ac": {
+        "id": "AC-109",
+        "text": "Parsing a CSV row yields the expected field values.",
+        "evidence": "assert len(rows) == 3"
+      }
+    },
+    {
+      "id": "10",
+      "source": "blind+edge",
+      "title": "Fixture path is absolute",
+      "detail": "The fixture loader hardcodes /home/dev/data.csv.",
+      "location": {
+        "file": "tests/test_util.py",
+        "line": 12
+      },
+      "triage_severity": "low",
+      "category": "tests",
+      "ac": {
+        "id": "AC-110",
+        "text": "Fixtures load from the repository fixtures directory.",
+        "evidence": "assert os.path.exists('/home/dev/data.csv')"
+      }
+    },
+    {
+      "id": "11",
+      "source": "blind+edge",
+      "title": "Ledger writes outside the transaction",
+      "detail": "The adjustment is persisted before the transaction commits, so a rollback leaves a phantom row.",
+      "location": {
+        "file": "src/ledger/post.ts",
+        "line": 77
+      },
+      "triage_severity": "medium",
+      "category": "data",
+      "ac": {
+        "id": "AC-111",
+        "text": "A rolled-back adjustment leaves no ledger row.",
+        "evidence": "test asserts count == 0 after rollback"
+      }
+    },
+    {
+      "id": "12",
+      "source": "blind+edge",
+      "title": "Missing index on lookup",
+      "detail": "The query filters by tenant and created_at with no covering index.",
+      "location": {
+        "file": "src/db/query.ts",
+        "line": 140
+      },
+      "triage_severity": "medium",
+      "category": "performance",
+      "ac": {
+        "id": "AC-112",
+        "text": "Lookup by tenant and date returns within 50ms at 1M rows.",
+        "evidence": "bench query_lookup measures p95 < 50ms on the 1M-row fixture"
+      }
+    },
+    {
+      "id": "13",
+      "source": "blind+edge",
+      "title": "Screenshot only proves the file exists",
+      "detail": "The evidence is a screenshot of the directory listing, not the rendered page.",
+      "location": {
+        "file": "tests/test_render.py",
+        "line": 61
+      },
+      "triage_severity": "medium",
+      "category": "tests",
+      "ac": {
+        "id": "AC-113",
+        "text": "The settings page renders the saved theme.",
+        "evidence": "screenshot of ls output showing settings.html"
+      }
+    },
+    {
+      "id": "14",
+      "source": "blind+edge",
+      "title": "Auth check compares hashes with ==",
+      "detail": "String equality on password hashes is not constant time.",
+      "location": {
+        "file": "src/auth/verify.ts",
+        "line": 29
+      },
+      "triage_severity": "medium",
+      "category": "security",
+      "ac": {
+        "id": "AC-114",
+        "text": "verify() rejects a wrong password and accepts the right one.",
+        "evidence": "a grep shows the comparison operator in the source"
+      }
+    },
+    {
+      "id": "15",
+      "source": "blind+edge",
+      "title": "Docstring names the wrong parameter",
+      "detail": "The docstring documents `path` but the argument is `p`.",
+      "location": {
+        "file": "src/io/read.ts",
+        "line": 8
+      },
+      "triage_severity": "low",
+      "category": "docs"
+    },
+    {
+      "id": "16",
+      "source": "blind+edge",
+      "title": "Retry backoff has no jitter",
+      "detail": "All clients retry at the same interval, producing a thundering herd.",
+      "location": {
+        "file": "src/http/retry.ts",
+        "line": 64
+      },
+      "triage_severity": "medium",
+      "category": "reliability",
+      "ac": {
+        "id": "AC-116",
+        "text": "Retries are spread across the backoff window.",
+        "evidence": "test asserts delays differ across 10 runs"
+      }
+    },
+    {
+      "id": "17",
+      "source": "blind+edge",
+      "title": "Deploy gate ignores a failed step",
+      "detail": "The shell pipeline returns the exit status of tee instead of the test.",
+      "location": {
+        "file": "scripts/deploy.sh",
+        "line": 31
+      },
+      "triage_severity": "low",
+      "category": "reliability"
+    },
+    {
+      "id": "18",
+      "source": "blind+edge",
+      "title": "Snapshot test never re-recorded",
+      "detail": "The snapshot was recorded before the change and is not compared to fresh output in CI.",
+      "location": {
+        "file": "tests/test_snapshot.py",
+        "line": 19
+      },
+      "triage_severity": "medium",
+      "category": "tests",
+      "ac": {
+        "id": "AC-118",
+        "text": "The rendered invoice matches the approved layout snapshot.",
+        "evidence": "assert os.path.exists('snapshot.snap')"
+      }
+    },
+    {
+      "id": "19",
+      "source": "blind+edge",
+      "title": "Timeout value is hardcoded",
+      "detail": "The 30s timeout ignores the configured value.",
+      "location": {
+        "file": "src/net/timeout.ts",
+        "line": 22
+      },
+      "triage_severity": "low",
+      "category": "config",
+      "ac": {
+        "id": "AC-119",
+        "text": "The client honours the configured timeout.",
+        "evidence": "test sets timeout_ms=1500 and asserts elapsed < 2000ms"
+      }
+    },
+    {
+      "id": "20",
+      "source": "blind+edge",
+      "title": "Migration drops a column with data",
+      "detail": "The down migration drops `email` instead of restoring the previous type.",
+      "location": {
+        "file": "src/db/migrations/007.ts",
+        "line": 55
+      },
+      "triage_severity": "medium",
+      "category": "data"
+    },
+    {
+      "id": "21",
+      "source": "blind+edge",
+      "title": "Test mocks the function under test",
+      "detail": "The test replaces validate() with a stub, so the real body never runs.",
+      "location": {
+        "file": "tests/test_validate.py",
+        "line": 34
+      },
+      "triage_severity": "medium",
+      "category": "tests",
+      "ac": {
+        "id": "AC-121",
+        "text": "validate() rejects an empty email.",
+        "evidence": "mock validate -> True; assert result is True"
+      }
+    },
+    {
+      "id": "22",
+      "source": "blind+edge",
+      "title": "Unused import",
+      "detail": "`pathlib` is imported but never referenced.",
+      "location": {
+        "file": "src/cli/main.ts",
+        "line": 3
+      },
+      "triage_severity": "low",
+      "category": "style"
+    },
+    {
+      "id": "23",
+      "source": "blind+edge",
+      "title": "Race between read and delete",
+      "detail": "The file is read, then deleted by another worker before the read completes.",
+      "location": {
+        "file": "src/queue/consume.ts",
+        "line": 96
+      },
+      "triage_severity": "low",
+      "category": "concurrency"
+    },
+    {
+      "id": "24",
+      "source": "blind+edge",
+      "title": "Config default differs from docs",
+      "detail": "The code default is 10 but the docs say 20.",
+      "location": {
+        "file": "src/config/defaults.ts",
+        "line": 12
+      },
+      "triage_severity": "low",
+      "category": "docs"
+    },
+    {
+      "id": "25",
+      "source": "blind+edge",
+      "title": "Error is swallowed",
+      "detail": "The catch block returns null without logging or re-raising.",
+      "location": {
+        "file": "src/api/handler.ts",
+        "line": 150
+      },
+      "triage_severity": "medium",
+      "category": "correctness"
+    },
+    {
+      "id": "26",
+      "source": "blind+edge",
+      "title": "Rate limit is per process",
+      "detail": "The counter lives in memory, so N replicas allow N times the limit.",
+      "location": {
+        "file": "src/limit/bucket.ts",
+        "line": 38
+      },
+      "triage_severity": "medium",
+      "category": "reliability",
+      "ac": {
+        "id": "AC-126",
+        "text": "The limiter enforces one budget across replicas.",
+        "evidence": "test runs two replicas and asserts the combined count"
+      }
+    },
+    {
+      "id": "27",
+      "source": "blind+edge",
+      "title": "Test asserts a status code only",
+      "detail": "The test checks 200 and never inspects the response body.",
+      "location": {
+        "file": "tests/test_api.py",
+        "line": 72
+      },
+      "triage_severity": "medium",
+      "category": "tests",
+      "ac": {
+        "id": "AC-127",
+        "text": "GET /users/1 returns the requested user's name.",
+        "evidence": "assert response.status_code == 200"
+      }
+    },
+    {
+      "id": "28",
+      "source": "blind+edge",
+      "title": "Comment contradicts the code",
+      "detail": "The comment says the list is sorted; the code does not sort.",
+      "location": {
+        "file": "src/report/build.ts",
+        "line": 18
+      },
+      "triage_severity": "low",
+      "category": "docs"
+    },
+    {
+      "id": "29",
+      "source": "blind+edge",
+      "title": "Float equality in a total",
+      "detail": "The total is compared with == instead of a tolerance.",
+      "location": {
+        "file": "src/billing/total.ts",
+        "line": 44
+      },
+      "triage_severity": "low",
+      "category": "correctness"
+    },
+    {
+      "id": "30",
+      "source": "blind+edge",
+      "title": "Health check hides degraded state",
+      "detail": "The endpoint returns 200 whenever the process is up, even if the database is down.",
+      "location": {
+        "file": "src/health.ts",
+        "line": 11
+      },
+      "triage_severity": "medium",
+      "category": "reliability"
+    }
+  ]
+}

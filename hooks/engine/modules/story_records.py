@@ -244,6 +244,7 @@ def _parse_table_ac_row(cells: list[str], col: dict[str, int], line: str) -> dic
             verify = f"{verify} {extra}".strip() if verify else extra
     return {
         "id": ac_id,
+        "text": line.strip(),
         "experiment": experiment,
         "test": cell("test"),
         "type": type_value,
@@ -262,7 +263,9 @@ def _parse_ac_metadata(content: str) -> list[dict]:
     Table columns resolve through the section's own header row. An id
     parsed from brackets wins on collision (first occurrence stands).
 
-    Returns list of dicts with keys: id, experiment, type, measured, verify, is_hypothesis.
+    Returns list of dicts with keys: id, text, experiment, type, measured,
+    verify, is_hypothesis. `text` is the AC's first line, stripped, so a
+    consumer can name the criterion without re-parsing the section.
     """
     acs: list[dict] = []
     # Find Acceptance Criteria section. Methodology records title it
@@ -310,6 +313,7 @@ def _parse_ac_metadata(content: str) -> list[dict]:
 
         acs.append({
             "id": ac_id,
+            "text": block.strip().splitlines()[0].strip(),
             "experiment": experiment_m.group(1) if experiment_m else "",
             "test": test_m.group(1).strip() if test_m else "",
             "type": type_m.group(1) if type_m else "",

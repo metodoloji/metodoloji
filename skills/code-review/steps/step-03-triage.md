@@ -36,6 +36,26 @@
    - `medium` -- tolerable
    - `high` -- intolerable
 
+   **Optional second opinion.** When the project has enabled Jev (`docs/JEV.md`),
+   write the normalized list to `{implementation_artifacts}/review-findings.json`
+   as `metodoloji.findings/v1` (1–40 findings), then enrich it:
+
+   ```bash
+   python3 {metodoloji-root}/hooks/scripts/jev.py review \
+     --findings {implementation_artifacts}/review-findings.json \
+     --out {implementation_artifacts}/review-findings.jev.json
+   ```
+
+   It never changes `triage_severity` and never merges findings. Read the
+   enriched copy and append each `jev.severity` that differs from the severity
+   you assigned and has `jev.p >= 0.75` to that finding's `detail` as
+   `second reader: high (0.81) vs triage: medium — re-check`. Never adopt it as
+   the finding's severity and never change the routing. An
+   `ac_evidence_insufficient` flag asks you to re-read the AC evidence; it is
+   not a verdict. If two or more findings differ in the same direction, add one
+   line saying the reader is stricter or looser than this triage. If the command
+   exits `3`, record `second reader: unavailable` once and continue.
+
 5. **Route** each finding into exactly one triage bucket:
    - **decision_needed** -- There is an ambiguous choice that requires human input. The code cannot be correctly patched without knowing the user's intent. Only possible if `{review_mode}` = `"full"`.
    - **patch** -- Code issue that is fixable without human input. The correct fix is unambiguous.

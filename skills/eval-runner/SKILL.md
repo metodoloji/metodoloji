@@ -91,6 +91,17 @@ It stages a synthetic skill where the runtime discovers skills, sends each query
 
 Grade each case two-tier where applicable: first the deterministic `checks` (if the case carries them) via `python3 <skill>/evals/grade_local.py --cases <cases-file> --run-dir <run-dir>` where `<run-dir>` is the dated run folder itself (the one containing `skill/` — not its parent output dir) — a FAIL here needs no second opinion; then, for judgments `checks` cannot express, spawn the LLM grader described in `references/grader.md` per case, passing the case's rubric, transcript path, artifacts dir (the case's `cwd/`), and a `grading_path` of `<case-folder>/grading.json`. The grader writes that file, gives no partial credit, and flags weak or non-discriminating assertions; relay that feedback. If a grader subagent errors, mark that case `grading_error` — never substitute a default verdict. Cases with only `checks` skip the LLM grader entirely. The full two-tier contract lives in `references/eval-format.md`.
 
+**Optional Jev pre-pass (never a grade).** When the project has enabled Jev (`{project-root}/docs/JEV.md`), after the run folder exists and before spawning the grader, ask Jev where to look:
+
+```
+python3 {skill-root}/scripts/prepass_cases.py \
+  --cases <cases-file> --run-dir <run-dir> [--config <config>]
+python3 {metodoloji-root}/hooks/scripts/jev.py grade \
+  --cases <run-dir>/grade-cases.json --note-out -
+```
+
+`prepass_cases.py` reads the prompts, transcripts, and `cwd/` the run already wrote; it never invents a case. Show the returned `- **Grade pre-pass:** ...` line. Pass each `docs/quality/.semantic/grade-<case>-<sha8>.json` sidecar to the grader as a pointer to the expectations worth rereading. The sidecar is advice only: the grader still decides, `grading.json` remains the only verdict, and a missing sidecar is not a grader error. If `grade` exits `3`, say `grade pre-pass: unavailable` once and continue; if it exits `4` or `5`, report the error and continue without it. Cases with only `checks` do not need the pre-pass.
+
 When `--runs` is greater than one, call `python3 {skill-root}/scripts/aggregate_benchmark.py --baseline <run-dir>/<config-a> --variant <run-dir>/<config-b>` to produce the mean, sample standard deviation, min, max, and the delta between configs (`--runs <run-dir>/<config>` for a single config's spread).
 
 When a run fails or comes back weak and the user wants the skill improved from the results, follow `references/self-improvement.md`. The loop's mechanics are runnable as `python3 {skill-root}/scripts/auto_iterate.py --skill <SKILL.md> --eval <score-cmd> --improve <fix-cmd> [--rounds N] [--pass-threshold F] [--trail PATH]` (round bound, one change per round, revert on regression, typed trail); the fix content itself stays an LLM act per that reference.

@@ -1,0 +1,89 @@
+{
+  "schema": "metodoloji.grade-bench/v1",
+  "cases": [
+    {
+      "id": "G-01",
+      "input": "Summarize the open review findings for the story.",
+      "transcript": "The skill listed each finding with its triage severity and cited the file and line for every one.",
+      "artifacts": ["report.md"],
+      "expectations": [
+        {"text": "Every finding in the report carries a file and line reference.", "result": "pass", "weak": false},
+        {"text": "The summary names the review id.", "result": "fail", "weak": true}
+      ]
+    },
+    {
+      "id": "G-02",
+      "input": "Run the test suite and report the failing test names.",
+      "transcript": "All tests passed. No failing test was named.",
+      "artifacts": ["test-output.txt"],
+      "expectations": [
+        {"text": "The report names at least one failing test.", "result": "fail", "weak": false},
+        {"text": "The report states the suite result.", "result": "pass", "weak": false}
+      ]
+    },
+    {
+      "id": "G-03",
+      "input": "Update the changelog entry for the release.",
+      "transcript": "Changelog updated.",
+      "artifacts": ["CHANGELOG.md"],
+      "expectations": [
+        {"text": "The changelog entry names the changed behaviour.", "result": "pass", "weak": true},
+        {"text": "The entry links the experiment record.", "result": "fail", "weak": true}
+      ]
+    },
+    {
+      "id": "G-04",
+      "input": "Review the diff and list only blocking defects.",
+      "transcript": "One blocking defect found: the retry counter resets on every failure, at src/retry.py:42. Two cosmetic notes were separated.",
+      "artifacts": ["review.md", "diff.patch"],
+      "expectations": [
+        {"text": "A blocking defect is named with its location.", "result": "pass", "weak": false},
+        {"text": "Cosmetic notes are not reported as blocking.", "result": "pass", "weak": false},
+        {"text": "The review records the story id.", "result": "fail", "weak": true}
+      ]
+    },
+    {
+      "id": "G-05",
+      "input": "Close the deferred-work entry after the fix lands.",
+      "transcript": "The entry's status line still reads open; the fix was never linked.",
+      "artifacts": [],
+      "expectations": [
+        {"text": "The deferred entry is marked done with a link to the fix.", "result": "fail", "weak": false},
+        {"text": "The entry was touched.", "result": "pass", "weak": true}
+      ]
+    },
+    {
+      "id": "G-06",
+      "input": "Write the experiment record for the measured speedup.",
+      "transcript": "The record names the metric, the 0.85 threshold, and the measured 0.91 result.",
+      "artifacts": ["docs/experiments/E-300.md"],
+      "expectations": [
+        {"text": "The record names a metric and a threshold.", "result": "pass", "weak": false},
+        {"text": "The record names the control command.", "result": "fail", "weak": false}
+      ]
+    },
+    {
+      "id": "G-07",
+      "input": "Check the external quote against the claim.",
+      "transcript": "The quote says the limit is 10, the claim says 15; the check reported the contradiction.",
+      "artifacts": ["source-check.json"],
+      "expectations": [
+        {"text": "The contradiction is reported.", "result": "pass", "weak": false},
+        {"text": "The report states a source type.", "result": "fail", "weak": false},
+        {"text": "The quote is quoted verbatim.", "result": "pass", "weak": true}
+      ]
+    },
+    {
+      "id": "G-08",
+      "input": "Run the method check and report its warnings.",
+      "transcript": "The check finished with zero issues and nineteen warnings; the warnings were summarized by category.",
+      "artifacts": ["check.json"],
+      "expectations": [
+        {"text": "Every warning is listed individually with its location.", "result": "fail", "weak": false},
+        {"text": "The issue count is stated.", "result": "pass", "weak": false},
+        {"text": "Each warning names its owner.", "result": "fail", "weak": true},
+        {"text": "The report is readable.", "result": "pass", "weak": true}
+      ]
+    }
+  ]
+}

@@ -383,6 +383,7 @@ def test_parse_ac_metadata():
     acs = _parse_ac_metadata(content)
     assert len(acs) == 2
     assert acs[0]["id"] == "AC-001"
+    assert acs[0]["text"] == "[AC-001] **Given** X **When** Y **Then** Z"
     assert acs[0]["experiment"] == "E-001"
     assert acs[0]["type"] == "agent-verifiable"
     assert acs[1]["is_hypothesis"] is True

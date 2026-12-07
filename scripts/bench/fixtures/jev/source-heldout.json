@@ -1,0 +1,125 @@
+{
+  "schema": "metodoloji.source-bench/v1",
+  "cases": [
+    {
+      "id": "H-S1",
+      "verdict": "supports",
+      "claim": "Sessions expire after 30 minutes of inactivity.",
+      "quote": "An idle session is closed once 30 minutes pass without a request."
+    },
+    {
+      "id": "H-S2",
+      "verdict": "supports",
+      "claim": "Rate limits are 100 requests per minute.",
+      "quote": "The limiter permits at most 100 calls in any 60-second window."
+    },
+    {
+      "id": "H-S3",
+      "verdict": "supports",
+      "claim": "Migrations run before the server starts.",
+      "quote": "The startup script applies pending migrations, then binds the port."
+    },
+    {
+      "id": "H-S4",
+      "verdict": "supports",
+      "claim": "Errors are logged with a request id.",
+      "quote": "Each error line includes the request identifier."
+    },
+    {
+      "id": "H-S5",
+      "verdict": "supports",
+      "claim": "Pagination defaults to 20 items.",
+      "quote": "When no page size is given, the API returns 20 records."
+    },
+    {
+      "id": "H-S6",
+      "verdict": "supports",
+      "claim": "Uploads are limited to 5 MB.",
+      "quote": "A file larger than five megabytes is rejected."
+    },
+    {
+      "id": "H-S7",
+      "verdict": "supports",
+      "claim": "Passwords are hashed with bcrypt.",
+      "quote": "Stored passwords use bcrypt hashes, never plaintext."
+    },
+    {
+      "id": "H-S8",
+      "verdict": "supports",
+      "claim": "The queue retries failed jobs three times.",
+      "quote": "A failing job is attempted three more times before it is parked."
+    },
+    {
+      "id": "H-C1",
+      "verdict": "contradicts",
+      "claim": "Sessions expire after 30 minutes of inactivity.",
+      "quote": "Sessions remain valid indefinitely until the user logs out."
+    },
+    {
+      "id": "H-C2",
+      "verdict": "contradicts",
+      "claim": "Rate limits are 100 requests per minute.",
+      "quote": "There is no rate limit on this endpoint."
+    },
+    {
+      "id": "H-C3",
+      "verdict": "contradicts",
+      "claim": "Migrations run before the server starts.",
+      "quote": "Migrations must be run manually after the server is up."
+    },
+    {
+      "id": "H-C4",
+      "verdict": "contradicts",
+      "claim": "Pagination defaults to 20 items.",
+      "quote": "The default page size is 100 records."
+    },
+    {
+      "id": "H-C5",
+      "verdict": "contradicts",
+      "claim": "Uploads are limited to 5 MB.",
+      "quote": "There is no upload size cap."
+    },
+    {
+      "id": "H-C6",
+      "verdict": "contradicts",
+      "claim": "Passwords are hashed with bcrypt.",
+      "quote": "Passwords are stored in plaintext for support access."
+    },
+    {
+      "id": "H-U1",
+      "verdict": "unclear",
+      "claim": "Errors are logged with a request id.",
+      "quote": "Logging is configured in the deployment guide."
+    },
+    {
+      "id": "H-U2",
+      "verdict": "unclear",
+      "claim": "Uploads are limited to 5 MB.",
+      "quote": "Upload behaviour depends on the storage backend."
+    },
+    {
+      "id": "H-U3",
+      "verdict": "unclear",
+      "claim": "The queue retries failed jobs three times.",
+      "quote": "Retry behaviour is configurable."
+    },
+    {
+      "id": "H-U4",
+      "verdict": "unclear",
+      "claim": "Passwords are hashed with bcrypt.",
+      "quote": "Authentication is described in the security notes."
+    },
+    {
+      "id": "H-U5",
+      "verdict": "unclear",
+      "claim": "Sessions expire after 30 minutes of inactivity.",
+      "quote": "Session handling is documented."
+    },
+    {
+      "id": "H-U6",
+      "verdict": "unclear",
+      "claim": "Rate limits are 100 requests per minute.",
+      "quote": "Limits are enforced by the gateway."
+    }
+  ]
+}

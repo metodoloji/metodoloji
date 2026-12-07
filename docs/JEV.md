@@ -26,8 +26,13 @@ Spec: `docs/specs/spec-jev-integration/SPEC.md`.
 | `jev.py status` | — | available |
 | `jev.py cache purge` | — | available |
 | `jev.py check-record` | `record-preflight` | available (opt-in) |
-| `jev.py check-story` | `story-advisory` | phase 2 — not in this build |
-| `jev.py review` | `review-second-opinion` | phase 3 — not in this build |
+| `jev.py check-story` | `story-advisory` | available (opt-in; calibrated by E-258) |
+| `jev.py review` | `review-second-opinion` | available (opt-in; E-259 calibrated, phase 3 acceptance amended, wired into code review) |
+| `jev.py dedupe` | `deferred-dedupe` | available (opt-in; E-262 15/16, precision 1.00, small-sample caveat) |
+| `jev.py check-source` | `external-claims` | available (opt-in; E-264 20/20, verify genuine) |
+| `jev.py grade` | `eval-grading` | available (opt-in; E-270 20/20 on concrete expectations with the single-question request; E-267 rejected on vague ones, G-02 retired) |
+
+`eval-runner` calls `grade` as an optional pre-pass: `skills/eval-runner/scripts/prepass_cases.py` reads a completed run folder and writes the cases file, and the grader still writes the only `grading.json`.
 
 Phase 0 ships the runtime, the question catalog, the offline test suite, and the
 diagnostic commands. `check-record` is implemented and stays off until the
@@ -148,21 +153,116 @@ python3 {metodoloji-root}/scripts/bench/bench_jev_preflight.py --broken
 # Replay recorded live answers without calling the service again:
 python3 {metodoloji-root}/scripts/bench/bench_jev_preflight.py \
   --transport fixture --answers scripts/bench/fixtures/jev/recorded-answers.jsonl
+# Story advisory (phase 2 core: tier, AC testability, DoD observability, task scope)
+python3 {metodoloji-root}/hooks/scripts/jev.py check-story \
+  --story docs/development/stories/S-016.md --dry-run
+python3 {metodoloji-root}/hooks/scripts/jev.py check-story \
+  --story docs/development/stories/S-016.md --artifact auto --note-out -
+
+# Phase 2 story bench (synthetic is plumbing; live answers are the evidence)
+python3 {metodoloji-root}/scripts/bench/bench_jev_story.py --transport synthetic
+python3 {metodoloji-root}/scripts/bench/bench_jev_story.py --broken
+# After a live recording writes story-answers.jsonl:
+python3 {metodoloji-root}/scripts/bench/bench_jev_story.py \
+  --transport fixture --answers scripts/bench/fixtures/jev/story-answers.jsonl
+
+# Review second opinion (phase 3: severity agreement, AC evidence, duplicates)
+python3 {metodoloji-root}/hooks/scripts/jev.py review \
+  --findings docs/quality/QR-003-findings.json --dry-run
+python3 {metodoloji-root}/hooks/scripts/jev.py review \
+  --findings docs/quality/QR-003-findings.json --artifact auto --out /tmp/enriched.json
+python3 {metodoloji-root}/hooks/scripts/jev.py review \
+  --findings docs/quality/QR-003-findings.json --diff /tmp/review.patch --note-out -
+
+# External-claims bench (synthetic is plumbing; live answers are the evidence)
+python3 {metodoloji-root}/scripts/bench/bench_jev_source.py --transport synthetic
+python3 {metodoloji-root}/scripts/bench/bench_jev_source.py --broken
+
+# Deferred-dedupe bench (synthetic is plumbing; live answers are the evidence)
+python3 {metodoloji-root}/scripts/bench/bench_jev_dedupe.py --transport synthetic
+python3 {metodoloji-root}/scripts/bench/bench_jev_dedupe.py --broken
+
+# Phase 3 review bench (synthetic is plumbing; live answers are the evidence)
+python3 {metodoloji-root}/scripts/bench/bench_jev_review.py --transport synthetic
+python3 {metodoloji-root}/scripts/bench/bench_jev_review.py --broken
+# After a live recording writes review-answers.jsonl:
+python3 {metodoloji-root}/scripts/bench/bench_jev_review.py \
+  --transport fixture --answers scripts/bench/fixtures/jev/review-answers.jsonl
+
+# Gate-format replay: one semantic_flag_rate=(x/y) line plus raw samples
+python3 {metodoloji-root}/scripts/bench/bench_jev_preflight.py \
+  --transport fixture --answers scripts/bench/fixtures/jev/recorded-answers.jsonl \
+  --gate --samples docs/experiments/E-255/raw/samples.jsonl
+python3 {metodoloji-root}/scripts/bench/bench_jev_preflight.py --broken --gate
+# Routing determinism contract (E-256)
+python3 {metodoloji-root}/scripts/bench/bench_jev_routing.py \
+  --samples docs/experiments/E-256/raw/samples.jsonl
+python3 {metodoloji-root}/scripts/bench/bench_jev_routing.py --broken
 
 # Remove cached answers (expired by default; --all for everything)
 python3 {metodoloji-root}/hooks/scripts/jev.py cache purge --expired
 python3 {metodoloji-root}/hooks/scripts/jev.py cache purge --all --json
 ```
 
+`order_swap_stability` is reported as N/A: Choice criteria are a keyed map in
+the API, so there is no option order to reverse.
+
 `check-record` never edits the record. The artifact binds the reviewed bytes by
 `target.sha256`; after an edit, re-run. `--note-out -` prints only the advisory
 line and is the form a skill wrapper appends to a quality record.
+
+`check-source --claim "..." --quote "..." --source-type docs` asks two
+questions: does the quote support the claim, and does it contradict it. A
+contradiction at `noul >= 0.80` wins and reports `source_contradicts`
+(needs-review); otherwise support at `>= 0.35` reports `source_supports`
+(advisory); otherwise the result is `unclear`. The first single-question run
+conflated unrelated with contradictory quotes (12/24), which is why the split
+exists. E-263 measured 19/24 with the old 0.80 support band: contradictions and
+unclear cases were perfect, but five paraphrase supports (0.15-0.74) fell into
+unclear. E-264 pre-registered 0.35 and measured 20/20 on 20 held-out cases
+(verify genuine, Wilson 0.84), so 0.35 ships. A third question,
+`describes_other_version >= 0.70`, adds an advisory `source_stale` note; E-265
+pre-registered 0.85 and measured 19/20 (verify genuine). E-266 replayed the
+E-264 set under all three questions at 20/20, so the extra request does not cost
+verdict accuracy. `source_type` is supplied by the caller (`--source-type`), not
+judged by the reader.
+
+`dedupe --entries docs/development/native/deferred-work.md` reads open
+`### DW-N:` blocks, pairs entries that share a file or two significant words
+(capped at 8), and reports `same_work >= 0.85` as a duplicate candidate. It never
+writes the ledger and never closes or merges anything; the human still runs
+`python3 {metodoloji-root}/skills/code-review/scripts/deferred-work.py --add`
+or `--close`. With no candidate pairs it exits 0 without a
+network call. E-262 measured 15/16 (0.94), precision 1.00, recall 0.875; the
+exact-title control measured 8/16. The amended acceptance is point accuracy
+>= 0.85 plus precision 1.00: a missed duplicate leaves the ledger alone, while a
+false candidate sends a human to merge different work. Verify still prints
+ADVISORY-BLOCK on n=16 (Wilson lower 0.72) as a disclosed caveat. The surface
+stays off unless a project explicitly lists `deferred-dedupe`. When enabled, the
+code-review defer step runs it once after writing deferred entries and shows the
+advisory line; it never merges or closes anything without a human decision.
+
+`review` never changes a finding's `triage_severity` and never merges findings.
+It reads a `metodoloji.findings/v1` file (1–40 findings) and, with `--out`,
+writes an enriched copy that adds `jev: {severity, p, flags[]}` per finding.
+`--diff` is ignored under `egress = "redacted"` for findings without a matching
+hunk; only hunks for files a finding names are eligible, capped at 80 lines.
+A severity line appears only when the reader disagrees and its probability is
+`>= 0.75`; duplicates are advisory only.
+
+Both live runs (E-259 at prompt v5 and E-260 at v6) disagreed with the labelled
+severity by exactly one level on every miss; neither produced a low↔high
+inversion. The filename control produced 4 two-level inversions in the same 30
+findings, so adjacent disagreement is the reader's error mode and inversion is
+the control's. Exact agreement was 0.80 and 0.77; the ordinal distance was 0.20
+and 0.23 levels. E-260's anchors were reverted at v7 because they did not help,
+so the shipped prompt is the one E-259 measured.
 
 `status --json` is the machine view: effective state per surface, key source,
 budget counter, cache entry count. `status` exits `0` even when Jev is disabled —
 it is a diagnostic, not a call.
 
-Exit codes for judged surfaces (phases 1–3): `0` answered (with or without
+Exit codes for judged surfaces (phases 1–4): `0` answered (with or without
 signals), `3` unavailable, `4` usage/config, `5` internal. No exit code is a
 denial; skill wrappers append `|| true` and continue.
 

@@ -46,7 +46,7 @@ and reviewers triaging findings before a QR decision.
 
 - **CAP-4 — Independent review second opinion**
   - **intent:** A reviewer can ask a reader that is not one of the review subagents to rate a finding's consequence and to check whether AC evidence actually demonstrates the AC.
-  - **success:** Jev's severity agrees with the human label on ≥ 0.75 of 30 labeled findings, and disagreement is surfaced as a re-check line — never as an assigned severity.
+  - **success:** Jev's severity agrees with the human label on ≥ 0.75 of 30 labeled findings, no finding is rated two levels away (no low↔high inversion), and disagreement is surfaced as a re-check line — never as an assigned severity. The point estimate governs; the 95% Wilson bound is reported as a confidence note because exact agreement on an ordinal judgment task cannot reach it at n=30 (E-259, E-260).
 
 - **CAP-5 — Reproducible judgment artifacts**
   - **intent:** Any Jev signal can be traced to the exact request that produced it, months later, without storing the source text.
@@ -58,7 +58,7 @@ and reviewers triaging findings before a QR decision.
 
 - **CAP-7 — Offline, fail-open by construction**
   - **intent:** The repository's existing checks and every hook stay offline and credential-free; Jev failure never changes a gate decision.
-  - **success:** The full pytest suite passes with sockets blocked; `grep -r "urllib" hooks/engine` finds no import; killing the network, removing the key, or returning HTTP `402` leaves every gate verdict unchanged and prints one `unavailable` line.
+  - **success:** The full pytest suite passes without network access, with Jev's test module rejecting `socket.create_connection` and `urllib.request.urlopen` and clearing the key variables; `grep -r "urllib" hooks/engine` finds no import; killing the network, removing the key, or returning HTTP `402` leaves every gate verdict unchanged and prints one `unavailable` line.
 
 - **CAP-8 — Measured adoption**
   - **intent:** The integration is accepted only through the repository's own evidence rules, separating model quality from routing code.
@@ -91,7 +91,7 @@ and reviewers triaging findings before a QR decision.
 
 ## Success signal
 
-On the 40-draft bench, record pre-flight flags seeded semantic defects with recall ≥ 0.80 and false-positive rate ≤ 0.10 while the field-presence control fails the same threshold; the complete test suite passes with `socket` blocked; and a disabled project's `jev.py status` proves zero calls and zero cache entries. A reviewer reading a QR sees a `Semantic Review` section whose line says *advisory*, names the model and request hash, and cannot be mistaken for a gate approval.
+On the 40-draft bench, record pre-flight flags seeded semantic defects with recall ≥ 0.80 and false-positive rate ≤ 0.10 while the field-presence control fails the same threshold; the complete test suite passes without network access, with Jev's test module rejecting `socket.create_connection` and `urlopen`; and a disabled project's `jev.py status` proves zero calls and zero cache entries. A reviewer reading a QR sees a `Semantic Review` section whose line says *advisory*, names the model and request hash, and cannot be mistaken for a gate approval.
 
 ## Assumptions
 

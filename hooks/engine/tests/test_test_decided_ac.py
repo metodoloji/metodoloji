@@ -80,6 +80,7 @@ def test_a_test_reference_resolves_and_is_not_an_orphan(tmp_path):
 def test_the_table_dialect_parses_the_test_column(tmp_path):
     cells = _parse_ac_metadata(TABLE_STORY)
     assert cells and cells[0]["test"] == "tests/encoding.test.ts::encodes opacity at alpha 0"
+    assert cells[0]["text"].startswith("| AC-001 |")
 
 
 def test_a_missing_test_file_is_refused(tmp_path):

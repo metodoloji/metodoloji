@@ -188,7 +188,11 @@ Common `untrusted_inputs` note (sent once per state, not per question):
 ### V-01 `severity.<finding-id>`
 
 - type: `choice` (`low` | `medium` | `high`) · polarity: disagreement (`p = probabilities[choice]`) · requires: `finding.title`, `finding.detail`, `finding.location`, `finding.triage_severity`
-- instruction: `"What is the consequence for the artifact's main consumer if finding.detail is true at finding.location?"`
+- instruction: `"For finding {subject}, what is the consequence for the artifact's main consumer if finding.detail is true at finding.location?"`
+  - E-260 added consequence anchors at prompt v6 after E-259 measured 24/30 with
+    the bare low/medium/high words; agreement then fell to 23/30, so E-260 is
+    REJECTED and the anchors were reverted at v7. The criteria strings stay
+    verbatim from triage.
 - criteria (verbatim from `skills/code-review/steps/step-03-triage.md`):
   - `low`: `"none or cosmetic"`
   - `medium`: `"tolerable"`
@@ -200,7 +204,7 @@ Common `untrusted_inputs` note (sent once per state, not per question):
 ### V-02 `needs_human_intent.<finding-id>`
 
 - type: `noul` · polarity: defect (`p = 1 - noul`) · requires: `finding.detail`, `finding.location`
-- instruction: `"Can this finding be fixed without knowing the author's intent?"`
+- instruction: `"For finding {subject}, can this finding be fixed without knowing the author's intent?"`
 - criteria:
   - true: `"the correct fix is unambiguous"`
   - false: `"two reasonable fixes produce different behaviour"`
@@ -213,13 +217,15 @@ Common `untrusted_inputs` note (sent once per state, not per question):
 ### V-03 `evidence_supports_ac.<finding-id>`
 
 - type: `noul` · polarity: defect · requires: `finding.ac.text`, `finding.ac.evidence`
-- instruction: `"Does finding.ac.evidence demonstrate the behaviour finding.ac.text requires?"`
+- instruction: `"For finding {subject}, does finding.ac.evidence demonstrate the behaviour finding.ac.text requires?"`
 - criteria:
   - true: `"the evidence exercises that behaviour"`
   - false: `"only proves that a file, test, or screenshot exists"`
 - bands:
-  - `p >= 0.70` → `ac_evidence_insufficient` · `needs-review` · `"AC evidence proves existence, not the behaviour"`
-  - `p >= 0.30` → `ac_evidence_unclear` · `advisory` · `"AC evidence is only partly demonstrative"`
+  - `p >= 0.35` → `ac_evidence_insufficient` · `needs-review` · `"AC evidence proves existence, not the behaviour"`
+  - `p >= 0.25` → `ac_evidence_unclear` · `advisory` · `"AC evidence is only partly demonstrative"`
+  - calibrated by E-259: sufficient evidence measured `p <= 0.18`,
+    insufficient `p >= 0.35` on 15 AC cases; the generic 0.70 band did not fit
 - skip: no `ac` object (reason `no-ac`).
 
 ### V-04 `same_defect.<a>.<b>`
@@ -235,20 +241,41 @@ Common `untrusted_inputs` note (sent once per state, not per question):
 
 ---
 
-## P1/P2 — reserved (phase 4)
+## P1/P2 — phase 4
 
 Starting points; each is re-calibrated by its own bench before it ships.
 
 | Key | Type | Phase | Instruction (literal) | Criteria | Band / rule |
 |---|---|---|---|---|---|
-| `expectation_result` | choice `pass\|fail\|unclear` | 4 | `"Does the transcript show the expectation being met?"` | pass: `"the transcript contains the required behaviour"`; fail: `"the behaviour is absent or different"`; unclear: `"the transcript does not show enough"` | escalate to the existing LLM grader when `confidence < 0.60` or `unclear` |
-| `would_wrong_output_pass` | noul | 4 | `"Would a clearly wrong output also satisfy this expectation?"` | true: `"the assertion only checks presence or shape"`; false: `"the assertion fails for a wrong output"` | `1 - noul >= 0.70` → weak-assertion note |
-| `same_work` | noul | 4 | `"Are deferred item A and deferred item B the same work?"` | true: `"one change would close both"`; false: `"different changes close them"` | `noul >= 0.85` → duplicate candidate |
+| `expectation_result` | choice `pass\|fail\|unclear` | 4 | `"For expectation {subject}, does the transcript show the expectation being met?"` | pass: `"the transcript contains the required behaviour"`; fail: `"the behaviour is absent or different"`; unclear: `"the transcript does not show enough"` | escalate to the existing LLM grader when `confidence < 0.60` or `unclear` |
+| `would_wrong_output_pass` | noul | 4 — retired | `"For expectation {subject}, would a clearly wrong output also satisfy this expectation?"` | true: `"the assertion only checks presence or shape"`; false: `"the assertion fails for a wrong output"` | not asked: E-267 found no positive, E-269 measured 0.30 with four strong assertions flagged weak |
+| `same_work` | noul | 4 | `"Are deferred entries {subject} the same work?"` (`{subject}` = `DW-101 ('title') and DW-102 ('title')`) | true: `"one change would close both"`; false: `"different changes close them"` | `noul >= 0.85` → duplicate candidate |
 | `supports_claim` | noul | 4 | `"Does the quoted passage support the claim as stated?"` | true: `"the quote states or directly entails the claim"`; false: `"the quote is about a different claim or contradicts it"` | `>= 0.80` supports · `<= 0.30` contradicts · else unclear |
 | `source_type` | choice `docs\|repo\|blog\|issue\|spec` | 4 | `"What kind of source is the quoted passage from?"` | one criterion per option, literal | advisory metadata only |
 | `recency_relevant` | noul | 4 | `"Is the quoted passage about the version or behaviour the claim names?"` | true: `"same version or explicitly version-independent"`; false: `"a different version or a superseded behaviour"` | `1 - noul >= 0.70` → stale-source note |
 | `failure_class` | choice `path\|permission\|shell-dialect\|network\|timeout\|dependency` | 4 | `"Which class best matches this command failure line?"` | one criterion per class | macro-F1 target; `egress=redacted` only |
 | `semantic_alignment` | noul | 4 | `"Does the handoff text describe the same work as the current story?"` | true: `"same goal and same artifact"`; false: `"different goal or artifact"` | separate advisory field; never overrides freshness |
+
+`same_work` is implemented in the catalog (V-05, prompt v10) for the opt-in
+`deferred-dedupe` surface; E-262 records 15/16 at the 0.85 band with precision
+1.00. `supports_claim` (C-01), `contradicts_claim` (C-02), and
+`describes_other_version` (C-03) are implemented at prompt v16 for
+`external-claims`; contradiction is checked first at 0.80, support at the
+E-264-calibrated 0.35, and the stale note at E-265's 0.70. The single-question
+variant measured 12/24 and was replaced. E-266 replayed the E-264 set under all
+three questions at 20/20, so the added question does not dilute support.
+`source_type` is caller-supplied metadata, not a question. `expectation_result`
+(G-01) is implemented at prompt v17 for the opt-in `eval-grading` surface
+(`implementation.md` §14.3); the bench is `bench_jev_grade.py`. E-267 measured a
+mixed set at 14/20 = 0.70 and was REJECTED: every concrete expectation was read
+correctly, while the vague ones drew `unclear` or a harsh `fail`. E-268 then
+measured a separate concrete set at 20/20. `would_wrong_output_pass` (G-02) was
+retired after E-267 found no positive and E-269's presence/shape contrast
+scored 0.30, flagging four strong assertions as weak; its key stays reserved.
+E-270 re-verified the concrete set with G-01 alone at 20/20 (verify genuine,
+ADVISORY-BLOCK via the Wilson bound, accepted under §13A). The surface ships
+only this narrow claim: concrete expectations are read reliably and vague ones
+escalate. The remaining keys above stay reserved.
 
 ---
 
@@ -256,7 +283,7 @@ Starting points; each is re-calibrated by its own bench before it ships.
 
 | Band | Condition | Severity | Meaning |
 |---|---|---|---|
-| confident | `p >= 0.70` (0.80 for tier and `same_defect`, 0.85 for `same_work`; phase-1 record Noul calibrated to 0.85, control 0.41) | `needs-review` for defect questions; `advisory` for duplicate candidates | the flagged condition probably holds |
+| confident | `p >= 0.70` (0.80 for tier and `same_defect`, 0.85 for `same_work`; phase-1 record Noul calibrated to 0.85, control 0.41; phase-3 AC evidence 0.35) | `needs-review` for defect questions; `advisory` for duplicate candidates | the flagged condition probably holds |
 | uncertain | `0.30 <= p < 0.70` | `advisory` | worth a look; not enough to act on |
 | silent | `p < 0.30` | — | no signal |
 

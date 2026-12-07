@@ -70,6 +70,30 @@ surfaces = ["record-preflight"]
     assert story["reason"] == "surface-not-allowed"
 
 
+def test_status_lists_the_built_phase4_surfaces(tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "config.toml").write_text("""
+[jev]
+enabled = true
+egress = "redacted"
+surfaces = ["eval-grading"]
+""", encoding="utf-8")
+    proc = run("status", "--json", project=tmp_path,
+               TYPESAFE_API_KEY="test-key")
+    assert proc.returncode == 0
+    payload = json.loads(proc.stdout)
+    grade = next(row for row in payload["surfaces"]
+                 if row["id"] == "eval-grading")
+    assert grade["configured"] is True
+    assert grade["effective"] is True
+    assert grade["phase"] == 4
+    source = next(row for row in payload["surfaces"]
+                  if row["id"] == "external-claims")
+    assert source["effective"] is False
+    assert source["reason"] == "surface-not-allowed"
+
+
 def test_status_human_output(tmp_path):
     (tmp_path / "docs").mkdir()
     proc = run("status", project=tmp_path)

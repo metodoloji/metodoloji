@@ -102,6 +102,11 @@ def test_cli_synthetic_and_control_exit_codes(capsys):
     assert control["control_passed"] is False
 
 
+def test_order_swap_is_reported_as_not_applicable():
+    assert bench.order_swap_stability(
+        bench.load_fixtures(bench.DEFAULT_FIXTURES), "synthetic") is None
+
+
 def test_gate_output_and_samples(capsys, tmp_path):
     samples = tmp_path / "samples.jsonl"
     assert bench.main(["--transport", "synthetic", "--gate",

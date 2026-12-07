@@ -1032,6 +1032,16 @@ def artifact_path(project_root, surface: str, target_id: str,
             now(), datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         return (root / "docs" / "quality" / ".semantic"
                 / f"review-{stamp}-{(request_sha or 'unknown')[:8]}.json")
+    if surface == "deferred-dedupe":
+        stamp = datetime.datetime.fromtimestamp(
+            now(), datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        return (root / "docs" / "development" / ".semantic"
+                / f"deferred-{stamp}-{(request_sha or 'unknown')[:8]}.json")
+    if surface == "external-claims":
+        stamp = datetime.datetime.fromtimestamp(
+            now(), datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        return (root / "docs" / "quality" / ".semantic"
+                / f"source-{stamp}-{(request_sha or 'unknown')[:8]}.json")
     raise ValueError(f"no default artifact path for surface {surface!r}")
 
 

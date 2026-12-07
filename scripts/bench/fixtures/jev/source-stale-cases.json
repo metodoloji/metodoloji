@@ -1,0 +1,145 @@
+{
+  "schema": "metodoloji.source-bench/v1",
+  "cases": [
+    {
+      "id": "V-01",
+      "verdict": "unclear",
+      "stale": true,
+      "claim": "In v3, the client retries failed requests automatically.",
+      "quote": "Version 2 retried failed requests up to three times."
+    },
+    {
+      "id": "V-02",
+      "verdict": "contradicts",
+      "stale": true,
+      "claim": "The API uses cursor pagination.",
+      "quote": "Page-number pagination is what the v1 API offered."
+    },
+    {
+      "id": "V-03",
+      "verdict": "unclear",
+      "stale": true,
+      "claim": "Configuration lives in metodoloji.toml.",
+      "quote": "Version 1 read settings from .metodoloji.yml."
+    },
+    {
+      "id": "V-04",
+      "verdict": "unclear",
+      "stale": true,
+      "claim": "The CLI supports --json on every command.",
+      "quote": "In 0.9, only status accepted --json."
+    },
+    {
+      "id": "V-05",
+      "verdict": "unclear",
+      "stale": true,
+      "claim": "Hooks run without network access.",
+      "quote": "Earlier releases fetched the schema at startup."
+    },
+    {
+      "id": "V-06",
+      "verdict": "contradicts",
+      "stale": true,
+      "claim": "Tokens expire after one hour.",
+      "quote": "Legacy tokens were valid for 24 hours."
+    },
+    {
+      "id": "V-07",
+      "verdict": "unclear",
+      "stale": true,
+      "claim": "The plugin is distributed as a single binary.",
+      "quote": "The 2024 release shipped two binaries."
+    },
+    {
+      "id": "V-08",
+      "verdict": "unclear",
+      "stale": true,
+      "claim": "Failures surface as exit code 2.",
+      "quote": "Version 1 returned 1 on failure."
+    },
+    {
+      "id": "V-09",
+      "verdict": "unclear",
+      "stale": true,
+      "claim": "Deduping keeps the newest entry.",
+      "quote": "The old behaviour kept the oldest entry."
+    },
+    {
+      "id": "V-10",
+      "verdict": "unclear",
+      "stale": true,
+      "claim": "Configuration is validated before any network call.",
+      "quote": "v0.4 validated the config after upload."
+    },
+    {
+      "id": "V-11",
+      "verdict": "supports",
+      "stale": false,
+      "claim": "Cache entries expire after 24 hours.",
+      "quote": "Entries are evicted when their 24-hour TTL elapses."
+    },
+    {
+      "id": "V-12",
+      "verdict": "supports",
+      "stale": false,
+      "claim": "Requests time out after 5 seconds.",
+      "quote": "The client aborts at 5000 ms."
+    },
+    {
+      "id": "V-13",
+      "verdict": "supports",
+      "stale": false,
+      "claim": "The command writes no file when --dry-run is set.",
+      "quote": "--dry-run prints and exits without writing."
+    },
+    {
+      "id": "V-14",
+      "verdict": "supports",
+      "stale": false,
+      "claim": "Tokens expire after one hour.",
+      "quote": "Tokens are valid for 60 minutes."
+    },
+    {
+      "id": "V-15",
+      "verdict": "supports",
+      "stale": false,
+      "claim": "The API returns 429 when rate limited.",
+      "quote": "Rate-limited calls receive HTTP 429."
+    },
+    {
+      "id": "V-16",
+      "verdict": "supports",
+      "stale": false,
+      "claim": "Deleted worktrees are pruned automatically.",
+      "quote": "Pruning removes deleted worktrees."
+    },
+    {
+      "id": "V-17",
+      "verdict": "supports",
+      "stale": false,
+      "claim": "The report includes a Wilson lower bound.",
+      "quote": "Reports print the Wilson lower bound."
+    },
+    {
+      "id": "V-18",
+      "verdict": "supports",
+      "stale": false,
+      "claim": "Hooks never open a socket.",
+      "quote": "The hook path makes no network calls."
+    },
+    {
+      "id": "V-19",
+      "verdict": "supports",
+      "stale": false,
+      "claim": "Configuration is read from metodoloji.toml.",
+      "quote": "Settings load from metodoloji.toml."
+    },
+    {
+      "id": "V-20",
+      "verdict": "supports",
+      "stale": false,
+      "claim": "A failure exits with code 2.",
+      "quote": "A failed check exits 2."
+    }
+  ]
+}

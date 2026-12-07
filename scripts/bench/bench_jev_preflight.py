@@ -31,8 +31,7 @@ import jev_questions as q  # noqa: E402
 import jev_runtime as runtime  # noqa: E402
 
 DEFAULT_FIXTURES = ROOT / "scripts" / "bench" / "fixtures" / "jev" / "preflight.jsonl"
-DEFAULT_THRESHOLDS = {"recall": 0.80, "precision": 0.80, "fpr": 0.10,
-                      "order_swap": 0.90}
+DEFAULT_THRESHOLDS = {"recall": 0.80, "precision": 0.80, "fpr": 0.10}
 
 FIELD_FOR_QUESTION = {
     "theory_is_mechanism": "Theory",
@@ -181,25 +180,15 @@ def _confusion(pairs) -> dict:
 
 
 def order_swap_stability(entries, mode: str) -> float | None:
-    """Choice agreement when the option order is reversed on a second pass.
+    """Always None: the choice wire format has no option order to swap.
 
-    Synthetic/fixture replay is deterministic, so the shipped set reports 1.0
-    only when the fixture carries `answers_swapped`. Live mode does not perform
-    the second pass yet; None is reported (and is not claimed as met).
+    The System One API defines Choice criteria as a keyed map
+    (`{label: description}`, up to 255 labels) and rejects an `options` array.
+    JSON object order is not semantic, and `canonical_json` sorts keys before
+    hashing, so a reversed-option pass cannot be constructed. Reporting 1.0
+    would be a pass with no measurement behind it.
     """
-    if mode == "synthetic":
-        return 1.0
-    values = []
-    for entry in entries:
-        if entry["labels"].get("record_kind_fit") == "skip":
-            continue
-        first = (entry.get("answers") or {}).get("record_kind_fit")
-        second = (entry.get("answers_swapped") or {}).get("record_kind_fit")
-        if isinstance(first, dict) and isinstance(second, dict):
-            values.append(first.get("choice") == second.get("choice"))
-    if not values:
-        return None
-    return sum(values) / len(values)
+    return None
 
 
 def summarize(per_question: dict) -> dict:
@@ -403,13 +392,14 @@ def main(argv=None) -> int:
         return 3 if passed else 0
 
     order_swap = order_swap_stability(entries, mode)
+    order_swap_reason = ("choice criteria is a keyed map; the API has no "
+                         "option order to swap")
     checks = {
         "recall": (summary["macro_recall"], ">=", thresholds["recall"]),
         "precision": (summary["macro_precision"], ">=", thresholds["precision"]),
         "fpr": (summary["macro_fpr"], "<=", thresholds["fpr"]),
     }
-    if order_swap is not None:
-        checks["order_swap"] = (order_swap, ">=", thresholds.get("order_swap", 0.90))
+
     passed = all(value is not None and (
         value >= target if operator == ">=" else value <= target)
         for value, operator, target in checks.values())
@@ -422,6 +412,7 @@ def main(argv=None) -> int:
         "summary": summary,
         "order_swap_stability": order_swap,
         "order_swap_measured": order_swap is not None,
+        "order_swap_reason": order_swap_reason,
         "thresholds": thresholds,
         "checks": {name: {"value": value, "operator": operator,
                           "target": target}
@@ -439,7 +430,7 @@ def main(argv=None) -> int:
                   f"tn={row['tn']} fn={row['fn']})")
         print(f"  macro recall={summary['macro_recall']} "
               f"precision={summary['macro_precision']} fpr={summary['macro_fpr']}")
-        print(f"  order-swap stability={order_swap if order_swap is not None else 'not measured'}")
+        print("  order-swap stability=n/a — " + order_swap_reason)
         if mode == "synthetic":
             print("  SYNTHETIC — labels generated the answers; not evidence")
         print("  " + ("PASS" if passed else "BELOW THRESHOLD"))

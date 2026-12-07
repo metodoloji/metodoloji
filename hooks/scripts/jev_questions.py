@@ -18,7 +18,7 @@ SCHEMA_BUDGET = "metodoloji.jev-budget/v1"
 SCHEMA_FINDINGS = "metodoloji.findings/v1"
 
 # Bump on any change to an instruction, criterion, band, or signal code.
-PROMPT_VERSION = 3
+PROMPT_VERSION = 17
 
 NOUL = "noul"
 CHOICE = "choice"
@@ -45,8 +45,10 @@ SURFACES = {
         "phase": 3,
         "description": "independent severity and AC-evidence reading",
     },
-    "eval-grading": {"command": "grade", "phase": 4, "description": "reserved"},
-    "deferred-dedupe": {"command": "dedupe", "phase": 4, "description": "reserved"},
+    "eval-grading": {"command": "grade", "phase": 4,
+                     "description": "advisory pre-pass over an eval transcript and its expectations"},
+    "deferred-dedupe": {"command": "dedupe", "phase": 4,
+                        "description": "semantic duplicate candidates in the deferred-work ledger"},
     "external-claims": {
         "command": "check-source",
         "phase": 4,
@@ -309,8 +311,8 @@ QUESTION_SPECS = {
     # ── review-second-opinion ───────────────────────────────────────────
     "severity": _choice(
         "V-01", "review-second-opinion",
-        "What is the consequence for the artifact's main consumer if "
-        "finding.detail is true at finding.location?",
+        "For finding {subject}, what is the consequence for the artifact's "
+        "main consumer if finding.detail is true at finding.location?",
         ("low", "medium", "high"),
         {
             "low": "none or cosmetic",
@@ -328,7 +330,8 @@ QUESTION_SPECS = {
     ),
     "needs_human_intent": _noul(
         "V-02", "review-second-opinion",
-        "Can this finding be fixed without knowing the author's intent?",
+        "For finding {subject}, can this finding be fixed without knowing "
+        "the author's intent?",
         "the correct fix is unambiguous",
         "two reasonable fixes produce different behaviour",
         ("detail", "location"),
@@ -343,16 +346,18 @@ QUESTION_SPECS = {
     ),
     "evidence_supports_ac": _noul(
         "V-03", "review-second-opinion",
-        "Does finding.ac.evidence demonstrate the behaviour finding.ac.text "
-        "requires?",
+        "For finding {subject}, does finding.ac.evidence demonstrate the "
+        "behaviour finding.ac.text requires?",
         "the evidence exercises that behaviour",
         "only proves that a file, test, or screenshot exists",
         ("ac",),
         (
-            {"code": "ac_evidence_insufficient", "at": 0.70,
+            # Calibrated by E-259: sufficient evidence measured p <= 0.18,
+            # insufficient evidence p >= 0.35 on the 15 AC fixtures.
+            {"code": "ac_evidence_insufficient", "at": 0.35,
              "severity": "needs-review",
              "message": "AC evidence proves existence, not the behaviour"},
-            {"code": "ac_evidence_unclear", "at": 0.30, "severity": "advisory",
+            {"code": "ac_evidence_unclear", "at": 0.25, "severity": "advisory",
              "message": "AC evidence is only partly demonstrative"},
         ),
         skip="no-ac",
@@ -370,14 +375,79 @@ QUESTION_SPECS = {
         ),
         per_item="pair",
     ),
+    "same_work": _noul(
+        "V-05", "deferred-dedupe",
+        "Are deferred entries {subject} the same work?",
+        "one change would close both",
+        "different changes close them",
+        ("title",),
+        (
+            {"code": "duplicate_candidate", "at": 0.85, "severity": "advisory",
+             "message": "possible duplicate deferred item"},
+        ),
+        per_item="pair",
+    ),
+    "supports_claim": _noul(
+        "C-01", "external-claims",
+        "Does the quoted passage support the claim as stated?",
+        "the quote states or directly entails the claim",
+        "the quote is unrelated, weaker, or asserts something else",
+        ("claim", "quote"),
+        (
+            {"code": "source_supports", "at": 0.35, "severity": "advisory",
+             "message": "quote supports the claim"},
+        ),
+    ),
+    "describes_other_version": _noul(
+        "C-03", "external-claims",
+        "Does the quoted passage describe a different version or a superseded "
+        "behaviour than the claim names?",
+        "a different version, or behaviour the current release replaced",
+        "the same version, or explicitly version-independent behaviour",
+        ("claim", "quote"),
+        (
+            {"code": "source_stale", "at": 0.70, "severity": "advisory",
+             "message": "quote may describe a different or superseded version"},
+        ),
+    ),
+    "contradicts_claim": _noul(
+        "C-02", "external-claims",
+        "Does the quoted passage contradict the claim as stated?",
+        "the quote asserts the opposite of the claim",
+        "the quote is unrelated, weaker, or consistent with the claim",
+        ("claim", "quote"),
+        (
+            {"code": "source_contradicts", "at": 0.80,
+             "severity": "needs-review",
+             "message": "quote contradicts the claim"},
+        ),
+    ),
+    # ── eval-grading ─────────────────────────────────────────────────────
+    "expectation_result": _choice(
+        "G-01", "eval-grading",
+        "For expectation {subject}, does the transcript show the expectation "
+        "being met?",
+        ("pass", "fail", "unclear"),
+        {
+            "pass": "the transcript contains the required behaviour",
+            "fail": "the behaviour is absent or different",
+            "unclear": "the transcript does not show enough",
+        },
+        "disagreement",
+        (
+            {"code": "expectation_doubted", "at": 0.60, "severity": "advisory",
+             "message": "the reader doubts this expectation"},
+        ),
+        ("input", "expectation", "transcript", "artifacts"),
+    ),
 }
 
 # Keys reserved for phase 4; kept here so a surface cannot invent a new name.
 RESERVED_QUESTION_KEYS = (
-    "expectation_result",
+    # G-02 was built and retired: E-267 produced no positive, E-269 measured
+    # 0.30 with four strong assertions flagged weak. Do not re-add it to the
+    # request without a new held-out experiment.
     "would_wrong_output_pass",
-    "same_work",
-    "supports_claim",
     "source_type",
     "recency_relevant",
     "failure_class",

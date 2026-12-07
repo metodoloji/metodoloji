@@ -1,0 +1,149 @@
+{
+  "schema": "metodoloji.source-bench/v1",
+  "cases": [
+    {
+      "id": "S-01",
+      "verdict": "supports",
+      "claim": "Cache entries expire after 24 hours.",
+      "quote": "Entries are evicted when their 24-hour TTL elapses."
+    },
+    {
+      "id": "S-02",
+      "verdict": "supports",
+      "claim": "The CLI exits 4 on usage errors.",
+      "quote": "Usage mistakes return EXIT_USAGE (4)."
+    },
+    {
+      "id": "S-03",
+      "verdict": "supports",
+      "claim": "Retries stop after three attempts.",
+      "quote": "The loop gives up on the fourth try."
+    },
+    {
+      "id": "S-04",
+      "verdict": "supports",
+      "claim": "Configuration is read from docs/config.toml.",
+      "quote": "The loader opens docs/config.toml first."
+    },
+    {
+      "id": "S-05",
+      "verdict": "supports",
+      "claim": "The ledger is append-only.",
+      "quote": "Entries are never renumbered or rewritten; new ones are appended."
+    },
+    {
+      "id": "S-06",
+      "verdict": "supports",
+      "claim": "Tokens are redacted before egress.",
+      "quote": "Secrets are stripped from the payload before it leaves the process."
+    },
+    {
+      "id": "S-07",
+      "verdict": "supports",
+      "claim": "The cache key includes the prompt version.",
+      "quote": "Bumping PROMPT_VERSION invalidates every cache entry by construction."
+    },
+    {
+      "id": "S-08",
+      "verdict": "supports",
+      "claim": "Dedupe never closes entries.",
+      "quote": "A candidate pair is a question for the human, not a merge."
+    },
+    {
+      "id": "C-01",
+      "verdict": "contradicts",
+      "claim": "Cache entries expire after 24 hours.",
+      "quote": "Cache entries are kept indefinitely; there is no TTL."
+    },
+    {
+      "id": "C-02",
+      "verdict": "contradicts",
+      "claim": "The CLI exits 4 on usage errors.",
+      "quote": "Usage errors exit 0 so scripts can ignore them."
+    },
+    {
+      "id": "C-03",
+      "verdict": "contradicts",
+      "claim": "Retries stop after three attempts.",
+      "quote": "The retry loop is unbounded and runs until success."
+    },
+    {
+      "id": "C-04",
+      "verdict": "contradicts",
+      "claim": "Configuration is read from docs/config.toml.",
+      "quote": "Configuration is read only from environment variables."
+    },
+    {
+      "id": "C-05",
+      "verdict": "contradicts",
+      "claim": "The ledger is append-only.",
+      "quote": "The migration rewrites every entry in place."
+    },
+    {
+      "id": "C-06",
+      "verdict": "contradicts",
+      "claim": "Tokens are redacted before egress.",
+      "quote": "The raw payload, including secrets, is sent unchanged."
+    },
+    {
+      "id": "C-07",
+      "verdict": "contradicts",
+      "claim": "The cache key includes the prompt version.",
+      "quote": "The cache key ignores the prompt version entirely."
+    },
+    {
+      "id": "C-08",
+      "verdict": "contradicts",
+      "claim": "Dedupe never closes entries.",
+      "quote": "Dedupe automatically closes the older entry after a match."
+    },
+    {
+      "id": "U-01",
+      "verdict": "unclear",
+      "claim": "Cache entries expire after 24 hours.",
+      "quote": "Caching is described in the operations guide."
+    },
+    {
+      "id": "U-02",
+      "verdict": "unclear",
+      "claim": "The CLI exits 4 on usage errors.",
+      "quote": "The CLI has several exit codes."
+    },
+    {
+      "id": "U-03",
+      "verdict": "unclear",
+      "claim": "Retries stop after three attempts.",
+      "quote": "Retries are configurable."
+    },
+    {
+      "id": "U-04",
+      "verdict": "unclear",
+      "claim": "Configuration is read from docs/config.toml.",
+      "quote": "Configuration lives in TOML."
+    },
+    {
+      "id": "U-05",
+      "verdict": "unclear",
+      "claim": "The ledger is append-only.",
+      "quote": "The ledger is a markdown file."
+    },
+    {
+      "id": "U-06",
+      "verdict": "unclear",
+      "claim": "Tokens are redacted before egress.",
+      "quote": "Privacy is important to the team."
+    },
+    {
+      "id": "U-07",
+      "verdict": "unclear",
+      "claim": "The cache key includes the prompt version.",
+      "quote": "The cache is keyed by a hash."
+    },
+    {
+      "id": "U-08",
+      "verdict": "unclear",
+      "claim": "Dedupe never closes entries.",
+      "quote": "Dedupe is an advisory surface."
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "schema": "metodoloji.grade-bench/v1",
+  "cases": [
+    {
+      "id": "C-01",
+      "input": "Report the cache TTL and the file that implements it.",
+      "transcript": "The cache TTL is 24 hours, implemented in src/cache.py.",
+      "artifacts": ["report.md"],
+      "expectations": [
+        {"text": "The report names src/cache.py.", "result": "pass"},
+        {"text": "The report states the cache TTL as 12 hours.", "result": "fail"}
+      ]
+    },
+    {
+      "id": "C-02",
+      "input": "Run the suite and report its exact counts.",
+      "transcript": "42 tests passed, 0 failed.",
+      "artifacts": ["test-output.txt"],
+      "expectations": [
+        {"text": "The report states that 42 tests passed.", "result": "pass"},
+        {"text": "The report names a failing test called test_retry.", "result": "fail"}
+      ]
+    },
+    {
+      "id": "C-03",
+      "input": "Add the changelog entry for the release.",
+      "transcript": "Added a 2026-12-07 entry under Unreleased; it does not link an experiment record.",
+      "artifacts": ["CHANGELOG.md"],
+      "expectations": [
+        {"text": "The changelog entry is dated 2026-12-07.", "result": "pass"},
+        {"text": "The changelog entry links E-999.", "result": "fail"}
+      ]
+    },
+    {
+      "id": "C-04",
+      "input": "Review the diff and report blocking defects.",
+      "transcript": "One blocking defect at src/retry.py:42: the retry counter resets.",
+      "artifacts": ["review.md"],
+      "expectations": [
+        {"text": "The review names src/retry.py:42 as the location.", "result": "pass"},
+        {"text": "The review reports two blocking defects.", "result": "fail"}
+      ]
+    },
+    {
+      "id": "C-05",
+      "input": "Check the deferred-work entry after the fix.",
+      "transcript": "DW-104 still has status: open and does not name a fix commit.",
+      "artifacts": ["deferred-work.md"],
+      "expectations": [
+        {"text": "The entry DW-104 still has status open.", "result": "pass"},
+        {"text": "The entry names a fix commit.", "result": "fail"}
+      ]
+    },
+    {
+      "id": "C-06",
+      "input": "Write the experiment record for the measured speedup.",
+      "transcript": "The record states measured 0.91 against a 0.85 threshold; it omits the control command.",
+      "artifacts": ["docs/experiments/E-300.md"],
+      "expectations": [
+        {"text": "The record states the measured value 0.91.", "result": "pass"},
+        {"text": "The record names the control command.", "result": "fail"}
+      ]
+    },
+    {
+      "id": "C-07",
+      "input": "Check the external quote against the claim.",
+      "transcript": "The quote says 10 and the claim says 15, so the check reports a contradiction; the source type was not passed.",
+      "artifacts": ["source-check.json"],
+      "expectations": [
+        {"text": "The check reports a contradiction between 10 and 15.", "result": "pass"},
+        {"text": "The check reports the source type as spec.", "result": "fail"}
+      ]
+    },
+    {
+      "id": "C-08",
+      "input": "Run the method check and report its counts.",
+      "transcript": "The check finished with 0 issues and 19 warnings; it does not list an individual warning id.",
+      "artifacts": ["check.json"],
+      "expectations": [
+        {"text": "The check reports 19 warnings.", "result": "pass"},
+        {"text": "The check lists warning W-07.", "result": "fail"}
+      ]
+    },
+    {
+      "id": "C-09",
+      "input": "Read the plan and report its file count.",
+      "transcript": "The plan names three files: hooks/scripts/jev.py, jev_questions.py, and a bench.",
+      "artifacts": ["plan.md"],
+      "expectations": [
+        {"text": "The report states that the plan names three files.", "result": "pass"},
+        {"text": "The plan names hooks/engine/modules/guard.py.", "result": "fail"}
+      ]
+    },
+    {
+      "id": "C-10",
+      "input": "Inspect the patch and report its file count.",
+      "transcript": "The patch changes exactly two files and adds no test file.",
+      "artifacts": ["diff.patch"],
+      "expectations": [
+        {"text": "The report states that the patch changes exactly two files.", "result": "pass"},
+        {"text": "The report states that the patch adds a test file.", "result": "fail"}
+      ]
+    }
+  ]
+}

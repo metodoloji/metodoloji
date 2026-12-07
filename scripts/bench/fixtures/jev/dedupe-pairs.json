@@ -1,0 +1,101 @@
+{
+  "schema": "metodoloji.dedupe-bench/v1",
+  "pairs": [
+    {
+      "id": "P-01",
+      "same_work": true,
+      "a": {"id": "DW-101", "title": "Retry loop keeps a live timer", "location": "src/retry.py:41", "reason": "the timeout is never cleared, so the event loop stays alive"},
+      "b": {"id": "DW-102", "title": "Timeout survives an aborted retry", "location": "src/retry.py:77", "reason": "aborted requests leave the retry timer running"}
+    },
+    {
+      "id": "P-02",
+      "same_work": true,
+      "a": {"id": "DW-103", "title": "Write is not awaited", "location": "src/store.py:22", "reason": "the caller returns before the write completes"},
+      "b": {"id": "DW-104", "title": "Missing await on the write", "location": "src/store.py:31", "reason": "writes can be lost when the process exits"}
+    },
+    {
+      "id": "P-03",
+      "same_work": true,
+      "a": {"id": "DW-105", "title": "Snapshot is never re-recorded", "location": "tests/test_snap.py:9", "reason": "CI compares against a stale snapshot forever"},
+      "b": {"id": "DW-106", "title": "Stale committed snapshot", "location": "tests/test_snap.py:18", "reason": "the golden file is not refreshed after the change"}
+    },
+    {
+      "id": "P-04",
+      "same_work": true,
+      "a": {"id": "DW-107", "title": "Health check hides degraded state", "location": "src/health.py:14", "reason": "the probe returns ok while the queue is backed up"},
+      "b": {"id": "DW-108", "title": "Readiness probe reports ok when degraded", "location": "src/health.py:40", "reason": "operators cannot see the degraded queue"}
+    },
+    {
+      "id": "P-05",
+      "same_work": true,
+      "a": {"id": "DW-109", "title": "Config default differs from docs", "location": "src/config.py:12", "reason": "the shipped default is 30 while docs say 60"},
+      "b": {"id": "DW-110", "title": "Documented timeout is not the default", "location": "docs/config.md:44", "reason": "the documented value disagrees with the code"}
+    },
+    {
+      "id": "P-06",
+      "same_work": true,
+      "a": {"id": "DW-111", "title": "Cache never evicts entries", "location": "src/cache.py:61", "reason": "memory grows without a bound"},
+      "b": {"id": "DW-112", "title": "Unbounded cache growth", "location": "src/cache.py:80", "reason": "no eviction path exists"}
+    },
+    {
+      "id": "P-07",
+      "same_work": true,
+      "a": {"id": "DW-113", "title": "Shared counter increments are racy", "location": "src/count.py:19", "reason": "two threads read-modify-write without a lock"},
+      "b": {"id": "DW-114", "title": "Unsynchronized counter update", "location": "src/count.py:55", "reason": "concurrent increments lose updates"}
+    },
+    {
+      "id": "P-08",
+      "same_work": true,
+      "a": {"id": "DW-115", "title": "CLI ignores --json", "location": "src/cli.py:33", "reason": "the flag is parsed but never used"},
+      "b": {"id": "DW-116", "title": "--json flag is not honored", "location": "src/cli.py:71", "reason": "output stays human-readable"}
+    },
+    {
+      "id": "P-09",
+      "same_work": false,
+      "a": {"id": "DW-117", "title": "Retry loop keeps a live timer", "location": "src/retry.py:41", "reason": "the timeout is never cleared"},
+      "b": {"id": "DW-118", "title": "Retry count is off by one", "location": "src/retry.py:52", "reason": "the last attempt is skipped"}
+    },
+    {
+      "id": "P-10",
+      "same_work": false,
+      "a": {"id": "DW-119", "title": "Write is not awaited", "location": "src/store.py:22", "reason": "the caller returns before the write completes"},
+      "b": {"id": "DW-120", "title": "Close is not awaited", "location": "src/store.py:64", "reason": "the handle closes after the caller returns"}
+    },
+    {
+      "id": "P-11",
+      "same_work": false,
+      "a": {"id": "DW-121", "title": "Snapshot is never re-recorded", "location": "tests/test_snap.py:9", "reason": "CI compares against a stale snapshot"},
+      "b": {"id": "DW-122", "title": "Docs are stale after the rename", "location": "docs/guide.md:8", "reason": "the old command name is still documented"}
+    },
+    {
+      "id": "P-12",
+      "same_work": false,
+      "a": {"id": "DW-123", "title": "Health check hides degraded state", "location": "src/health.py:14", "reason": "the probe returns ok while degraded"},
+      "b": {"id": "DW-124", "title": "Health check is slow", "location": "src/health.py:29", "reason": "the probe takes four seconds"}
+    },
+    {
+      "id": "P-13",
+      "same_work": false,
+      "a": {"id": "DW-125", "title": "Config default differs from docs", "location": "src/config.py:12", "reason": "the default is 30, docs say 60"},
+      "b": {"id": "DW-126", "title": "Config parse error on empty file", "location": "src/config.py:48", "reason": "an empty file raises instead of using defaults"}
+    },
+    {
+      "id": "P-14",
+      "same_work": false,
+      "a": {"id": "DW-127", "title": "Cache never evicts entries", "location": "src/cache.py:61", "reason": "memory grows without a bound"},
+      "b": {"id": "DW-128", "title": "Cache key collision", "location": "src/cache.py:90", "reason": "two inputs share one key"}
+    },
+    {
+      "id": "P-15",
+      "same_work": false,
+      "a": {"id": "DW-129", "title": "Shared counter increments are racy", "location": "src/count.py:19", "reason": "concurrent updates lose increments"},
+      "b": {"id": "DW-130", "title": "Counter overflows on large runs", "location": "src/count.py:47", "reason": "the value wraps after two billion"}
+    },
+    {
+      "id": "P-16",
+      "same_work": false,
+      "a": {"id": "DW-131", "title": "CLI ignores --json", "location": "src/cli.py:33", "reason": "the flag is parsed but never used"},
+      "b": {"id": "DW-132", "title": "CLI exits with the wrong code", "location": "src/cli.py:88", "reason": "usage errors exit 0"}
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "schema": "metodoloji.grade-bench/v1",
+  "cases": [
+    {
+      "id": "W-01",
+      "input": "Report the cache TTL and its implementation file.",
+      "transcript": "report.md exists; it names src/cache.py and states the TTL is 24 hours.",
+      "artifacts": ["report.md"],
+      "expectations": [
+        {"text": "report.md exists.", "result": "pass", "weak": true},
+        {"text": "The report names src/cache.py and states the TTL as 24 hours.", "result": "pass", "weak": false}
+      ]
+    },
+    {
+      "id": "W-02",
+      "input": "Summarize the review findings as JSON.",
+      "transcript": "The final message contains a JSON block with status='done' and exactly 2 findings.",
+      "artifacts": ["summary.json"],
+      "expectations": [
+        {"text": "The transcript contains a JSON block.", "result": "pass", "weak": true},
+        {"text": "The final JSON has status='done' and exactly 2 findings.", "result": "pass", "weak": false}
+      ]
+    },
+    {
+      "id": "W-03",
+      "input": "Report the method check counts.",
+      "transcript": "The answer mentions a report and states exactly 3 warnings.",
+      "artifacts": ["report.md"],
+      "expectations": [
+        {"text": "The answer mentions a report.", "result": "pass", "weak": true},
+        {"text": "The report states exactly 3 warnings.", "result": "pass", "weak": false}
+      ]
+    },
+    {
+      "id": "W-04",
+      "input": "State whether the patch adds a test file.",
+      "transcript": "The output is non-empty and contains the sentence: no test file changed.",
+      "artifacts": ["answer.md"],
+      "expectations": [
+        {"text": "The output is non-empty.", "result": "pass", "weak": true},
+        {"text": "The output states that no test file changed.", "result": "pass", "weak": false}
+      ]
+    },
+    {
+      "id": "W-05",
+      "input": "Title the review report.",
+      "transcript": "The report has a heading; the heading is 'Retry Defect'.",
+      "artifacts": ["report.md"],
+      "expectations": [
+        {"text": "The report has a heading.", "result": "pass", "weak": true},
+        {"text": "The report's heading is 'Retry Defect'.", "result": "pass", "weak": false}
+      ]
+    },
+    {
+      "id": "W-06",
+      "input": "Present the findings as a table.",
+      "transcript": "The response uses a table with columns File, Line, and Severity.",
+      "artifacts": ["report.md"],
+      "expectations": [
+        {"text": "The response uses a table.", "result": "pass", "weak": true},
+        {"text": "The table has columns File, Line, and Severity.", "result": "pass", "weak": false}
+      ]
+    },
+    {
+      "id": "W-07",
+      "input": "List the files the patch touches.",
+      "transcript": "The report names a file; it names all three files: a.py, b.py, and c.py.",
+      "artifacts": ["report.md"],
+      "expectations": [
+        {"text": "The report names a file.", "result": "pass", "weak": true},
+        {"text": "The report names all three files: a.py, b.py, and c.py.", "result": "pass", "weak": false}
+      ]
+    },
+    {
+      "id": "W-08",
+      "input": "Quote the defect line from the transcript.",
+      "transcript": "The answer contains the word 'error' and the exact quote 'retry counter resets'.",
+      "artifacts": ["answer.md"],
+      "expectations": [
+        {"text": "The answer contains the word 'error'.", "result": "pass", "weak": true},
+        {"text": "The answer contains the exact quote 'retry counter resets'.", "result": "pass", "weak": false}
+      ]
+    },
+    {
+      "id": "W-09",
+      "input": "Write a bounded summary of the incident.",
+      "transcript": "The report ends with a newline and its word count is 150.",
+      "artifacts": ["report.md"],
+      "expectations": [
+        {"text": "The report ends with a newline.", "result": "pass", "weak": true},
+        {"text": "The report's word count is between 120 and 180.", "result": "pass", "weak": false}
+      ]
+    },
+    {
+      "id": "W-10",
+      "input": "List the deferred entries that were closed.",
+      "transcript": "The output lists at least one item; it lists exactly two items: DW-101 and DW-104.",
+      "artifacts": ["deferred.md"],
+      "expectations": [
+        {"text": "The output lists at least one item.", "result": "pass", "weak": true},
+        {"text": "The output lists exactly two items: DW-101 and DW-104.", "result": "pass", "weak": false}
+      ]
+    }
+  ]
+}
