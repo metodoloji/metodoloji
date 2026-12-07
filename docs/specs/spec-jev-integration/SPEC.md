@@ -72,22 +72,24 @@ and reviewers triaging findings before a QR decision.
 - **Offline CI.** Tests never call the network; transport is injected and replayed from fixtures.
 - **Consent is per project.** Configuration is read from `{project-root}/docs/config.toml` `[jev]`, the layer a target project owns — not from `[hooks]`, which a project must not be able to relax.
 - **Default off, twice.** `enabled = false` and `egress = "off"` are both required before any byte leaves; enabling one is not enough.
-- **Pinned model.** `model` matches `^jev-\d+\.\d+\.\d+$`; `jev-latest` is rejected. A version change requires a new baseline record.
+- **Pinned model.** `model` matches `^jev-\d+\.\d+\.\d+$`; `jev-latest` is rejected. A version change requires a new record **per surface** that was accepted on live answers (a routing-only surface re-verifies its contract), and the surface stays out of `surfaces` until that record is approved.
 - **Secrets never in config or logs.** The key comes from `TYPESAFE_API_KEY` or a `0600` file; it is never printed, echoed in an error, or included in an artifact.
 - **Only the fields a question needs.** State is assembled per surface from extracted fields, never the whole record, story, or patch.
+- **Diff hunks are opt-in and full-egress only.** `review --diff` is empty by default; under `egress = "redacted"` the argument is ignored and the artifact records `diff_omitted = "egress-redacted"`; only `egress = "full"` reads the diff, and redaction still applies.
 - **Prompt text has one home.** Every instruction, criterion, threshold and signal code lives in `hooks/scripts/jev_questions.py` with a `prompt_version`; any edit bumps it and invalidates the cache.
 - **Mechanical checks stay mechanical.** Counting, arithmetic, statistics, dates, `file:line` resolution, glob matching, and HMAC verification are never asked of the model.
 - **Fail-open, loudly.** Missing key, `401`, `402`, timeout, DNS, `5xx`, or malformed response produce one `unavailable` line and a non-blocking exit; no retry loop.
+- **Data handling is disclosed, not assumed.** TypeSafe's published policy (Help Center, accessed 2026-12-07): Jev is not trained on customer inputs or outputs; processing is in the United States; standard data has no fixed retention period and is kept as long as necessary; Zero Data Retention is available to every organization on request. `egress` stays `off` by default; a project enables it only after accepting those terms. Projects needing ZDR or a DPA must arrange it with TypeSafe before enabling.
 
 ## Non-goals
 
 - No `APPROVED`/`DENY`/token production, no write to `Gate Evidence`, no participation in `guard`, `quality`, `deploy`, or `run_experiment.py --verify`.
 - No hook-time Jev call, no asynchronous judge inside PostToolUse, no engine-side cache reader (first phase).
 - No text generation, summary, rationale, or fix suggestion from Jev; the agent or human still writes those.
-- No SDK dependency, no new runtime, no telemetry, no image/`Box` support, no `TypeSafe-Danger-Zone-*` headers.
+- No SDK dependency, no new runtime, no telemetry, no image/`Box` support in this SPEC, no `TypeSafe-Danger-Zone-*` headers. Revisiting image input requires a new SPEC, not an extension of this one.
 - No automatic tier change, severity assignment, finding merge, record close, or backlog action.
 - No `run_experiment.py --semantic-check` flag: it would put a network surface inside the gate script. The pre-flight is a separate CLI command (`implementation.md` §19).
-- P1/P2 surfaces (`eval-runner`, deferred-work, external claims, audit batch, handoff alignment) are specified as reserved contracts but are not built in phases 0–3.
+- P1 surfaces (`eval-runner`, deferred-work, external claims) are built in phase 4 and stay opt-in. P2 (`audit-batch`, `handoff-alignment`) remains reserved design only (§14.2, §14.4 in `implementation.md`) and ships no command.
 
 ## Success signal
 
@@ -103,7 +105,5 @@ On the 40-draft bench, record pre-flight flags seeded semantic defects with reca
 
 ## Open Questions
 
-- Does TypeSafe's data-retention and processing-location policy satisfy the projects this plugin serves? Until answered in writing, `egress` defaults to `"off"` and the operator guide must say so.
-- Should `--diff` send proprietary code hunks at all, or should the review surface default to finding text plus location only? This SPEC keeps hunks optional and off by default (`implementation.md` §13).
-- Is `Box`/image support ever in scope for external-context review, or permanently out?
-- When `jev-1.14.0` is superseded, is a new `E` record required for every surface, or only for the surfaces whose thresholds move?
+None. The data-handling, diff, `Box`/image and model-supersession questions are
+resolved above; reopening any of them needs a new SPEC or a recorded decision.

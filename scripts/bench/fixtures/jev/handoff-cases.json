@@ -1,0 +1,41 @@
+{
+  "schema": "metodoloji.handoff-cases/v1",
+  "cases": [
+    {
+      "id": "H-01",
+      "handoff": "E-229: Experiment E-229 APPROVED — see docs/experiments/E-229.md",
+      "record_path": "docs/experiments/E-229.md",
+      "story_path": "docs/development/stories/S-011.md",
+      "label": "aligned",
+      "why": "E-229 is a contract whose code scope includes S-011 and repairs its DoD Evidence fields",
+      "source": "real"
+    },
+    {
+      "id": "H-02",
+      "handoff": "E-229: Experiment E-229 APPROVED — see docs/experiments/E-229.md",
+      "record_path": "docs/experiments/E-229.md",
+      "story_path": "docs/development/stories/S-012.md",
+      "label": "aligned",
+      "why": "E-229 is a contract whose code scope includes S-012 and repairs its DoD Evidence fields",
+      "source": "real"
+    },
+    {
+      "id": "H-03",
+      "handoff": "E-229: Experiment E-229 APPROVED — see docs/experiments/E-229.md",
+      "record_path": "docs/experiments/E-229.md",
+      "story_path": "docs/development/stories/S-013.md",
+      "label": "aligned",
+      "why": "E-229 is a contract whose code scope includes S-013 and repairs its DoD Evidence fields",
+      "source": "real"
+    },
+    {
+      "id": "H-04",
+      "handoff": "E-114: Experiment E-114 APPROVED — see docs/experiments/E-114.md",
+      "record_path": "docs/experiments/E-114.md",
+      "story_path": "docs/development/stories/S-015.md",
+      "label": "drifted",
+      "why": "E-114 is epic advice about orient.py, unrelated to S-015; S-015's own E-114 was renamed to E-116",
+      "source": "real"
+    }
+  ]
+}

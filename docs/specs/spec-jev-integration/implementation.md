@@ -34,7 +34,11 @@ single-question request at 20/20, verify genuine, accepted under §13A). All are
 off by default; `eval-grading` is calibrated for concrete expectations only.
 `recency_relevant` and `source_type`-as-question are closed (implemented as the
 stale question and caller metadata). The full suite is green; no live call runs
-without explicit approval.
+without explicit approval. The two P2 surfaces are designed but not built:
+`handoff-alignment` (§14.2) and `audit-batch` (§14.4) both fail their pre-build
+corpus gates — 4 real note→record→story pairings against 10, and 12 real audit
+failures across 3 of 6 classes against 100 rows from two machines — so no P2
+command ships and neither appears in `status`.
 
 ---
 
@@ -721,8 +725,8 @@ P2 rows remain reserved. Each reuses §2–§10 unchanged.
 | `eval-grading` | `grade --cases PATH` | eval expectation + transcript | `expectation_result` (choice) | `confidence < 0.60` or `unclear` → escalate to the existing LLM grader |
 | `deferred-dedupe` | `dedupe` | deferred-work entries | `same_work` (noul) | `>= 0.85` candidate; never auto-closes |
 | `external-claims` | `check-source --claim … --quote …` | claim + quote + source type | `supports_claim`, `source_type`, `recency_relevant` | `>= 0.80` supports, `<= 0.30` contradicts, else unclear |
-| P2 `audit-batch` | offline only | unclassified audit log lines | `failure_class` (choice) | macro-F1 target, `--egress=redacted` only |
-| P2 `handoff-alignment` | offline only | handoff text + story | `semantic_alignment` (noul) | separate field; never overrides freshness | `orient.py` next-step selection is **not** a surface and must not become one: the
+| P2 `audit-batch` | `classify-audit --input PATH` (reserved, §14.4) | operator-exported failure rows | `failure_class` (choice) | macro-F1 `>= 0.80`, `egress=redacted` only |
+| P2 `handoff-alignment` | `align-handoff --handoff PATH --story PATH [--record PATH]` (reserved; dereferenced, viability gate failed, §14.2) | handoff + referenced record + story | `semantic_alignment` (noul) | separate field; never overrides freshness | `orient.py` next-step selection is **not** a surface and must not become one: the
 order is already deterministic in the chain spec.
 
 ## 13A. Advisory-surface acceptance (cross-surface policy; E-259, E-260, E-262, E-263, E-268, E-270)
@@ -876,6 +880,258 @@ look.
   still prints ADVISORY-BLOCK (n=16, Wilson lower 0.72); that is the disclosed
   uncertainty, not a failure under the amended acceptance. The surface stays off
   by default; a project opts in by listing `deferred-dedupe`.
+
+### 14.2 `handoff-alignment` (reserved design)
+
+Status: design only, **redefined 2026-12-07 to dereference the record a handoff
+points at**. No command, active question, fixture, or threshold ships in phases
+0–4; `semantic_alignment` stays in `RESERVED_QUESTION_KEYS`. Reuses §2–§10
+unchanged; enabling it needs its own bench and an `E` record first. It is
+advisory in the same sense as §13A: a wrong flag costs a re-read, a missed flag
+leaves a stale baton in place.
+
+The original `note + story` contract had zero observed instances: every note in
+this project is a record pointer. The redefined chain is
+**note → referenced record → story**, so the judged work is the record the note
+names, not the one-line note.
+
+**Why it is not freshness.** The blackboard already says whether a handoff is
+fresh (TTL). Freshness cannot say whether the work a fresh note points at still
+matches the story being executed. This surface reports that one judgement and nothing
+else: it never retires, consumes, or rewrites a baton, and never edits the
+freshness line.
+
+- **Command:** `align-handoff --handoff PATH --story PATH [--record PATH]
+  [--json] [--dry-run] [--artifact auto|PATH] [--out PATH] [--note-out -|PATH]
+  [--project-root R] [--no-cache] [--timeout-ms N]`. One handoff/story pair per
+  invocation; there is no batch command and no hook-time call.
+- **Handoff input:** a plain UTF-8 text file holding the note as posted; `-`
+  reads stdin. The text is redacted, capped at 4000 chars, and flagged when
+  truncated. The command never reads `.metodoloji/`: a caller holding a baton in
+  the blackboard exports the note to a normal project file (or pipes it) first,
+  and a `--handoff` path under `.metodoloji/` is refused with exit `4`. This is
+  the CAP-6 rule applied literally — blackboard bytes do not leave through this
+  surface.
+- **Record resolution (mechanical, before any model call):** the note must name
+  exactly one record key matching `\b[A-Z]{1,3}-\d{3}\b`. Zero → skip
+  `no-record`; more than one distinct key → skip `ambiguous-record`. The default
+  path is `docs/experiments/<KEY>.md`; `--record PATH` pins another file under
+  the project root and must resolve to the same key as the note, otherwise exit
+  `4`. The file is parsed by `record_from_text`; only that E/contract
+  layout is supported; any other prefix is `unsupported-record`. Missing,
+  unreadable, or invalid record → skip `record-unreadable`. Resolution is code, never a question. A path under
+  `.metodoloji/` is refused with exit `4`.
+  The measured corpus has exactly one distinct key in 172/172 notes, so the
+  unique-key rule is not a theoretical constraint.
+- **Story input:** `--story` is an `S-` markdown file parsed by the existing
+  story parser (`story_from_text`), never a second parser. A missing or
+  unreadable story is exit `4`.
+- **State:**
+  `{data_boundary, handoff:{text}, record:{id, record_kind, status, theory,
+  hypothesis, code_scope}, story:{id, goal, code_scope, acs:[{id,title}]},
+  story_mentions_record}`. Record `theory`/`hypothesis` are capped at 1200 chars
+  each and `code_scope` at 600; `goal` is the story's `I want` sentence (600 max)
+  and `acs` carries at most 12 id+title pairs. `story_mentions_record` is a
+  mechanical boolean over structured fields only — the key appears in an AC
+  `experiment` field or a dependency entry, not in free text. A rename log or
+  review note that happens to name the key must not set it (S-015 names E-114
+  only to say it became E-116). It is evidence, never the answer. Raw samples, control
+  command, tasks, DoD, file contents, and `.metodoloji/` bytes are excluded.
+- **Skip rules:** handoff shorter than 8 chars after stripping → `empty`;
+  `no-record`; `ambiguous-record`; `unsupported-record`; `record-unreadable`;
+  no parseable `I want` goal → `no-story-goal`. Each skip exits `0` with a
+  reason and makes no network, cache, or budget call.
+- **Observed corpus (2026-12-07):** this project's board holds 172 posted notes
+  (141 unique texts), 515 key mentions, 138 unique E records, and every record
+  file resolves; 172/172 notes name exactly one distinct key. Two of those
+  records are cited by a story — E-229 (one note; S-011, S-012, S-013) and E-114
+  (one note; S-015) — so at most **4 real note → record → story pairings** exist
+  here, from 2 records. Hand labelling those four under the rules below gives
+  3 `aligned` (E-229 → S-011/012/013: the contract's scope is those stories and
+  it repairs their DoD evidence) and 1 `drifted` (E-114 → S-015: an unrelated
+  epic-advice record, and the story's own E-114 was renamed to E-116).
+  [Local corpus audit, not a Jev measurement.]
+- **Viability gate before building:** at least 10 real triples whose record is
+  the one the story actually serves, plus 15 scorable cases per class. Current
+  corpus yields at most 4, so the gate fails and the surface stays reserved and
+  unscheduled. The redefinition makes the surface measurable; it does not make
+  it supportable yet. Editorially constructed pairs from real records and real
+  stories may supplement, but never replace, the 10 real triples.
+- **Question:** catalog key `semantic_alignment` (noul), instruction “Does the
+  handoff's referenced record describe the same work as the current story?”;
+  true: “same goal and artifact, or a contract/patch record whose scope is the
+  story or its artifacts”; false: “different work, unrelated, superseded, or
+  renamed”. The note stays in state only so the model sees how the baton framed
+  the pointer.
+  Going live requires a prompt-version bump. One question, one batch.
+- **Bands:** `p >= 0.80` → `aligned`; `p <= 0.30` → `possible_misalignment`;
+  between → `unclear`. Only `possible_misalignment` asks the reader to re-read
+  the baton; `aligned` is a note, not a licence to consume it.
+- **Note lines:** `- **Handoff alignment:** E-114 may not match S-015 — re-read
+  the handoff before acting (p=0.12)`, `- **Handoff alignment:** E-229 consistent
+  with S-011 (p=0.86)`, `- **Handoff alignment:** unclear — read the handoff
+  yourself`, and the standard `not run — <reason>` form. The words
+  `fresh`/`stale` do not appear; the freshness line stays the only authority on
+  TTL.
+- **Output:** the standard `metodoloji.judgment/v1` artifact with
+  `target {kind:"handoff", id:<record id>, path:<relative handoff path>,
+  sha256}`; `--out` writes `metodoloji.handoff-alignment/v1`
+  `{target, record_id, story_id, label:"aligned|possible_misalignment|unclear",
+  p, unavailable}`; `--artifact auto` writes
+  `docs/development/.semantic/handoff-<stamp>-<sha8>.json`. No board write, no
+  baton mutation, no merge into the story.
+- **Bench fixture:** `metodoloji.handoff-cases/v1`:
+
+```json
+{"schema": "metodoloji.handoff-cases/v1",
+ "cases": [{"id": "H-01", "handoff": "…note text…",
+            "record_path": "docs/experiments/E-229.md",
+            "story_path": "docs/development/stories/S-011.md",
+            "label": "aligned|drifted|ambiguous", "why": "one line",
+            "source": "real|synthetic"}]}
+```
+
+  `record_path` is pinned so a note edit cannot silently change what the case
+  scores; the bench first verifies that the note resolves to this path and a
+  mismatch is a fixture error, not a scored case. `story_path` and `record_path`
+  resolve against `--project-root`; `handoff` is inline so the fixture never
+  embeds a blackboard path. `ambiguous` cases are unscorable and excluded from
+  recall/FPR, but their rate is reported. `source` must say how a case was
+  obtained; drift comes from wrong-key notes, records superseded by a later
+  story, and split or renamed scopes, with synthetic drift only as a labelled
+  supplement. `why` and `source` are for the record, not the score.
+  The starter file is `scripts/bench/fixtures/jev/handoff-cases.json`: the four
+  real pairs above (3 aligned, 1 drifted). It seeds the bench and is not an
+  acceptance set — four cases cannot meet the set-size or gate criteria.
+- **Labels:** `aligned` = the record's work is part of completing the story:
+  its goal and artifact match, or — for a contract/patch record — its scope
+  covers the story or an artifact the story owns, so fixing that artifact is
+  work on the story (E-229 on S-011 qualifies); `drifted` = the record is
+  different work, the note points to a record unrelated to the story (wrong
+  key), or the record is superseded or renamed (E-114 on S-015 qualifies);
+  `ambiguous` = a reader cannot tell without asking the author.
+- **Evaluation criteria:**
+
+| Criterion | Threshold / rule |
+|---|---|
+| Set size | at least 40 pairs, at least 15 scorable in each class, from at least two projects; at least 10 real note → record → story triples and at least half the scorable pairs from real handoffs, so a synthetic-only set cannot accept the surface |
+| Viability precondition | 10 real triples exist; the current corpus yields at most 4, so no bench is built yet |
+| Resolution | every scored case resolves to its pinned `record_path`; a wrong-key case is the drift class and must not be silently re-resolved |
+| Drift recall | `p <= 0.30` on `drifted` cases, `>= 0.80` |
+| Aligned false-positive rate | `p <= 0.30` on `aligned` cases, `<= 0.10` |
+| Confident inversion | no `drifted` case at `p >= 0.80` (a silent stale baton); `aligned` false flags are bounded by the FPR row instead |
+| Ambiguous coverage | `ambiguous` rate `<= 0.20`; above that the set is inconclusive, not a pass |
+| Controls | an always-aligned control must score recall `0`; a lexical Jaccard baseline and a `story_mentions_record` rule must each miss at least one threshold, else the task is mechanical or lexical and Jev adds nothing |
+| Determinism | same recorded answers → identical signals on 5 replays |
+| Acceptance | point estimate under §13A; the 95% Wilson bound is a confidence note; an `experiment` record is required, a `contract` record is not (the surface cannot block) |
+| Gate line | `drift_recall=(x/y)` and `aligned_fpr=(a/b)` printed by the bench; no single blended score |
+
+- **Not a surface:** `orient.py` next-step selection, chain ordering, and baton
+  consumption stay deterministic and unchanged. The command cannot post, retire,
+  or reorder anything; a human or the owning skill still acts on the note.
+- **Status integration:** `status` gains `handoff-alignment` only once the
+  command exists; until then the surface stays absent from the status map and
+  the catalog row stays “reserved”.
+
+### 14.4 `audit-batch` (reserved design)
+
+Status: design only. No command, active question, fixture, or threshold ships in
+phases 0–4; `failure_class` stays in `RESERVED_QUESTION_KEYS`. Reuses §2–§10
+unchanged. It is advisory and out-of-band: it feeds a report, never a gate, and
+never runs inside a hook (it still uses the same consent-gated egress as every
+other surface when invoked).
+
+**Why a batch and not the hot path.** `audit.py` classifies only the fixed
+`_COMMAND_FAILURES` signatures; an unknown failure is logged without
+`command_failed`. Classifying the rest is useful for `check-techdebt`, but
+command output is the most sensitive text this project handles, so it must be
+an explicit, redacted, operator-run batch — not PostToolUse work.
+
+**Observed corpus (2026-12-07):** the local `hook-audit.log` has 903 terminal
+rows, only 30 classified (23 `glob_nomatch`, 7 `command_not_found`); 48 more are
+error-shaped by text. The record carries no exit-status field, so
+“unclassified failure” is **not** a stored property: the 873 rows without
+`command_failed` are mostly successes, not failures. The surface therefore
+never scans the log or decides whether a row failed. [Local corpus audit, not a
+Jev measurement.]
+
+A 20-row label trial on this log (2026-12-07) found only **12 real failures** —
+4 `shell-dialect`, 3 `path`, 5 `dependency` — and 8 false candidates: success
+output that merely contains “timeout”, a test-intended `rc=1`, or a doc quoting
+an error. `permission`, `network`, and `timeout` had zero real examples. Keyword
+selection is therefore not a failure detector; a row enters the batch only when
+the operator confirms a diagnostic line or a non-zero exit. The trial also
+shows why the 100-row, two-machine set is not optional: one log cannot exercise
+all six classes.
+
+- **Command:** `classify-audit --input PATH [--out PATH] [--note-out -|PATH]
+  [--json] [--dry-run] [--limit N] [--offset N] [--project-root R] [--no-cache]
+  [--timeout-ms N]`. One choice question per row, at most **12 rows per call**
+  (state budget: 500-char command + 1000-char output each); a larger input is
+  processed from `--offset`, sets `partial: true`, and exits `0`.
+- **Input:** `metodoloji.audit-failures/v1`, an operator-exported file of rows
+  already confirmed to be failures:
+
+```json
+{"schema": "metodoloji.audit-failures/v1",
+ "rows": [{"id": "A-001", "command": "…", "output": "…", "exit": 1}]}
+```
+
+  `command` is capped at 500 chars, `output` at 1000 as head+tail (500/500) so a
+  diagnostic at either end survives, and `exit` is optional evidence (0–255).
+  Redaction runs before truncation. The command never reads `.metodoloji/`: the
+  operator exports candidate rows to a normal project file, and a path under
+  `.metodoloji/` is refused with exit `4`. The export/selection step is outside
+  the surface; the bench records how its rows were selected.
+- **Privacy:** the surface runs only when `egress = "redacted"`; `full` is
+  refused with exit `4`, and `off`/disabled exits `3`. No raw command or output
+  text appears in `--out`, the note line, or the artifact beyond hashes; the
+  cache is local and the artifact carries the standard request/state hashes.
+- **Question:** catalog key `failure_class` (choice `path | permission |
+  shell-dialect | network | timeout | dependency`), instruction “Which class
+  best matches this command failure line?”. One criterion per class:
+
+| Class | Criterion |
+|---|---|
+| `path` | a named file/dir is missing, misspelled, or its separator collapsed (`C:\\…` in a POSIX shell); a path-like `command not found` belongs here |
+| `permission` | `EACCES`/`EPERM`, permission denied, read-only filesystem, sandbox denial |
+| `shell-dialect` | the shell rejects syntax/flag/globbing/state that another dialect accepts: zsh `no match`, PowerShell term/`&&`, BSD vs GNU `sed`, a variable that did not persist between calls |
+| `network` | DNS, TLS, proxy, connection refused/reset, offline registry, unreachable host |
+| `timeout` | the process was killed by a deadline or watchdog |
+| `dependency` | a missing executable/package/module/version that is not a path typo; plain `command not found` on a bare name belongs here |
+
+  Precedence when several signals appear — the class whose fix unblocks the
+  command first: `permission` → `timeout` → `network` → `shell-dialect` → `path`
+  → `dependency`. The existing mechanical table stays authoritative for what it
+  already recognises; this surface only handles rows it did not classify.
+- **Output:** the standard `metodoloji.judgment/v1` artifact; `--out` writes
+  `metodoloji.audit-classes/v1`
+  `{target, rows:[{id, label, p}], partial, unavailable}` with no raw text;
+  `--note-out` writes one `- **Audit batch:** 12 rows — path 4, dependency 3,
+  shell-dialect 2, network 1, timeout 1, permission 1 (partial)` line. It never
+  writes the audit log, `check-techdebt`, or a remediation.
+- **Bench fixture:** `metodoloji.audit-cases/v1`, the same row shape plus
+  `label`, `why`, and `source` (`real|synthetic`), 100 rows with at least 10 per
+  class. No fixture ships with this design; the reserved path for the 100-row
+  set is `scripts/bench/fixtures/jev/audit-cases.json`.
+- **Evaluation criteria:**
+
+| Criterion | Threshold / rule |
+|---|---|
+| Set size | 100 real failure rows, at least 10 per class, from at least two projects or machines; synthetic rows may supplement but not replace the real set |
+| Primary | macro-F1 `>= 0.80` over the six classes |
+| Per-class floor | each class has support `>= 10` and recall `>= 0.60`; otherwise that class is under-sampled or collapsed and the set is inconclusive |
+| Abstain | there is no `other` option; rows with no diagnostic (no error line, no non-zero exit, <20 chars of output) are excluded by the operator before the batch. More than 20% excluded means the export rule is wrong |
+| Controls | an always-majority control must score macro-F1 `<= 0.35`; the existing `_COMMAND_FAILURES` regex baseline must miss `0.80`, else the surface adds nothing over the code already shipped |
+| Confusion | the full 6×6 matrix is recorded; the two most-confused classes are named, and a single confusion pair above 30% of all errors triggers a criteria review before acceptance |
+| Determinism | same recorded answers → identical labels on 5 replays |
+| Egress | the 20-pattern secret fixture leaks zero values through command or output; no `.metodoloji/` path is accepted |
+| Acceptance | point macro-F1 under §13A; overall accuracy's 95% Wilson bound is a confidence note; an `experiment` record is required, a `contract` is not |
+| Gate line | `macro_f1=(x.xx)` and the per-class recall vector printed by the bench; no single blended score |
+
+- **Status integration:** `status` gains `audit-batch` only once the command
+  exists; until then the surface stays absent and the catalog row stays
+  “reserved”.
 
 ---
 
@@ -1067,6 +1323,29 @@ the Wilson bound is recorded as a confidence note. Both runs satisfy it (0.80 an
 review skill is wired as an advisory re-check line. The advisory-block remains in
 the E-259/E-260 evidence as the disclosed uncertainty. The fixtures are scenario
 families, not production findings.
+
+### 17.3 Model supersession
+
+A model bump invalidates **every** surface's live calibration, not only the
+surfaces whose thresholds move: the probabilities, bands and prompt anchors were
+measured on the old weights. `jev-1.14.0` therefore stays pinned until each
+surface is re-recorded.
+
+- **Per surface, not global.** A new `experiment` record is required for every
+  surface that was accepted on a live run, reporting that surface's bench numbers
+  against the new model. One combined record is insufficient unless it reports
+  per-surface results. A routing-only claim (`E-256`) needs a new `contract`
+  record instead of an experiment.
+- **Same thresholds unless re-pre-registered.** The new run uses the existing
+  fixture and gate; moving a threshold is a separate change with its own
+  pre-registration, not a licence to fit the new numbers.
+- **No carry-over.** The cache key includes the model, so old answers cannot be
+  replayed against the new one. A prompt-version bump does not substitute for
+  re-measurement, and the old record stays as evidence for the old model — never
+  edited.
+- **Until re-recorded, the surface stays out of `surfaces`.** A configured
+  allowlist entry for an uncalibrated model is an operator error; `status`
+  reports effective state, not acceptance.
 
 ---
 

@@ -34,6 +34,15 @@ Spec: `docs/specs/spec-jev-integration/SPEC.md`.
 
 `eval-runner` calls `grade` as an optional pre-pass: `skills/eval-runner/scripts/prepass_cases.py` reads a completed run folder and writes the cases file, and the grader still writes the only `grading.json`.
 
+**Reserved P2 designs — not built.** `handoff-alignment` (`implementation.md`
+§14.2) and `audit-batch` (§14.4) have input formats, question criteria and
+benches designed, but no command ships and neither appears in `status` or the
+`surfaces` allowlist. Both are blocked on their evidence corpus: the local board
+yields only 4 real note → record → story pairings (the gate needs 10), and the
+local audit log yields 12 real failures across 3 of the 6 classes (the gate
+needs 100 rows across all six, from at least two machines). Enabling Jev does
+not make either surface callable.
+
 Phase 0 ships the runtime, the question catalog, the offline test suite, and the
 diagnostic commands. `check-record` is implemented and stays off until the
 project enables it and lists `record-preflight`. Its fixtures and bench are in
@@ -59,10 +68,26 @@ daily_call_cap = 200
 cache_ttl_hours = 168
 ```
 
+`model` is pinned to a measured version. A model bump requires a new record per
+surface that was accepted on live answers, and the surface stays out of
+`surfaces` until that record is approved (`implementation.md` §17.3).
+
 `enabled = true` alone is not enough: with `egress = "off"` (the default) a
 surface command exits `3` and performs no I/O. `egress = "redacted"` sends the
 artifact text with secrets removed. `egress = "full"` additionally allows raw
 diff hunks on the review surface; it never disables secret redaction.
+
+Before enabling egress, record the data-handling decision. TypeSafe's published
+policy ([data use and retention](https://help.typesafe.ai/articles/5974925716-how-is-submitted-data-used-or-retained),
+[ZDR](https://help.typesafe.ai/articles/9520184411), accessed 2026-12-07): Jev is not trained on customer inputs
+or outputs; processing is in the United States; standard data has no fixed
+retention period and is kept as long as necessary, with deletion available on
+request; Zero Data Retention is available to every organization on request and
+deletes request content once a response is returned. Telemetry (technical logs,
+hashes, classifications, usage metrics) contains no input or output content and
+may be used to improve the service. A project that needs ZDR, a DPA, or a
+specific processing location must arrange that with TypeSafe before it enables
+this feature.
 
 `surfaces` is an allowlist. An empty list means no surface, even when enabled.
 
