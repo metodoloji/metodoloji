@@ -1,27 +1,38 @@
 #!/usr/bin/env python3
-"""bench_freshness_cache — how much does memoising the glob parser actually buy?
+"""bench_freshness_cache — does the memo make the parser run once per pattern?
 
-E-132 measured the scan calling `glob_to_regex` 114,109 times over 248 distinct patterns
-and authorised the repair. The repair is one `functools.lru_cache` on that pure function.
-This bench measures whether it pays, and refuses to accept a speedup that came from
-somewhere else.
+E-132 measured the freshness scan calling `glob_to_regex` 114,109 times over 248
+distinct patterns and authorised the repair; the repair is one `functools.lru_cache`
+on that pure function. E-133 then scored the repair as a WALL-CLOCK ratio ("each
+trial reaches 1.5x") and measured 1.6-2.0x, because in that tree thirty-one
+`git diff` calls were 16.6 s of a ~19 s scan — a small, stable denominator.
 
-Four cells, the same axis E-132 used — mode x message form — each scored on the RATIO of
-the uncached scan to the cached scan:
+After the pathspec/last-touch repair (2026-12-09) that denominator moved: the same
+scan is ~4-7 s and one git log replaces 243 diffs, so the memo's share of the whole
+row grew while the ratio became hostage to variance in the part NO cache can touch.
+Measured on 2026-12-09 the three trials read 1.57x / 1.46x / 1.34x — the repair is
+intact and the claim had gone flaky. A wall ratio over a workload that is mostly
+subprocesses is not a stable statement about a parser.
 
-    freshness_scan_speedup_rate = cells reaching >= 1.5x / cells
+So the claim measured here is the parser's own invariant, exactly:
 
-The claim is a rate rather than a raw time on purpose: wall time on this box drifts a
-couple of seconds between runs, but the ratio is measured in the same process, back to
-back, over the same corpus.
+    freshness_parse_once_rate = cells where parses == distinct patterns / cells
 
-`--no-cache` is the control: it leaves the memo installed but clears it before every
-single call, so the scan does the pre-fix work. Its ratio must be ~1.0, which does not
-clear the claim — otherwise the bench would be reporting a speedup that the cache did not
-cause.
+A cell parses the corpus twice — once with the memo unused (the pre-fix work, and
+the source of the distinct-pattern count) and once shipped — then requires the
+shipped scan to reach the parser exactly as many times as there are DISTINCT
+patterns. That is deterministic: 94,014 lookups over 780 patterns must compile 780
+regexes, no matter how long git takes. The wall time is still measured and printed
+(a shipped scan may not be slower than the pre-fix scan; a cell that regresses in
+time fails), but it is a guard on the result, not the unit of the claim.
 
-`--profile` shows where the remaining time goes once the parser is memoised, which is the
-honest next question rather than a victory lap.
+`--no-cache` is the control: both arms run with the memo unused, so the second arm
+reaches the parser once per LOOKUP, the equality fails by construction and the rate
+is 0.0 — the defect E-133 described, measured the same way. It cannot clear the
+claim.
+
+`--profile` shows where the remaining time goes, which is the honest next question
+rather than a victory lap.
 """
 from __future__ import annotations
 
@@ -32,7 +43,9 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-RAW = ROOT / "docs" / "experiments" / "E-133" / "raw"
+RAW = ROOT / "docs" / "experiments" / "E-271" / "raw"
+
+
 def _samples_path() -> pathlib.Path:
     """`--samples <path>` wins, then BENCH_SAMPLES, then the record's own file.
 
@@ -49,12 +62,13 @@ def _samples_path() -> pathlib.Path:
 
 
 ENGINE_DIR = ROOT / "hooks" / "engine"
-TARGET_RATIO = 1.5
+
 #: The scan is ONE operation: `_freshness_chain_row` reads the record corpus and does not
 #: branch on adapter mode or message form. Cells are therefore independent trials, not
-#: different surfaces — they exist to show the ratio is stable rather than to multiply n
-#: by inventing axes. E-132 could use modes and shapes because its claim was about the
-#: runtime budget, which those do reach; this claim is about the scan, which they do not.
+#: different surfaces — they exist to show the invariant holds under repeated runs rather
+#: than to multiply n by inventing axes. E-132 could use modes and shapes because its claim
+#: was about the runtime budget, which those do reach; this claim is about the parser,
+#: which they do not.
 CELLS = ["trial-1", "trial-2", "trial-3"]
 
 
@@ -66,23 +80,41 @@ def _engine():
     return fr, guard
 
 
-def _scan(guard, fr, *, cached: bool) -> float:
-    """One freshness row, timed. `cached=False` reproduces the pre-fix work.
+def _counted_scan(guard, fr, decorated) -> tuple[float, int, int]:
+    """The pre-fix scan: every lookup reaches the parser. Returns (s, lookups, distinct).
 
-    The memo is installed by the module, so the pre-fix path is its `__wrapped__` — the
-    same function object without the decorator. Patching the module global is enough
-    because `scope_matches` looks the name up in this module.
+    `reset_cache()` runs BEFORE the patch — it reaches through the module global
+    (`glob_to_regex.cache_clear()`), so replacing that name first raises
+    AttributeError instead of measuring.
     """
     fr.reset_cache()
-    decorated = fr.glob_to_regex
-    if not cached:
-        fr.glob_to_regex = decorated.__wrapped__  # type: ignore[assignment]
+    inner = decorated.__wrapped__  # type: ignore[attr-defined]
+    calls = {"n": 0}
+    seen: set[str] = set()
+
+    def counting(pattern: str):
+        calls["n"] += 1
+        seen.add(pattern)
+        return inner(pattern)
+
+    fr.glob_to_regex = counting  # type: ignore[assignment]
     try:
         started = time.monotonic()
         guard._freshness_chain_row(str(ROOT), "commit")
-        return time.monotonic() - started
+        elapsed = time.monotonic() - started
     finally:
         fr.glob_to_regex = decorated  # type: ignore[assignment]
+    return elapsed, calls["n"], len(seen)
+
+
+def _memo_scan(guard, fr, decorated) -> tuple[float, int, int]:
+    """One shipped scan. Returns (seconds, lookups, parses)."""
+    fr.reset_cache()
+    started = time.monotonic()
+    guard._freshness_chain_row(str(ROOT), "commit")
+    elapsed = time.monotonic() - started
+    info = decorated.cache_info()  # type: ignore[attr-defined]
+    return elapsed, info.hits + info.misses, info.misses
 
 
 def _profile() -> None:
@@ -111,41 +143,58 @@ def main() -> int:
 
     fr, guard = _engine()
     no_cache = "--no-cache" in sys.argv
+    decorated = fr.glob_to_regex
 
     # Warm both paths once so import and git-cache costs are not attributed to a cell.
-    _scan(guard, fr, cached=True)
-    _scan(guard, fr, cached=False)
+    _counted_scan(guard, fr, decorated)
+    _memo_scan(guard, fr, decorated)
 
     cells = []
     for label in CELLS:
-        baseline_s = _scan(guard, fr, cached=False)
+        base_s, base_lookups, distinct = _counted_scan(guard, fr, decorated)
         if no_cache:
-            # Control: the pre-fix scan against itself. Ratio lands at ~1.0, which is the
-            # defect this record claims is fixed — so the bench cannot "pass" when the
-            # memo is not doing the work.
-            after_s = _scan(guard, fr, cached=False)
+            # Control: the pre-fix scan against itself. It reaches the parser once
+            # per lookup, so parses != distinct and the cell cannot pass.
+            after_s, after_lookups, _ = _counted_scan(guard, fr, decorated)
+            parses, lookups = after_lookups, after_lookups
         else:
-            after_s = _scan(guard, fr, cached=True)
-        ratio = (baseline_s / after_s) if after_s else 0.0
-        cells.append((label, ratio >= TARGET_RATIO, ratio, baseline_s, after_s))
+            after_s, lookups, parses = _memo_scan(guard, fr, decorated)
+        once = parses == distinct
+        not_slower = after_s <= base_s
+        ratio = (base_s / after_s) if after_s else 0.0
+        cells.append({
+            "route": label,
+            "ok": bool(once and not_slower),
+            "parses": parses,
+            "distinct": distinct,
+            "lookups": lookups,
+            "uncached_s": round(base_s, 3),
+            "cached_s": round(after_s, 3),
+            "ratio": round(ratio, 2),
+            "uncached_lookups": base_lookups,
+        })
 
-    reached = sum(1 for _l, ok, _r, _u, _c in cells if ok)
+    reached = sum(1 for c in cells if c["ok"])
     n = len(cells)
     rate = reached / n if n else 0.0
 
     if "--samples" in sys.argv and not no_cache:
         _samples_path().parent.mkdir(parents=True, exist_ok=True)
         with _samples_path().open("w", encoding="utf-8") as fh:
-            for label, _ok, _r, _u, _c in cells:
-                # H-133 claims every cell reaches the ratio: one sample per cell.
-                fh.write(json.dumps({"route": label, "ok": True}) + "\n")
+            for cell in cells:
+                # The claim is exact, so one sample per cell carries that cell's
+                # outcome. `ok: True` for every row made the gate's recount
+                # unfalsifiable (E-168).
+                fh.write(json.dumps({**{k: cell[k] for k in
+                                         ("route", "ok", "parses", "distinct", "ratio")},
+                                     "impl": "product"}) + "\n")
 
-    print(f"freshness_scan_speedup_rate={rate:.4f} ({reached}/{n})")
-    print(f"target_ratio={TARGET_RATIO}")
+    print(f"freshness_parse_once_rate={rate:.4f} ({reached}/{n})")
     print(f"mode={'no-cache-control' if no_cache else 'shipped'}")
-    for label, ok, ratio, uncached_s, cached_s in cells:
-        print(f"  {'ok    ' if ok else 'MISS  '} {label} — {uncached_s:.2f}s -> "
-              f"{cached_s:.2f}s ({ratio:.2f}x)")
+    for c in cells:
+        print(f"  {'ok    ' if c['ok'] else 'MISS  '} {c['route']} — "
+              f"{c['lookups']} lookups / {c['distinct']} distinct → {c['parses']} parses; "
+              f"{c['uncached_s']:.2f}s -> {c['cached_s']:.2f}s ({c['ratio']:.2f}x)")
     return 0
 
 

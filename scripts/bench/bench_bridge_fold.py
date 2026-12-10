@@ -70,12 +70,32 @@ def _resolve_at(script: pathlib.Path, skill: pathlib.Path, cwd: pathlib.Path) ->
         return {"__error__": "not JSON", "stdout": r.stdout[:200]}
 
 
+def _legacy_rel_in(rev: str, filename: str) -> str:
+    """The retired home's path for `filename` at `rev`, derived from the archive.
+
+    The directory was called `metodoloji/` when this bench was written and
+    `bmad/` in this history; a spelled-out name made `git show` fail and the
+    control arm crash instead of measuring.
+    """
+    listing = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "-r", "--name-only", rev],
+                             capture_output=True, text=True, encoding="utf-8",
+                             stdin=subprocess.DEVNULL)
+    if listing.returncode != 0:
+        raise RuntimeError(f"cannot list {rev}: {listing.stderr[:160]}")
+    hits = [line for line in listing.stdout.splitlines()
+            if line.endswith(f"/scripts/{filename}") and not line.startswith("hooks/")]
+    if not hits:
+        raise RuntimeError(f"{rev} ships no */scripts/{filename}")
+    return hits[0]
+
+
 def _prefix_resolver() -> pathlib.Path:
+    rel = _legacy_rel_in(PREFIX_REV, "resolve_customization.py")
     out = subprocess.run(
-        ["git", "-C", str(ROOT), "show", f"{PREFIX_REV}:metodoloji/scripts/resolve_customization.py"],
+        ["git", "-C", str(ROOT), "show", f"{PREFIX_REV}:{rel}"],
         capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
     if out.returncode != 0:
-        raise RuntimeError(f"cannot read {PREFIX_REV}:metodoloji/scripts/resolve_customization.py")
+        raise RuntimeError(f"cannot read {PREFIX_REV}:{rel}")
     tmp = pathlib.Path(tempfile.mkdtemp()) / "resolve_customization.py"
     tmp.write_text(out.stdout, encoding="utf-8")
     return tmp
@@ -117,9 +137,18 @@ def _case_every_skill_unchanged() -> tuple[bool, str]:
                 return (False, f"cannot archive {rev}: {out.stderr[:120]!r}")
             subprocess.run(["tar", "-x", "-C", str(dest)], input=out.stdout, check=True)
         old_reader = base / "pre_fold_resolver.py"
-        # One line on purpose: the retired-tree probe strips `git … "show"` lines,
-        # so the historical path must sit on the same line as the invocation.
-        old_reader.write_text(subprocess.run(["git", "-C", str(ROOT), "show", f"{PRE_FOLD_REV}:metodoloji/scripts/resolve_customization.py"], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL).stdout, encoding="utf-8")
+        # The reader's pre-fold HOME is derived from the archive, never spelled:
+        # the retired tree was called `metodoloji/` when this bench was written
+        # and `bmad/` in this history, and a hardcoded name made `git show`
+        # return empty — an empty resolver, so all 48 skills "drifted" and the
+        # bench reported 3/4 on a fold that was value-preserving. One line on
+        # purpose: the retired-tree probe strips `git … "show"` lines, so the
+        # historical path must sit on the same line as the invocation.
+        try:
+            rel = _legacy_rel_in(PRE_FOLD_REV, "resolve_customization.py")
+        except RuntimeError as exc:
+            return (False, str(exc))
+        old_reader.write_text(subprocess.run(["git", "-C", str(ROOT), "show", f"{PRE_FOLD_REV}:{rel}"], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL).stdout, encoding="utf-8")
         new_reader = post / "hooks" / "engine" / "resolve_customization.py"
         drift = []
         for skill in sorted(p for p in (pre / "skills").iterdir() if p.is_dir()):

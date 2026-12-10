@@ -235,6 +235,14 @@ from hooks.workflow import (advisory as advisory_mod, engine,  # noqa: E402
 
 # Pre-fix delivery semantics: the read surfaces carried no evidence dimension,
 # so a completed stage could only arrive as satisfied. See the module docstring.
+# Every aggregate this bench prints is a defect or control-FAILURE count (the
+# docstring's Trial verdicts list: `…_rate` = the defect, `…_control_rate` = its
+# paired control answering wrongly). 0.0 is the claim on all sixteen, so the
+# runner must read lower as better. Without this declaration `run_all.py` took
+# the last line as the summary and demanded 1.0 — reporting a perfect measurement
+# as red on every CI run.
+BENCH_VERDICT = "all-lower"
+
 BASELINE = False
 
 _ARTIFACT = "logs/analysis.md"

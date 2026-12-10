@@ -23,6 +23,11 @@ import jev_runtime as runtime  # noqa: E402
 
 FIXTURE_DIR = ROOT / "scripts" / "bench" / "fixtures" / "jev"
 DEFAULT_FIXTURES = FIXTURE_DIR / "dedupe-pairs.json"
+# Without an answer set the bench scores an empty map (0.5) — red for a reason
+# no record ever claimed. E-262 approved this fixture at 0.94.
+BENCH_ARGS = ["--answers", "scripts/bench/fixtures/jev/dedupe-answers-v3.jsonl"]
+BENCH_SELF_JUDGED = True
+
 DEFAULT_THRESHOLDS = {"duplicate_accuracy": 0.85}
 BAND = 0.85
 

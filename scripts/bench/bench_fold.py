@@ -20,14 +20,20 @@ the intended shift, and nothing else may shift with it.
 The baseline fixture is captured from the PRE-move tree, so the comparison is
 against the old binaries rather than a description of them.
 
-`--broken` is the control arm: `git archive 2a20300` restores the last tree
-that shipped `metodoloji/` into a temp root and the SAME probes run against it. Six
-must fail there — the tree ships `metodoloji/`, its digest names the old catalog,
-`hooks.workflow` does not exist, the tests sit at their old paths, the catalogs
-live under `metodoloji/_config/`, and live files spell the retired paths. Three
-(CLI output, shim equivalence, free-zone containment) cannot discriminate by
-construction: the baseline was captured from that very tree. The arm prints
-which stayed green and why, so the asymmetry is reported, not hidden.
+`--broken` is the control arm: `git archive 2a20300` restores the pre-move tree
+(`bmad/` — the layout this move retires) into a temp root and the SAME probes run
+against it. Six must fail there: the digest names the old catalog, `hooks.workflow`
+does not exist, the engine shim is absent, the tests sit at their old paths, the
+catalog still lives under the pre-move `_config/`, and the boundary comparison has
+no far side to compare against. Three stay green on the old tree by construction
+("no metodoloji/ tree", free-zone containment, no live spelling) and the arm
+prints which, so the asymmetry is reported rather than hidden.
+
+Every question about the layout is answered by `_home()`. That is not tidiness: this
+instrument read 7/9 on 2026-12-09 with both failures produced by itself — a
+hand-written pair of homes in `_builtin_dir()` (so the `bmad/` tree was probed with
+a spec path that did not exist) and a hand-written alternation in the hint
+normalizer (so the same hint compared unequal across the move).
 """
 
 from __future__ import annotations
@@ -48,7 +54,9 @@ _REPO = pathlib.Path(__file__).resolve().parents[2]
 # tree instead of asserting what it would have said.
 ROOT = _REPO
 BASELINE = _REPO / "scripts" / "bench" / "fixtures" / "fold-baseline.json"
-PREFIX_REV = "2a20300"  # the E-148 commit: the last tree that shipped metodoloji/
+PREFIX_REV = "2a20300"  # the E-148 commit: the last tree that shipped bmad/ (the
+                        # layout E-149 retires; the docstring's "metodoloji/" is the
+                        # older name of the same in-tree plugin home)
 MOVE_REV = "47177ae"    # E-149 itself: the tree on the far side of the move
 
 def _scripts_home() -> pathlib.Path:
@@ -105,16 +113,45 @@ def _home() -> pathlib.Path:
     for cand in (_scripts_home(), _legacy_home() / "scripts"):
         if (cand / "orient.py").is_file():
             return cand
+    for cand in sorted(ROOT.glob("*/scripts")):
+        if (cand / "orient.py").is_file():
+            return cand
     raise SystemExit("no CLI home found: neither hooks/scripts/orient.py "
                      "nor metodoloji/scripts/orient.py exists")
 
+def _home_rel() -> str:
+    """The CLI home's path relative to ROOT — the tree's own layout, not a list.
+
+    `_home()` already answers "where do the CLIs live" for `hooks/scripts`,
+    `metodoloji/scripts` and the older `bmad/scripts`. Anything that needs to
+    RECOGNISE a path into that home has to ask the same question. The
+    normalizer below spelled the answer as the alternation `(?:metodoloji|hooks)`,
+    so a `bmad/scripts/…` hint stayed absolute while the post-move hint was
+    rewritten to `<root>/` — and the same string then read as CLI drift across
+    the move. Measured 2026-12-09: `bench_fold` was 7/9 and BOTH failures were
+    artifacts of homes hardcoded in the instrument, not changes in any CLI.
+    """
+    return _home().relative_to(ROOT).as_posix()
+
+
 def _builtin_dir() -> pathlib.Path:
-    """Where the builtin specs live — either home, whichever the tree has."""
+    """Where the builtin specs live — derived from where the CLIs live.
+
+    The CLIs and their builtin specs move together: `hooks/scripts` ↔
+    `hooks/workflow/builtin`, `bmad/scripts` ↔ `bmad/workflow/builtin`. This used
+    to try a hand-written pair of layouts and return `hooks/…` as a FALLBACK
+    when neither existed, so on the pre-move tree it handed `workflow.py` a spec
+    path that did not exist — the CLI exited 1 with an empty stderr and the
+    probe reported "CLI drift" for a surface that never changed.
+    """
+    sibling = _home().parent / "workflow" / "builtin"
+    if sibling.is_dir():
+        return sibling
     for cand in (ROOT / "hooks" / "workflow" / "builtin",
                  ROOT / "metodoloji" / "workflow" / "builtin"):
         if cand.is_dir():
             return cand
-    return ROOT / "hooks" / "workflow" / "builtin"
+    return sibling
 
 def _run(script: pathlib.Path, *args: str, cwd: pathlib.Path | None = None) -> dict:
     r = subprocess.run(
@@ -166,8 +203,18 @@ def _normalize(digest, proj: pathlib.Path | None = None):
         text = json.dumps(d, ensure_ascii=False).replace(str(proj), "<proj>")
         d = json.loads(text)
     if isinstance(d.get("next_steps"), list):
-        d["next_steps"] = [re.sub(r"python3 \S+/(?:metodoloji|hooks)/scripts/", "python3 <root>/", s)
-                           for s in d["next_steps"]]
+        # The home segment is erased, not compared: the move RELOCATES it
+        # (`bmad/scripts/` → `hooks/scripts/`), so a hint that still names its
+        # own home is unchanged behaviour. Which segment that is comes from the
+        # tree (`_home_rel`), never from a list of known homes — that mismatch
+        # is what made the same string read as drift on one side only.
+        home = _home_rel()
+        d["next_steps"] = [
+            re.sub(rf"python3 \S+/{re.escape(home)}/", "python3 <plugin-home>/", s)
+            for s in d["next_steps"]]
+        # Erasing the home would also hide a hint that names a script which does
+        # not exist, so that half is measured on the RAW answer instead
+        # (`_unresolved_hints`).
     # The catalog is the ONE file the move relocates under a path a digest
     # prints. Its location is expected to change; that it still names a file
     # that exists is checked separately (_case_catalog_path_exists).
@@ -314,14 +361,56 @@ def _boundary_drift() -> tuple[list[str], list[str], int, int]:
     return cli_drift, skill_drift, len(skills), len(cli_keys)
 
 
+_HINT_CMD_RE = re.compile(r"python3 ([^\s`'\"]+)")
+
+
+def _unresolved_hints(tree: pathlib.Path) -> list[str]:
+    """Hints that tell the user to run a script the tree does not ship.
+
+    A move relocates files, and the one thing it can silently break is a printed
+    path: the answer still looks like a normal hint and the command it names
+    cannot run. This is measured on the RAW `next_steps` of the tree, because the
+    comparison normalizes the home segment away (it legitimately changes).
+    """
+    global ROOT
+    was = ROOT
+    ROOT = tree
+    try:
+        raw = _json(_home() / "orient.py", "--json", "--project-root", str(_project()))
+    finally:
+        ROOT = was
+    broken = []
+    for step in raw.get("next_steps") or []:
+        if not isinstance(step, str):
+            continue
+        for match in _HINT_CMD_RE.finditer(step):
+            target = match.group(1).rstrip(".,;:)")
+            if not pathlib.Path(target).is_file():
+                broken.append(step.replace(str(tree), "<root>")[:160])
+    return broken
+
+
 def _case_clis_unchanged() -> tuple[bool, str]:
     """Every CLI reproduces its pre-move output, measured at the move's boundary."""
     if BROKEN:
         return (False, "control does not discriminate: this arm IS the pre-move tree")
     cli_drift, skill_drift, n_skills, n_cli = _boundary_drift()
-    if cli_drift or skill_drift:
-        return (False, f"CLI drift {cli_drift}; skill drift {skill_drift[:6]}")
-    return (True, f"{n_skills} skills + {n_cli} CLI surfaces identical across the move")
+    # The other half of the same claim: a hint must name a script that exists in
+    # the tree that prints it. The boundary comparison erases the home segment
+    # (it legitimately moves), so a broken hint is invisible there — this is
+    # where "the answer is the same" is checked to still be an ANSWER.
+    broken = {}
+    for label, tree in (("pre-move", _archive(PREFIX_REV)),
+                        ("post-move", _archive(MOVE_REV)),
+                        ("shipped", _REPO)):
+        hits = _unresolved_hints(tree)
+        if hits:
+            broken[label] = hits
+    if cli_drift or skill_drift or broken:
+        return (False, f"CLI drift {cli_drift}; skill drift {skill_drift[:6]}; "
+                       f"unrunnable hint {broken}")
+    return (True, f"{n_skills} skills + {n_cli} CLI surfaces identical across the move; "
+                  f"every printed command resolves")
 
 def _case_catalog_path_exists() -> tuple[bool, str]:
     """The digest names the catalog it actually read, and that file exists."""
@@ -410,25 +499,69 @@ def _case_tests_moved() -> tuple[bool, str]:
         return (False, "pyproject testpaths still lists metodoloji/tests")
     return (True, f"{len(expected)} tests at their new path; testpaths matches")
 
+def _catalog_of(tree: pathlib.Path) -> pathlib.Path | None:
+    """The catalog a tree's OWN reader names, resolved inside that tree.
+
+    The baseline fixture recorded `_config/help.csv`, a name that exists in
+    neither the pre-move nor the shipped tree (the catalog was `bmad-help.csv`
+    then and `help.csv` now). Asking the reader makes the case measure the file
+    each tree actually carries instead of a name captured one era ago.
+    """
+    global ROOT
+    was = ROOT
+    ROOT = tree
+    try:
+        named = (_capture().get("catalog_path") or "")
+    finally:
+        ROOT = was
+    named = str(named).replace("<root>", str(tree))
+    return pathlib.Path(named) if named else None
+
+
+def _single_named(tree: pathlib.Path, basename: str) -> pathlib.Path | None:
+    """The one file with this basename in a tree, whichever directory holds it."""
+    found = [p for p in tree.rglob(basename) if ".git" not in p.parts]
+    return found[0] if len(found) == 1 else None
+
+
 def _case_catalogs() -> tuple[bool, str]:
-    """Catalog data survived; the three dead module-help files are gone."""
-    help_csv = ROOT / "skills" / "help" / "references" / "help.csv"
-    manifest = ROOT / "skills" / "skill-manifest.csv"
-    missing = [str(p.relative_to(ROOT)) for p in (help_csv, manifest) if not p.is_file()]
-    if missing:
-        return (False, f"missing: {missing}")
-    want = json.loads(BASELINE.read_text(encoding="utf-8"))
-    for rel, path in (("_config/help.csv", help_csv),
-                      ("_config/skill-manifest.csv", manifest)):
-        if want["inventory"].get(rel) != _sha(path):
-            return (False, f"{rel} content changed by the move")
+    """Catalog data survived the move; the pre-move home does not ship a copy."""
+    pre_tree, post_tree = _archive(PREFIX_REV), _archive(MOVE_REV)
+    lanes = []
+    for basename in ("help.csv", "bmad-help.csv", "skill-manifest.csv"):
+        pre, post = _single_named(pre_tree, basename), _single_named(post_tree, basename)
+        if pre and post:
+            lanes.append((basename, pre, post))
+    if len(lanes) < 2:
+        return (False, "the boundary trees do not both carry the catalog + manifest")
+    # 1. Bytes across the boundary — the move relocates a file, never edits it.
+    for basename, pre, post in lanes:
+        if _sha(pre) != _sha(post):
+            return (False, f"{basename} content changed by the move")
+    # 2. The tree under measurement must not still ship the PRE-move home: a copy
+    #    left behind is the duplicate this case exists to catch, and it is also
+    #    the only reading of the claim that discriminates on the old tree.
+    pre_catalog = _catalog_of(pre_tree)
+    if pre_catalog is None:
+        return (False, "the pre-move reader names no catalog to locate the home")
+    old_home = pre_catalog.parent.relative_to(pre_tree)
+    stale = sorted(p.relative_to(ROOT).as_posix()
+                   for p in (ROOT / old_home).glob("*.csv")) \
+        if (ROOT / old_home).is_dir() else []
+    if stale:
+        return (False, f"the pre-move catalog home still ships: {stale[:4]}")
+    # 3. And the shipped tree must still name a catalog that exists.
+    shipped = _catalog_of(ROOT)
+    if not shipped or not shipped.is_file():
+        return (False, f"the shipped tree names no catalog ({shipped})")
     dead = [str(p.relative_to(ROOT)) for p in
             (ROOT / "metodoloji" / "bmb" / "module-help.csv",
              ROOT / "metodoloji" / "bmm" / "module-help.csv",
              ROOT / "metodoloji" / "core" / "module-help.csv") if p.exists()]
     if dead:
         return (False, f"stale duplicates still ship: {dead}")
-    return (True, "2 catalogs byte-identical; 3 stale module-help files gone")
+    names = ", ".join(name for name, _p, _q in lanes)
+    return (True, f"{names} byte-identical across the move; no pre-move home left")
 
 def _case_free_zone_contained() -> tuple[bool, str]:
     """No path outside the moved set changed its free/gated verdict.

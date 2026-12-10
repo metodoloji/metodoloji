@@ -1532,3 +1532,44 @@ def test_samples_newer_than_scoped_code_are_accepted(tmp_path):
     old = time.time() - 600
     os.utime(code, (old, old))
     assert gate._scope_mtime_refusal(str(tmp_path), "src/**", time.time(), "s.jsonl") == ""
+
+
+def test_forged_hash_message_names_the_components_it_checked(tmp_path, monkeypatch, capsys):
+    """A refusal must not assert a cause it never tested.
+
+    Twelve live records declare no amendments and re-derive from the genesis
+    chain, yet the verifier said "the plan (amendments) changed after approval".
+    Their Planned Files lines had been rewritten by a rename commit — an operator
+    following the old message hunts for an amendment that was never made.
+    """
+    monkeypatch.setenv("METODOLOJI_GATE_KEY", "test-secret")
+    plan = _plan_module()
+    rec = _draft_with_plan(tmp_path, eid="E-202", planned="src/a.py, src/b.py")
+    text = rec.read_text(encoding="utf-8")
+    lines = text.splitlines(keepends=False)
+    cmd = "run x"
+    tok = gate.gate_token("fake_accuracy >= 0.90", 1.0, "E-202", b"test-secret",
+                          cmd, "none", plan.final_plan_hash(text))
+    for label, value in (
+            ("- **Raw Results:**", "measured=1.0; n=40"),
+            ("- **Uncertainty:**", "none (adequate)"),
+            ("- **Metric:**", "consistent"),
+            ("- **Measurement Command:**", cmd),
+            ("- **Decision:**", "APPROVED — H-001: measured=1.0 >= threshold=0.90"),
+            ("- **Gate Evidence:**",
+             f'measured=1.0 claim="fake_accuracy >= 0.90" {tok}'),
+            ("- **Next Step:**", "Proceed to Code"),
+            ("- **Status:**", "completed"),
+            ("- **Final Plan Hash:**", plan.final_plan_hash(text))):
+        lines = gate.upsert(lines, label, value)
+    rec.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert gate.verify(str(rec)) == 0
+    # A rename commit rewrites the planned set without touching amendments.
+    lines = gate.upsert(rec.read_text(encoding="utf-8").splitlines(keepends=False),
+                        "- **Planned Files:**", "src/renamed.py")
+    rec.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert gate.verify(str(rec)) == 1
+    out = capsys.readouterr().out
+    assert "no amendment" in out
+    assert "planned file(s)" in out
+    assert "(amendments) changed after approval" not in out

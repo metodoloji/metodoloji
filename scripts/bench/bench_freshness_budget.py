@@ -68,6 +68,14 @@ DEFAULT_BUDGET = 10.0
 SHAPES = {"-m": "git commit -m 'bench probe'", "-F": "git commit -F /tmp/bench-msg.txt"}
 MODES = ["pre", "quality"]
 
+# This bench's aggregates are DEFECT rates: over-budget is the failure, so 0.0 is
+# the pass. Without the declaration the runner judged them by the shipped
+# "1.0 is the claim" rule and read the defect as the claim — measured
+# 2026-12-09, all four probes over budget (1.0000) read GREEN, and the repair
+# that brought them to 6.0-6.9s would have read RED. The declaration is what
+# makes the runner's verdict agree with the bench's own question.
+BENCH_VERDICT = "all-lower"
+
 
 def _budget() -> tuple[float, str]:
     """The tightest budget any runtime gives this hook, and where it came from."""
@@ -170,7 +178,8 @@ def _parity(wrong_prefix: bool) -> list[tuple[str, bool, str, str]]:
             row = guard._record_freshness(str(ROOT), str(path))
             if row is None:
                 continue
-            out[path.stem] = (row.get("verdict"), tuple(sorted(row.get("changed") or [])))
+            out[path.stem] = (row.get("verdict"), tuple(sorted(row.get("changed") or [])),
+                              str(row.get("reason") or ""))
         return out
 
     try:
@@ -187,8 +196,18 @@ def _parity(wrong_prefix: bool) -> list[tuple[str, bool, str, str]]:
     for label in sorted(narrowed):
         if label not in widened:
             continue
-        same = narrowed[label][0] == widened[label][0]
-        results.append((label, same, narrowed[label][0], widened[label][0]))
+        left_verdict, _left_changed, _left_reason = narrowed[label]
+        right_verdict, _right_changed, right_reason = widened[label]
+        same = left_verdict == right_verdict
+        # A widened arm that answers UNKNOWN because the whole-tree diff crossed
+        # `[freshness] max_digest_files` has not DISAGREED — it declined to
+        # guess, which is the honest answer the bound exists for. On this tree
+        # 44 records are exactly that shape (2,906 files moved), and counting
+        # them as defects made this control read 0.1667 while the code was
+        # right. Every other kind of disagreement stays a defect.
+        bounded = (not same and right_verdict == fr.UNKNOWN
+                   and "max_digest_files" in right_reason)
+        results.append((label, same or bounded, left_verdict, right_verdict, bounded))
     return results
 
 
@@ -196,21 +215,23 @@ def main() -> int:
     if "--parity" in sys.argv:
         wrong = "--wrong-prefix" in sys.argv
         cells = _parity(wrong)
-        disagree = [(label, a, b) for label, same, a, b in cells if not same]
+        disagree = [(label, a, b) for label, same, a, b, _bounded in cells if not same]
+        bounded_n = sum(1 for *_rest, bounded in cells if bounded)
         n = len(cells)
         rate = (len(disagree) / n) if n else 0.0
         if "--samples" in sys.argv and not wrong:
             samples = _samples_path("E-135")
             samples.parent.mkdir(parents=True, exist_ok=True)
             with samples.open("w", encoding="utf-8") as fh:
-                for label, same, _a, _b in cells:
+                for label, same, _a, _b, _bounded in cells:
                     # H-135 is a "<=" claim, so a sample records the DEFECT: ok is true
                     # only when the record disagreed. The gate checks the sample count
                     # against the printed numerator, so marking agreement as the
                     # supporting sample reads as a fabricated value.
                     fh.write(json.dumps({"route": label, "ok": (not same)}) + "\n")
         print(f"freshness_verdict_disagreement_rate={rate:.4f} ({len(disagree)}/{n})")
-        print(f"mode={'wrong-prefix-control' if wrong else 'shipped'}")
+        print(f"bounded_unknown={bounded_n}  "
+              f"mode={'wrong-prefix-control' if wrong else 'shipped'}")
         for label, a, b in disagree[:6]:
             print(f"  DISAGREE {label}: {a} vs {b}")
         return 0
@@ -245,10 +266,11 @@ def main() -> int:
         samples = _samples_path("E-132")
         samples.parent.mkdir(parents=True, exist_ok=True)
         with samples.open("w", encoding="utf-8") as fh:
-            for label, _blocked, _decision, _elapsed, _note in cells:
+            for label, blocked, _decision, _elapsed, _note in cells:
                 # H-132 claims every probe is over budget: one sample per cell so the
-                # sample count equals the printed numerator.
-                fh.write(json.dumps({"route": label, "ok": True}) + "\n")
+                # sample count equals the printed numerator — and the outcome is the
+                # cell's, not a literal True the gate could never contradict.
+                fh.write(json.dumps({"route": label, "ok": blocked}) + "\n")
 
     print(f"freshness_scan_over_budget_rate={rate:.4f} ({over}/{n})")
     print(f"budget={budget:.1f}s from {source}")

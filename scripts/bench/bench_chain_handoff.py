@@ -287,6 +287,16 @@ def _case_documented_cli_form_works() -> tuple[bool, str]:
                          if expands else f"evidence argv did not expand: {argv[:3]}")
 
 
+def _canonical(story_id: str) -> str:
+    """The one id reader's spelling for a story id (never a local copy)."""
+    sys.path.insert(0, str(ROOT / "hooks" / "engine"))
+    try:
+        from modules.state import canonical_record_id
+    finally:
+        sys.path.remove(str(ROOT / "hooks" / "engine"))
+    return canonical_record_id(story_id)
+
+
 def _case_two_runs_coexist() -> tuple[bool, str]:
     """One run per story, so two stories share no state and no spec snapshot."""
     tree = _tree()
@@ -301,7 +311,13 @@ def _case_two_runs_coexist() -> tuple[bool, str]:
                 return False, f"{sid} create refused: {proc.stdout[:160]}"
         runs = _json(_cli(tree, "list", project=proj)).get("runs", [])
         slugs = {r.get("slug") for r in runs}
-        return slugs == {"S-001", "S-002"}, f"runs: {sorted(slugs)}"
+        # The run key is the story's CANONICAL id (E-074/E-170: one id reader),
+        # so `--slug S-001` opens run `S-1`. Comparing against the literal
+        # spelling the probe typed read 16/17 for a spelling rule that had been
+        # unified elsewhere; the claim is "two runs, two units", not "the file
+        # name is echoed back".
+        want = {_canonical("S-001"), _canonical("S-002")}
+        return slugs == want, f"runs: {sorted(slugs)} (canonical {sorted(want)})"
 
 
 def _case_stub_records_fail() -> tuple[bool, str]:

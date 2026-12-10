@@ -121,6 +121,108 @@ def _declaration_covers(names: set[str], story_key: str, story_stem: str) -> boo
     # A bare `S-060` declaration covers `S-060-scope-guard-hermeticity.md`.
     return any(story_stem.lower().startswith(f"{n}-") for n in names)
 
+def _story_units(root: str) -> dict:
+    """Index story records by the ONE work unit each identity names.
+
+    A generated methodology record and the native story it mirrors are ONE
+    work unit — in either layout: an `S-NNN.md` story under
+    `docs/development/stories`, or an Option A native draft under
+    `docs/development/native` whose only runnable id is the record's. The
+    record's `| Native Story |` declaration names the story; the run is keyed
+    on the native id when it has one, otherwise on the record's id, while the
+    native story always owns the unit's lifecycle (status/tier).
+
+    Two surfaces decide that identity — the session offer and
+    `workflow.py adopt` — and a second copy of the rule is how they drift
+    (E-008/E-062/E-252). Matching goes through `_declaration_covers`, so a bare
+    `S-013` covers `S-013-title.md` exactly as in the commit and QR gates.
+
+    Returns:
+      entries: runnable records only — `[(path, text, canonical_id, is_record)]`
+      unit_of: `{alias: run_id}` for every id AND stem, lowercase
+      unit_ids: `{run_id: {every alias naming it}}` (native draft aliases too)
+      unit_entry: `{run_id: (path, text, key, is_record)}` — the lifecycle file
+    """
+    from . import guard as _guard
+    from . import state as _state
+
+    all_entries: list[tuple[pathlib.Path, str, str, bool]] = []
+    for path in _iter_story_files(root):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        sid = _state.record_id_of_stem(path.stem)
+        key = sid or _story_key_of(text, path)
+        if not key:
+            continue
+        all_entries.append((path, text, key, _guard._is_methodology_record(text)))
+
+    # A run can only be keyed on a record id; native drafts are lifecycle
+    # sources, never runnable identities of their own.
+    entries = [e for e in all_entries if _state.record_id_of_stem(e[0].stem)]
+
+    def aliases(entry) -> set[str]:
+        names = {entry[0].stem.lower(), entry[2].lower()}
+        # A native story also names its own key (`- **Story key:** 1-1-slug`)
+        # and a QR may declare that spelling. Without the alias a QR naming the
+        # key covered the native through the forward hop but still denied the
+        # record beside it — one unit, one spelling short.
+        m = _guard._STORY_KEY_FIELD_RE.search(entry[1])
+        if m:
+            names.add(m.group(1).strip().lower())
+        return names
+
+    def native_for(names: set[str]):
+        for entry in all_entries:
+            if entry[3]:
+                continue
+            if _declaration_covers(names, entry[2], entry[0].stem):
+                return entry
+        return None
+
+    unit_of: dict[str, str] = {}
+    unit_ids: dict[str, set[str]] = {}
+    unit_entry: dict[str, tuple] = {}
+
+    # Mirror records onto their native unit FIRST, so a record alias can never
+    # be left pointing at the record itself and then shadowed by setdefault.
+    for entry in entries:
+        if not entry[3]:
+            continue
+        target = native_for(_declared_story_names(entry[1]))
+        if target is None:
+            run_id = entry[2]
+            lifecycle = entry
+            names = aliases(entry)
+        else:
+            target_id = _state.record_id_of_stem(target[0].stem)
+            # An S-native story names the run; an Option A native draft has no
+            # record id, so the record that mirrors it stays the run identity
+            # while the draft owns the lifecycle.
+            run_id = target_id or entry[2]
+            lifecycle = target
+            names = aliases(entry) | aliases(target)
+        uid = run_id.lower()
+        unit_entry[uid] = lifecycle
+        unit_ids.setdefault(uid, set()).update(names)
+        for alias in names:
+            unit_of[alias] = run_id
+
+    # Everything not mirrored is its own unit: a native story, or a record
+    # whose declaration names no file (an orphan record still needs a unit).
+    for entry in entries:
+        if unit_of.get(entry[2].lower()) not in (None, entry[2]):
+            continue
+        uid = entry[2].lower()
+        unit_entry.setdefault(uid, entry)
+        unit_ids.setdefault(uid, set()).update(aliases(entry))
+        for alias in aliases(entry):
+            unit_of.setdefault(alias, entry[2])
+
+    return {"entries": entries, "unit_of": unit_of,
+            "unit_ids": unit_ids, "unit_entry": unit_entry}
+
 def _record_covers_story(text: str, path: pathlib.Path, story_key: str,
                          story_stem: str) -> bool:
     """A record covers a story when it DECLARES it or its identity names it.
@@ -189,43 +291,70 @@ def _story_paths_for_keys(root: str, keys: "list[str]") -> dict[str, str]:
                 found[key] = story_file.as_posix()
     return found
 
-def _methodology_mirror_map(root: str) -> dict[str, str]:
-    """Native story name -> the methodology record key that mirrors it.
+def _unit_id_for(unit_of: dict[str, str], story_key: str, stem: str) -> str:
+    """Resolve a story to its work unit by any identity it is known under.
 
-    A generated record names its native story in its own ``| Native Story |``
-    row (read by ``_declared_story_names``), so the link is readable without
-    guessing. Keys are both the declared key and its path stem, lowercased.
-    E-032: the commit gate read this link only native -> record; a QR covering
-    the record left the mirrored native story looking unrecorded.
+    ``_story_key_of`` prefers a story's declared ``Story key`` — a Turkish slug
+    for the native stories cloud-mail ships — while ``_story_units`` keys the
+    unit on the file's ``S-NNN`` id. Looking up only the declared key split the
+    pair apart and false-denied four done stories, so try both spellings and
+    their canonical ids.
     """
-    from . import guard as _guard
-    _declared_story_names = _guard._declared_story_names
-    _is_methodology_record = _guard._is_methodology_record
-    pathlib = _guard.pathlib
+    from . import state as _state
+    for candidate in (story_key, stem):
+        for spelling in (candidate.lower(),
+                         _state.canonical_record_id(candidate).lower()):
+            run_id = unit_of.get(spelling)
+            if run_id is not None:
+                return run_id
+    return story_key
+
+def _methodology_mirror_map(root: str) -> dict[str, str]:
+    """Native story alias -> the methodology record key that mirrors it.
+
+    A convenience view over `_story_units`: every alias a unit is known by
+    (native stem, canonical id, record id) maps to the record that mirrors it.
+    The gates read `_story_units` directly so that a QR naming EITHER spelling
+    covers the pair; this map remains for callers that need the record side.
+
+    E-032: the commit gate originally read this link only native -> record, so
+    a QR covering the record left the mirrored native story looking unrecorded.
+    """
+    units = _story_units(root)
+    record_of_unit: dict[str, str] = {}
+    for entry in units["entries"]:
+        if not entry[3]:
+            continue
+        unit_id = units["unit_of"].get(entry[2].lower(), entry[2])
+        record_of_unit.setdefault(unit_id.lower(), entry[0].stem)
+    if not record_of_unit:
+        return {}
     out: dict[str, str] = {}
-    stories_dir = pathlib.Path(root) / "docs" / "development" / "stories"
-    if not stories_dir.is_dir():
-        return out
-    for rec in sorted(stories_dir.glob("S-*.md")):
-        if rec.name.startswith("_"):
-            continue
-        try:
-            text = rec.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        if not _is_methodology_record(text):
-            continue
-        # The record's own FILE STEM is the key a record of this kind is
-        # matched by (`_declaration_covers` compares against `story_stem`), so
-        # a QR declaring `| Story | S-002 |` names S-002.md. `_story_key_of`
-        # deliberately returns the NATIVE slug for a generated record, which
-        # is not what such a declaration carries.
-        rec_key = rec.stem
-        for name in _declared_story_names(text):
-            out.setdefault(name.lower(), rec_key)
-            out.setdefault(
-                pathlib.PurePosixPath(name.replace("\\", "/")).stem.lower(),
-                rec_key)
+    for alias, unit_id in units["unit_of"].items():
+        rec_key = record_of_unit.get(unit_id.lower())
+        if rec_key:
+            out.setdefault(alias, rec_key)
+    return out
+
+def _denial_names(units: dict, first_by_unit: dict[str, str],
+                  denied_stems: set[str]) -> list[str]:
+    """Name each denied work unit once, after its lifecycle file.
+
+    A unit's denial names the file the operator must act on. When the lifecycle
+    file (the native story) is itself one of the denied files it is the right
+    name, and it does not depend on scan order: a record sorting before its
+    native used to make the denial name the generated record, and the QR remedy
+    then pointed `create-qr-record.py` at the record instead of the story. When
+    only the mirrored record is done (the native is still `review`), the record
+    is the denied file and keeps its own name.
+    """
+    out: list[str] = []
+    for unit_id, first_key in first_by_unit.items():
+        lifecycle = units["unit_entry"].get(unit_id.lower())
+        if lifecycle is not None and lifecycle[0].stem.lower() in denied_stems:
+            out.append(_story_key_of(lifecycle[1], lifecycle[0]))
+        else:
+            out.append(first_key)
     return out
 
 def _find_done_stories_without_record(root: str, record_glob: str, record_dir: str,
@@ -249,7 +378,6 @@ def _find_done_stories_without_record(root: str, record_glob: str, record_dir: s
     _declared_story_names = _guard._declared_story_names
     _first_heading = _guard._first_heading
     _iter_story_files = _guard._iter_story_files
-    _methodology_mirror_map = _guard._methodology_mirror_map
     _record_id_token = _guard._record_id_token
     _story_key_of = _guard._story_key_of
     pathlib = _guard.pathlib
@@ -274,7 +402,10 @@ def _find_done_stories_without_record(root: str, record_glob: str, record_dir: s
             rec_names |= _declared_story_names(text)
 
     missing: list[str] = []
-    mirror: dict[str, str] | None = None
+    first_by_unit: dict[str, str] = {}
+    denied_stems: set[str] = set()
+    units: dict | None = None
+    unit_of: dict[str, str] | None = None
     for story_file in _iter_story_files(root):
         try:
             content = story_file.read_text(encoding="utf-8", errors="replace")
@@ -296,29 +427,28 @@ def _find_done_stories_without_record(root: str, record_glob: str, record_dir: s
         # list). A body mention used to be enough — see _record_covers_story.
         if _declaration_covers(rec_names, story_key, story_file.stem):
             continue
-        # A generated methodology record is the SAME work unit as the story it
-        # mirrors: its `| Native Story |` field names that story, and
-        # scripts/sync-story-qr.py resolves its QR through exactly that hop
-        # ("a methodology record owns its QR through the native story it
-        # names"). Read the same link here, or a QR that declares the native
-        # story (QR-014 -> S-056) leaves the generated record (S-057) looking
-        # unrecorded while the reconciler already calls it owned.
+        # Forward hop, and the fallback for a native story outside the scanned
+        # roots: when this file DECLARES a subject and a record of this kind
+        # covers that declaration, the file is covered (E-032's original
+        # direction).
         if any(_declaration_covers(rec_names, n, n)
                for n in _declared_story_names(content)):
             continue
-        # …and the SAME hop read BACKWARDS (E-032): a QR that covers the
-        # generated methodology record also covers the native story that record
-        # mirrors — they are ONE work unit. Without this, a QR declaring
-        # `| Story | S-002 |` left the done native story `1-2-…` looking
-        # unrecorded, and the observed session's `git commit` was denied on it
-        # although the reconciler already called the pair owned.
-        if mirror is None:
-            mirror = _methodology_mirror_map(root)
-        mirror_key = (mirror.get(story_key.lower())
-                      or mirror.get(story_file.stem.lower()))
-        if mirror_key and _declaration_covers(
-                rec_names, mirror_key,
-                pathlib.PurePosixPath(mirror_key).stem):
+        # A generated methodology record and the native story it mirrors are
+        # ONE work unit. Ask the one unit reader for every alias it binds (the
+        # record's id and the native's stem/key) instead of re-deriving the hop
+        # in each direction. E-032 fixed one direction; a bare `S-060` on one
+        # side and `S-060-slug.md` on the other still false-denied the pair.
+        # `_declaration_covers` supplies the bare-id prefix rule, so either
+        # spelling covers the unit.
+        if units is None:
+            units = _story_units(root)
+            unit_of = units["unit_of"]
+        unit_id = _unit_id_for(unit_of, story_key, story_file.stem)
+        aliases = units["unit_ids"].get(unit_id.lower(), set())
+        aliases |= {story_key.lower(), story_file.stem.lower()}
+        if any(_declaration_covers(rec_names, alias, alias)
+               for alias in aliases):
             continue
         # SP records may be referenced by ID even when the story key isn't in
         # content. ID equality is NUMERIC and SEGMENT-WISE (SP-9 == SP-009 —
@@ -336,8 +466,13 @@ def _find_done_stories_without_record(root: str, record_glob: str, record_dir: s
             sp_token = _record_id_token(sp_ref)
             if any(sp_token.search(entry) for entry in rec_id_texts):
                 continue
-        missing.append(story_key)
-    return missing
+        # ONE work unit, one denial (E-032's Known Gap): the done record and
+        # the done native it mirrors are the same unit, so the gate counts
+        # units, not files. `_denial_names` resolves the display name after the
+        # loop, so it does not depend on which file the scan reached first.
+        denied_stems.add(story_file.stem.lower())
+        first_by_unit.setdefault(unit_id, story_key)
+    return _denial_names(units or {"unit_entry": {}}, first_by_unit, denied_stems)
 
 def _find_done_stories_without_qr(root: str) -> list[str]:
     """Find stories with Status: done that lack a QR record."""
@@ -399,7 +534,10 @@ def _find_done_stories_without_ir(root: str) -> list[str]:
         return []  # IR gate was evaluated — OK
 
     # No IR records exist — check if there are done stories
-    missing: list[str] = []
+    units: dict | None = None
+    unit_of: dict[str, str] | None = None
+    first_by_unit: dict[str, str] = {}
+    denied_stems: set[str] = set()
     for story_file in _iter_story_files(root):
         try:
             content = story_file.read_text(encoding="utf-8", errors="replace")
@@ -409,8 +547,42 @@ def _find_done_stories_without_ir(root: str) -> list[str]:
             continue
         if story_rigor_tier(content) < 3:
             continue
-        missing.append(_story_key_of(content, story_file))
-    return missing
+        # ONE work unit, one denial (E-032's Known Gap): a done native story
+        # and the done record that mirrors it are the same unit, so the IR
+        # gate must not count them as two stories.
+        key = _story_key_of(content, story_file)
+        if units is None:
+            units = _story_units(root)
+            unit_of = units["unit_of"]
+        unit_id = _unit_id_for(unit_of, key, story_file.stem)
+        denied_stems.add(story_file.stem.lower())
+        first_by_unit.setdefault(unit_id, key)
+    return _denial_names(units or {"unit_entry": {}}, first_by_unit, denied_stems)
+
+def _unit_declaration_aliases(root: str, content: str, rel_path: str,
+                              units: dict | None = None) -> set[str]:
+    """Every alias (lowercase) of the work unit the given file belongs to.
+
+    The chain gate reads one file at a time, but a generated methodology record
+    and the native story it mirrors are ONE unit (E-032). Asking `_story_units`
+    — the same reader the session offer, `adopt` and the record-chain gate use —
+    keeps a single coverage rule across surfaces instead of re-deriving it from
+    the file's prose (E-008/E-062/E-252).
+
+    `units` lets a caller that asks about MANY files build the index once. That
+    is not a second rule, just a batch: the one caller that passes it
+    (sync-story-qr) builds it at the top of the same call, so the index always
+    describes the tree being asked about.
+    """
+    path = pathlib.Path(rel_path)
+    key = _story_key_of(content, path)
+    if units is None:
+        units = _story_units(root)
+    unit_id = _unit_id_for(units["unit_of"], key, path.stem)
+    aliases = set(units["unit_ids"].get(unit_id.lower(), set()))
+    aliases |= {key.lower(), path.stem.lower()}
+    aliases |= {n.lower() for n in _declared_story_names(content)}
+    return aliases
 
 def _board_key_identity(content: str, path: pathlib.Path) -> str:
     """A story file's own identity for board-key resolution.
@@ -508,12 +680,15 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
     _chain_text = _guard._chain_text
     _cited_experiment_problem = _guard._cited_experiment_problem
     _dangling_test_problem = _guard._dangling_test_problem
+    _declaration_covers = _guard._declaration_covers
+    _declared_story_names = _guard._declared_story_names
     _first_heading = _guard._first_heading
     _is_methodology_record = _guard._is_methodology_record
     _parse_ac_metadata = _guard._parse_ac_metadata
     _plugin_script_cmd = _guard._plugin_script_cmd
     _record_covers_story = _guard._record_covers_story
     _record_id_token = _guard._record_id_token
+    _story_key_of = _guard._story_key_of
     extract_story_key_from_content = _guard.extract_story_key_from_content
     os = _guard.os
     pathlib = _guard.pathlib
@@ -521,6 +696,7 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
     repo_root = _guard.repo_root
     story_status = _guard.story_status
     from .config import (MAX_DUPLICATE_CHECK_RECORDS, MAX_STORY_COUNT,
+                         status_expects_review,
                          story_rigor_label, story_rigor_tier)
 
     issues = []
@@ -550,6 +726,16 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
         story_key = m_key.group(1).strip()
     if not story_key:
         story_key = extract_story_key_from_content(content)
+    story_stem = pathlib.Path(rel_path).stem
+    if not story_key and _is_methodology_record(content):
+        # A generated record names its subject by label; a slug in its prose is
+        # a mention, not an identity — the rule `_board_key_identity` applies.
+        # Reading the prose here validated a record only when it HAPPENED to
+        # quote an `N-N-slug`, then denied it under that slug while the record
+        # gate already called the same unit covered (measured on a record whose
+        # notes named a since-renamed story). Its own id is its identity.
+        from . import state as _state
+        story_key = _state.record_id_of_stem(story_stem)
     if not story_key:
         key_match = re.search(r"(\d+-\d+-[a-z][a-z0-9-]+)", content, re.IGNORECASE)
         if key_match:
@@ -558,7 +744,6 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
         key_match = re.search(r"(\d+-\d+-[a-z][a-z0-9-]+)", rel_path, re.IGNORECASE)
         if key_match:
             story_key = key_match.group(1)
-    story_stem = pathlib.Path(rel_path).stem
     if not story_key:
         return True, ""
 
@@ -580,7 +765,13 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
     if status == "done":
         qr_dir = pathlib.Path(root) / "docs" / "quality"
         if qr_dir.is_dir():
-            # Look for QR record that references this story
+            # Look for QR record that references this story. A generated record
+            # is covered through its unit's aliases (native stem/key and its own
+            # id) rather than its single derived key: the record gate already
+            # resolves the hop that way, and re-deriving it here made the two
+            # surfaces disagree (E-032).
+            unit_aliases = (_unit_declaration_aliases(root, content, rel_path)
+                            if _is_methodology_record(content) else set())
             found_qr = False
             count = 0
             for qr_file in qr_dir.glob("QR-*.md"):
@@ -591,6 +782,11 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                     qr_content = _chain_text(qr_file)
                     if _record_covers_story(qr_content, qr_file, story_key,
                                             story_stem):
+                        found_qr = True
+                        break
+                    if unit_aliases and any(
+                            _declaration_covers(unit_aliases, alias, alias)
+                            for alias in _declared_story_names(qr_content)):
                         found_qr = True
                         break
                 except OSError:
@@ -610,7 +806,7 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
     # Story |` field row) cannot lack one — hunting peers for it only
     # matched on coincidence (a debug log quoting the slug). Native-shaped
     # drafts without record markers are still hunted exactly as before.
-    if status in ("review", "done") and tier >= 2 and not _is_methodology_record(content):
+    if status_expects_review(status) and tier >= 2 and not _is_methodology_record(content):
         meth_dir = pathlib.Path(root) / "docs" / "development" / "stories"
         if meth_dir.is_dir():
             # S-014 fix (E-010, GATE-OK-E-010-44abfab68a12b8b4f46ba8984dfa3f89):
@@ -772,56 +968,113 @@ def _check_all_stories_quality(root: str, blocked_action: str,
     _orphan_story_reason = _guard._orphan_story_reason
     _validate_methodology_chain = _guard._validate_methodology_chain
     _validate_story_metadata = _guard._validate_story_metadata
+    from . import freshness as _freshness
     from .config import story_status
+    from .config import status_expects_review
     pathlib = _guard.pathlib
     rel_to_root = _guard.rel_to_root
     from .config import story_rigor_tier
     stories_dir = pathlib.Path(root) / "docs" / "development" / "stories"
     if not stories_dir.is_dir():
         return {"decision": "allow"}
-    for s_file in sorted(stories_dir.glob("S-*.md")):
-        if s_file.name.startswith("_"):
-            continue
-        try:
-            content = s_file.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        rel = rel_to_root(root, str(s_file))
-        if (changed_paths is not None
-                and story_status(content) not in ("review", "done")
-                and rel not in changed_paths):
-            continue
-        valid, reason = _validate_story_metadata(content)
-        if not valid:
-            return {
-                "decision": "deny",
-                "reason": f"{blocked_action}: Story metadata validation failed for {s_file.name}: {reason}",
-            }
-        orphan = _orphan_story_reason(content)
-        if orphan and story_rigor_tier(content) >= 2:
-            return {
-                "decision": "deny",
-                "reason": f"{blocked_action}: Story experiment validation failed for {s_file.name}: {orphan}",
-            }
-        dangling = _dangling_structural_reason(content, root)
-        if dangling:
-            return {
-                "decision": "deny",
-                "reason": f"{blocked_action}: Structural reference failed for {s_file.name}: {dangling}",
-            }
-        valid, reason = _validate_methodology_chain(content, rel, root)
-        if not valid:
-            return {
-                "decision": "deny",
-                "reason": f"{blocked_action}: Methodology chain validation failed for {s_file.name}: {reason}",
-            }
+    # A generated record that mirrors a native story is not a story of its own:
+    # its AC/orphan obligations belong to the native that owns the unit's
+    # lifecycle. Counting the record separately denied a live cloud-mail commit
+    # (`S-048` mirrored `S-047`) because the record's copied ACs carry no
+    # `Experiment:` link — the native's do get checked, as its own file.
+    units = _story_units(root)
+    mirror_stems: set[str] = set()
+    for unit_id, lifecycle in units["unit_entry"].items():
+        own = {lifecycle[0].stem.lower(), lifecycle[2].lower()}
+        mirror_stems |= units["unit_ids"].get(unit_id, set()) - own
+    # One read operation: the tree cannot change while this loop runs, so the
+    # record walk and its id index are built once and every story's chain
+    # validation reads from that snapshot (see `freshness.record_walk_cache`).
+    with _freshness.batch():
+        for s_file in sorted(stories_dir.glob("S-*.md")):
+            if s_file.name.startswith("_"):
+                continue
+            try:
+                content = s_file.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            rel = rel_to_root(root, str(s_file))
+            if (changed_paths is not None
+                    and not status_expects_review(story_status(content))
+                    and rel not in changed_paths):
+                continue
+            valid, reason = _validate_story_metadata(content)
+            if not valid:
+                return {
+                    "decision": "deny",
+                    "reason": f"{blocked_action}: Story metadata validation failed for {s_file.name}: {reason}",
+                }
+            orphan = "" if s_file.stem.lower() in mirror_stems \
+                else _orphan_story_reason(content)
+            if orphan and story_rigor_tier(content) >= 2:
+                return {
+                    "decision": "deny",
+                    "reason": f"{blocked_action}: Story experiment validation failed for {s_file.name}: {orphan}",
+                }
+            dangling = _dangling_structural_reason(content, root)
+            if dangling:
+                return {
+                    "decision": "deny",
+                    "reason": f"{blocked_action}: Structural reference failed for {s_file.name}: {dangling}",
+                }
+            valid, reason = _validate_methodology_chain(content, rel, root)
+            if not valid:
+                return {
+                    "decision": "deny",
+                    "reason": f"{blocked_action}: Methodology chain validation failed for {s_file.name}: {reason}",
+                }
     return {"decision": "allow"}
 
 _QR_SECTION_RE = re.compile(
     r"##\s+Quality\s+Record\s*\(QR\).*?(?=\n##\s|\Z)",
     re.DOTALL | re.IGNORECASE)
-_QR_PATH_RE = re.compile(r"QR Record Path\*\*:\s*(docs/quality/QR-\d+\.md)")
-_QR_STATUS_RE = re.compile(r"^\s*-\s*\*\*Status:\*\*\s*(.+?)\s*$", re.MULTILINE)
+_QR_PATH_RE = re.compile(r"QR Record Path:?\*\*:?\s*(docs/quality/QR-\d+\.md)")
+_QR_STATUS_RE = re.compile(r"^\s*-\s*\*\*Status:\*\*[ \t]*(.*?)[ \t]*$",
+                           re.MULTILINE)
+
+# The bridge-schema records write their verdict as a table row (`| Status | … |`)
+# instead of the template's bullet; both forms name the same field.
+_QR_STATUS_ROW_RE = re.compile(r"^\|[ \t]*Status[ \t]*\|[ \t]*([^|\n]+)",
+                               re.MULTILINE)
+
+
+def _qr_status(text: str) -> str:
+    """A QR record's Status value, in either shipped form (bullet or table row)."""
+    from . import guard as _guard
+    m = (_guard._QR_STATUS_RE.search(text)
+         or _guard._QR_STATUS_ROW_RE.search(text))
+    return m.group(1).strip() if m else ""
+
+
+def _qr_is_approved(text: str) -> bool:
+    """Whether a QR record's verdict is approval, regardless of how it is spelled.
+
+    Case and spacing are formatting, not verdict: a live record wrote
+    `- **Status:** approved`, and the three readers that compare this value
+    (`chain-gate.py quality-review`, this module's coherence check, and
+    `scripts/sync-story-qr.py`) each compared `== "APPROVED"`. The stage then
+    denied a reviewed story as "Status 'approved'" while the coherence check
+    silently skipped the same record — the drift it exists to catch stayed
+    invisible and `--apply` would not fix it.
+    """
+    return _verdict_is_approved(_qr_status(text))
+
+
+def _verdict_is_approved(value: str) -> bool:
+    """Whether a verdict VALUE is approval, whatever carried it.
+
+    One spelling rule for the three ways this module meets a verdict: raw
+    record text (`_qr_is_approved`), a parsed `compute_sync_rows` status, and
+    the status a caller already holds. Spreading `== "APPROVED"` again is how
+    the lowercase `approved` (live QR-018) got three wrong answers.
+    """
+    return value.strip().upper() == "APPROVED"
+
 
 def _qr_table_has_pending(section: str) -> bool:
     """True if any DoD row in a QR table lacks a pass/fail mark."""
@@ -835,20 +1088,158 @@ def _qr_table_has_pending(section: str) -> bool:
             return True
     return False
 
+_SYNC_OWNERSHIP_MODULE: dict[str, object] = {}
+
+
+def _qr_ownership_module():
+    """`scripts/sync-story-qr.py`, the single owner of "which QR speaks".
+
+    The rule (supersede chain, approval, lineage, heading declarations) is real
+    and non-trivial, so it lives in ONE place. Loading it by path here — the
+    same way `chain-gate.py` does — keeps this module from growing a second
+    copy that can answer differently.
+    """
+    if "mod" not in _SYNC_OWNERSHIP_MODULE:
+        import importlib.util
+        import pathlib as _pathlib
+        plugin_root = _pathlib.Path(__file__).resolve().parents[3]
+        spec = importlib.util.spec_from_file_location(
+            "sync_story_qr_engine",
+            plugin_root / "scripts" / "sync-story-qr.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _SYNC_OWNERSHIP_MODULE["mod"] = mod
+    return _SYNC_OWNERSHIP_MODULE["mod"]
+
+
+def _operative_qr_path(root: str, story_path, content: str) -> str:
+    """The QR record whose verdict governs this story ("" when unresolvable).
+
+    The story's own `QR Record Path` is a PREDICTION: a re-review files a new
+    record and leaves the old pointer in place. Reading the pointer made this
+    check look at the superseded verdict and skip the story entirely — live
+    cloud-mail S-001 is done, its embedded table reads pending, its pointer
+    names QR-001 (REJECTED), and the operative QR-002 is APPROVED. The commit
+    gate stayed silent while `sync --check` and the quality stage both named it.
+    """
+    import pathlib as _pathlib
+    mod = _qr_ownership_module()
+    try:
+        index, _ = mod.qr_ownership(_pathlib.Path(root))
+    except Exception:  # pragma: no cover - a broken syncer must not crash a gate
+        index = {}
+    story = _pathlib.Path(story_path)
+    rel = f"docs/development/stories/{story.name}"
+    aliases = _unit_declaration_aliases(root, content, rel)
+    by_alias = {key.lower(): value for key, value in index.items()}
+    for alias in [story.name, story.stem, *sorted(aliases)]:
+        resolved = by_alias.get(alias.lower(), "")
+        if resolved and (_pathlib.Path(root) / resolved).is_file():
+            return resolved
+    return ""
+
+
+def _check_qr_approval(root: str, blocked_action: str,
+                       story: str = "") -> dict:
+    """Deny commit when a `done` story's operative QR did not APPROVE it.
+
+    The two commit-time QR checks explicitly skip a record that is not APPROVED
+    and their docstrings defer to "other checks" — but no check owned it on the
+    commit surface. A done story whose operative record read REJECTED (or
+    PENDING, or carried no verdict at all) passed the commit gate and the
+    `story` stage while `chain-gate.py quality-review` refused the same tree
+    ("a quality stage completes only on APPROVED"). Measured 2026-12-08 on a
+    minimal project (S-900 done, QR-900 REJECTED): commit allow, story rc=0,
+    quality-review rc=1.
+
+    The verdict is `compute_sync_rows`'s: it resolves the OPERATIVE record via
+    `qr_ownership`, so a superseded rejection does not deny an approved
+    re-review (live cloud-mail S-001: QR-001 REJECTED -> QR-002 APPROVED) and a
+    later rejection does deny an earlier approval. `story` scopes the question
+    to one row so the story stage cannot block a clean story on a neighbour's
+    defect.
+    """
+    import pathlib
+    mod = _qr_ownership_module()
+    try:
+        rows = mod.compute_sync_rows(pathlib.Path(root))
+    except Exception:  # pragma: no cover - a broken syncer must not crash a gate
+        return {"decision": "allow"}
+    if story:
+        rows = [r for r in rows if r.get("story") == story]
+    for row in rows:
+        if row.get("s_status") != "done" or not row.get("qr"):
+            continue
+        if row.get("unreadable"):
+            continue  # a corrupt STORY is the syncer's own report
+        if not (pathlib.Path(root) / row["qr"]).is_file():
+            continue  # no record at all is Check 1's question, not this one
+        if _verdict_is_approved(row.get("qr_status", "")):
+            continue
+        return {
+            "decision": "deny",
+            "reason": (
+                f"{blocked_action}: {row['story']} is done but its operative QR "
+                f"record ({pathlib.Path(row['qr']).name}) is "
+                f"'{row.get('qr_status') or 'no Status field'}', not APPROVED. "
+                f"A done story claims quality review approved it; get the "
+                f"record approved or move the story back to review."
+            ),
+        }
+    return {"decision": "allow"}
+
+
+def _check_qr_coverage(root: str, blocked_action: str) -> dict:
+    """Deny commit when an APPROVED QR approves items it never evidenced.
+
+    The commit gate is the last surface an approval passes through, and it only
+    compared the embedded table to the record's table — never the story's
+    Definition of Done to the items the record actually records. A story can be
+    `done`, its QR APPROVED, both tables coherent, and an item the story
+    declares still have no evidence behind it: live cloud-mail S-025
+    (DoD-005/006), S-026 (DoD-004), S-028 (DoD-005). The quality-review stage
+    and `sync-story-qr.py --check` both name it; the gate that blocks the commit
+    stayed silent, so the same approval got opposite answers from two surfaces.
+
+    The rule is `scripts/sync-story-qr.py`'s, not a second copy: `compute_sync_rows`
+    owns when a gap is real (done + APPROVED + the record keeps item-level
+    evidence), so a prose-only legacy review stays silent here too.
+    """
+    import pathlib
+    mod = _qr_ownership_module()
+    try:
+        rows = mod.compute_sync_rows(pathlib.Path(root))
+    except Exception:  # pragma: no cover - a broken syncer must not crash a gate
+        return {"decision": "allow"}
+    gaps = [r for r in rows if r.get("uncovered")]
+    if not gaps:
+        return {"decision": "allow"}
+    row = gaps[0]
+    return {
+        "decision": "deny",
+        "reason": (
+            f"{blocked_action}: {row['story']} is done and its QR record "
+            f"({pathlib.Path(row['qr']).name}) is APPROVED, but it records no "
+            f"evidence for {', '.join(row['uncovered'])} — add the missing DoD "
+            f"item(s) to the record or drop the claim"
+        ),
+    }
+
+
 def _check_qr_table_coherence(root: str, blocked_action: str) -> dict:
     """Deny commit when a done story's embedded QR table still reads pending
     while its QR record is APPROVED (SP-020 structural gap: approval never
     propagated back, and nothing alarmed because no reader checked the
     embedded copy).
 
-    Conservative by design: files without a QR section, without a QR
-    pointer, with an unreadable QR file, or whose QR is not APPROVED are
-    skipped, never denied — other checks own those cases."""
+    Conservative by design: files without a QR section, without a resolvable
+    QR record, or whose operative QR is not APPROVED are skipped, never denied
+    — other checks own those cases."""
     from . import guard as _guard
     _QR_PATH_RE = _guard._QR_PATH_RE
     _QR_SECTION_RE = _guard._QR_SECTION_RE
-    _QR_STATUS_RE = _guard._QR_STATUS_RE
     _plugin_script_cmd = _guard._plugin_script_cmd
+    _qr_is_approved = _guard._qr_is_approved
     _qr_table_has_pending = _guard._qr_table_has_pending
     pathlib = _guard.pathlib
     story_status = _guard.story_status
@@ -867,23 +1258,30 @@ def _check_qr_table_coherence(root: str, blocked_action: str) -> dict:
         m = _QR_SECTION_RE.search(content)
         if not m or not _qr_table_has_pending(m.group(0)):
             continue
-        pm = _QR_PATH_RE.search(content)
-        if not pm:
-            continue
+        # The operative record first: a stale pointer must not hide the drift
+        # (S-001 pointed at the superseded QR-001 while QR-002 approved it).
+        # The pointer is the fallback for a tree the ownership index cannot
+        # resolve, so this check only ever loses coverage, never invents it.
+        qr_rel = _operative_qr_path(root, s_file, content)
+        if not qr_rel:
+            pm = _QR_PATH_RE.search(content)
+            if not pm:
+                continue
+            qr_rel = pm.group(1)
         try:
-            qr_text = (pathlib.Path(root) / pm.group(1)).read_text(
+            qr_text = (pathlib.Path(root) / qr_rel).read_text(
                 encoding="utf-8", errors="replace")
         except OSError:
             continue
-        qm = _QR_STATUS_RE.search(qr_text)
-        if not qm or qm.group(1).strip() != "APPROVED":
+        if not _qr_is_approved(qr_text):
             continue
         return {
             "decision": "deny",
             "reason": (
                 f"{blocked_action}: {s_file.name} is done and its QR record "
-                f"is APPROVED, but its embedded QR table still reads "
-                f"pending. Run: {_plugin_script_cmd('scripts/sync-story-qr.py', '--apply')}"
+                f"({pathlib.Path(qr_rel).name}) is APPROVED, but its embedded "
+                f"QR table still reads pending. Run: "
+                f"{_plugin_script_cmd('scripts/sync-story-qr.py', '--apply')}"
             ),
         }
     return {"decision": "allow"}

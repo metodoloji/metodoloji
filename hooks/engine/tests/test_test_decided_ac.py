@@ -124,3 +124,35 @@ def test_a_test_citation_is_not_checked_against_withdrawn_experiments(tmp_path):
 def test_a_story_with_neither_reference_is_still_an_orphan(tmp_path):
     story = STORY.replace("  - Test: tests/encoding.test.ts::encodes opacity at alpha 0\n", "")
     assert "no experiment reference" in _orphan_story_reason(story)
+
+
+BACKTICK_TABLE_STORY = TABLE_STORY.replace(
+    "| AC-001 | pending | — | tests/encoding.test.ts::encodes opacity at alpha 0 "
+    "| agent-verifiable | true | unit test |",
+    "| AC-001 | pending | — | `tests/encoding.test.ts::encodes opacity at alpha 0` "
+    "| `agent-verifiable` | `true` | `unit test` |")
+
+
+def test_the_table_dialect_unwraps_inline_code_values(tmp_path):
+    """Bridge tables write values as inline code; the wrapper is Markdown.
+
+    Measured live: every AC of a record cited a real test in backticks, and the
+    resolver read the leading backtick as part of the path, then denied a
+    correct reference with "`tests/... does not exist" — and the same wrapper
+    made a valid `Type`/`Measured` read as missing.
+    """
+    cells = _parse_ac_metadata(BACKTICK_TABLE_STORY)
+    assert cells and cells[0]["test"] == \
+        "tests/encoding.test.ts::encodes opacity at alpha 0"
+    assert cells[0]["type"] == "agent-verifiable"
+    assert cells[0]["measured"] == "true"
+    root = _project(tmp_path)
+    assert _dangling_test_problem(BACKTICK_TABLE_STORY, root) == ""
+
+
+def test_the_bracket_dialect_unwraps_a_backticked_test_reference(tmp_path):
+    story = STORY.replace(
+        "  - Test: tests/encoding.test.ts::encodes opacity at alpha 0",
+        "  - Test: `tests/encoding.test.ts::encodes opacity at alpha 0`")
+    root = _project(tmp_path)
+    assert _dangling_test_problem(story, root) == ""

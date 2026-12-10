@@ -347,7 +347,7 @@ def update_story_qr_section(story_path: Path, qr_path: Path, dod_items: list[dic
     story_path.write_text(content, encoding="utf-8")
 
 
-QR_PATH_LINE_RE = re.compile(r"(- \*\*QR Record Path\*\*:\s*)(\S+)(\s*)$",
+QR_PATH_LINE_RE = re.compile(r"(- \*\*QR Record Path:?\*\*:?\s*)(\S+)(\s*)$",
                              re.MULTILINE)
 METHOD_POINTER_RE = re.compile(r"<!--\s*Methodology record:\s*([^\s>]+)\s*-->")
 

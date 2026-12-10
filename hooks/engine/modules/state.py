@@ -229,6 +229,39 @@ def _md_files(root, rel_dirs, cache=None):
     return files
 
 
+def record_index(project_root, rel_dirs, cache=None):
+    """`record_id → [files]` for one walk of the record homes, cached per scope.
+
+    `record_files` answers a single-id question by scanning every `.md` under the
+    homes (`is_file` + stem grammar per file). That is right for one question
+    and wrong for a read operation that asks hundreds: 243 lookups inside one
+    hook call cost 1.36s on this tree (357 `.md`, ~6.5ms each), all of it
+    re-deriving an answer that does not change while the operation runs. One
+    index built from the SAME walk turns each lookup into a dict read.
+
+    Same lifetime rule as the walk: with no cache the index is built and thrown
+    away, so a writer mid-run is never answered from a stale snapshot.
+    """
+    key = ("index", str(project_root), tuple(rel_dirs))
+    if cache is not None:
+        hit = cache.get(key)
+        if hit is not None:
+            return hit
+    index: dict[str, list] = {}
+    for candidate in _md_files(project_root, rel_dirs, cache):
+        try:
+            if not candidate.is_file():
+                continue
+        except OSError:
+            continue
+        record_id = record_id_of_stem(candidate.stem)
+        if record_id:
+            index.setdefault(record_id, []).append(candidate)
+    if cache is not None:
+        cache[key] = index
+    return index
+
+
 def record_files(project_root, record_id, rel_dirs, cache=None):
     """Every file under `rel_dirs` that claims `record_id` (sorted, unique).
 
@@ -243,6 +276,16 @@ def record_files(project_root, record_id, rel_dirs, cache=None):
     """
     wanted = canonical_record_id(record_id)
     root = pathlib.Path(project_root)
+    if not wanted:
+        # An empty id names no record. It used to match every plain note in the
+        # tree (the stem grammar yields "" for all of them), so the question
+        # "does '' exist" answered "25 files claim it" — a garbage answer that
+        # only looked harmless because no caller asked it. Say zero.
+        return []
+    if cache is not None:
+        # The same walk, read as an index: the second and later question in one
+        # operation must not re-scan every file to answer the same way.
+        return list(record_index(root, rel_dirs, cache).get(wanted, []))
     found = []
     seen = set()
     for candidate in _md_files(root, rel_dirs, cache):

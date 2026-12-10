@@ -16,14 +16,20 @@ and the `{project-root}/metodoloji/*.toml` project layer is gone too (a project
 configures itself through `docs/` only).
 
 The claim this bench measures is *equivalence*, not improvement: the
-consolidation must change no resolved value anywhere. The baseline is a fixture
-captured from the pre-consolidation tree (`fixtures/config-baseline.json`), so
-the comparison is against the old behaviour rather than against a description
-of it.
+consolidation must change no resolved value anywhere. Equivalence is measured at
+the move's boundary — the tree at `7249e5b^` (four files) against the tree at
+`7249e5b` (one owner), each read by its OWN resolver. The personal layer is held
+constant as input, because E-146 stopped shipping an installer-generated one; it
+is not part of the team-layer move.
 
-`--broken` runs the PRE-FIX resolver (read from git HEAD) against the new tree:
-it requires `metodoloji/config.toml`, which no longer exists, so it cannot resolve at
-all. A control that cannot produce the claim cannot clear it.
+Measuring against a frozen snapshot instead was the instrument rotting: by
+2026-12-09 two legal later additions (`hooks.reproduce`, `[jev]`) made the dump
+differ from `fixtures/config-baseline.json` and the bench read 5/6 while the
+consolidation itself had changed nothing.
+
+`--broken` runs the PRE-FIX resolver (read from git at `PREFIX_REV`) against the
+new tree: it requires `metodoloji/config.toml`, which no longer exists, so it
+cannot resolve at all. A control that cannot produce the claim cannot clear it.
 """
 
 from __future__ import annotations
@@ -39,16 +45,120 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 RESOLVER = ROOT / "hooks" / "scripts" / "resolve_config.py"
 BASELINE = ROOT / "scripts" / "bench" / "fixtures" / "config-baseline.json"
 CONFIG = ROOT / "config.toml"
-PREFIX_REV = "7249e5b"  # the E-146 commit: the last reader that honoured the retired paths
+PRE_REV = "7249e5b^"   # the last tree with four config files (the pre-consolidation side)
+POST_REV = "7249e5b"   # E-146: the same tree with one owner
+PREFIX_REV = POST_REV  # the last reader that honoured the retired paths (--broken)
 
 BROKEN = False
 STALE_FIXTURE = False
 
 TARGETED_KEYS = ("--key", "core", "--key", "modules.bmm", "--key", "modules.bmb")
 
+# Engine getter → where the resolver's dump carries the same decision. The
+# agreement check reads both sides live; it never pins a mode to a value, so a
+# deliberate later change (the `reproduce` knob) stays green.
+HOOK_READS = {
+    "code_guard": ("hooks", "code_guard"),
+    "quality_gate": ("hooks", "quality_gate"),
+    "deploy_guard": ("hooks", "deploy_guard"),
+    "blackboard": ("hooks", "blackboard"),
+    "blackboard_backend": ("hooks", "blackboard_backend"),
+    "freshness_unknown_policy": ("freshness", "unknown_policy"),
+    "freshness_scope_digest": ("freshness", "scope_digest"),
+    "freshness_max_digest_files": ("freshness", "max_digest_files"),
+}
+HOOK_DEFAULTS = {
+    "code_guard": "soft", "quality_gate": "hard", "deploy_guard": "soft",
+    "blackboard": "on", "blackboard_backend": "sqlite",
+    "freshness_unknown_policy": "warn", "freshness_scope_digest": True,
+    "freshness_max_digest_files": 2000,
+}
+
+
+def _norm(value) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
 
 def _baseline() -> dict:
     return json.loads(BASELINE.read_text(encoding="utf-8"))
+
+
+def _archive(rev: str) -> pathlib.Path:
+    """`git archive` one revision into a temp tree — the reader for that side."""
+    import io
+    import tarfile  # noqa: PLC0415 — boundary-only
+
+    dest = pathlib.Path(tempfile.mkdtemp(prefix=f"cfg-{rev.replace('^', 'pre')}-"))
+    out = subprocess.run(
+        ["git", "-C", str(ROOT), "archive", "--format=tar", rev],
+        capture_output=True, stdin=subprocess.DEVNULL)
+    if out.returncode != 0:
+        raise RuntimeError(f"git archive {rev} failed: {out.stderr[:160]!r}")
+    with tarfile.open(fileobj=io.BytesIO(out.stdout)) as tar:
+        tar.extractall(dest)  # noqa: S202 — our own commit's archive
+    return dest
+
+
+def _resolver_in(tree: pathlib.Path) -> pathlib.Path:
+    """The one resolver a tree ships, wherever that tree puts its scripts."""
+    found = [p for p in tree.rglob("resolve_config.py") if "__pycache__" not in p.parts]
+    if len(found) != 1:
+        raise RuntimeError(f"expected one resolver in {tree}, found {found}")
+    return found[0]
+
+
+def _dump_in(tree: pathlib.Path, *extra: str) -> dict:
+    """Run a tree's OWN resolver against that tree; return its parsed dump."""
+    out = subprocess.run(
+        [sys.executable, str(_resolver_in(tree)), "--project-root", str(tree), *extra],
+        capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+    if out.returncode != 0:
+        raise RuntimeError(f"resolver in {tree.name} exited {out.returncode}: "
+                           f"{out.stderr.strip()[:160]}")
+    return json.loads(out.stdout)
+
+
+PERSONAL_PROBE = (
+    "[core]\n"
+    'user_name = "bench-probe"\n'
+    'communication_language = "English"\n'
+    "[modules.bmm]\n"
+    'user_skill_level = "advanced"\n'
+)
+
+
+def _owner_config(tree: pathlib.Path) -> pathlib.Path:
+    """The plugin team config beside the tree's own resolver."""
+    return _resolver_in(tree).parent.parent / "config.toml"
+
+
+def _boundary_dumps(*extra: str) -> tuple[dict, dict]:
+    """The two readers that bracket the consolidation, each in its own tree.
+
+    The claim is about the MOVE (four files → one owner), and the move happened
+    once, between these two commits. Comparing today's tree against a captured
+    snapshot made every later legal addition read as consolidation drift:
+    measured 2026-12-09, the dump differed at `hooks` (the `reproduce` knob) and
+    `jev` (a section added after E-146), and the bench read 5/6 while the
+    consolidation itself changed nothing.
+
+    The personal layer is INPUT, not the thing being measured: the pre tree
+    committed an installer-generated `config.user.toml` with the author's
+    answers, and E-146 stopped shipping one, so an unnormalized comparison
+    reads "user_name disappeared" as drift. Both sides get the same probe
+    answers, letting the team-layer move be the only difference.
+    """
+    pre, post = _archive(PRE_REV), _archive(POST_REV)
+    for tree in (pre, post):
+        owner = _owner_config(tree)
+        (owner.parent / "config.user.toml").write_text(PERSONAL_PROBE, encoding="utf-8")
+    return _dump_in(pre, *extra), _dump_in(post, *extra)
+
+
+def _diff_keys(left: dict, right: dict) -> list[str]:
+    return sorted(k for k in set(left) | set(right) if left.get(k) != right.get(k))
 
 
 def _run_resolver(script: pathlib.Path, project_root: pathlib.Path, *extra: str):
@@ -77,12 +187,20 @@ def _run_resolver(script: pathlib.Path, project_root: pathlib.Path, *extra: str)
 
 
 def _prefix_resolver() -> pathlib.Path:
-    """The pre-E-146 resolver, materialised from git HEAD in a temp dir."""
+    """The pre-E-146 resolver, materialised from git in a temp dir.
+
+    The path is derived from the tree at `PREFIX_REV` rather than spelled: at
+    that commit the CLIs live under `bmad/scripts/` (E-149 later moved them to
+    `hooks/scripts/`), and a hardcoded legacy path made the control arm raise
+    before it could measure anything.
+    """
+    tree = _archive(PREFIX_REV)
     out = subprocess.run(
-        ["git", "-C", str(ROOT), "show", f"{PREFIX_REV}:metodoloji/scripts/resolve_config.py"],
+        ["git", "-C", str(ROOT), "show",
+         f"{PREFIX_REV}:{_resolver_in(tree).relative_to(tree).as_posix()}"],
         capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
     if out.returncode != 0:
-        raise RuntimeError(f"cannot read {PREFIX_REV}:metodoloji/scripts/resolve_config.py")
+        raise RuntimeError(f"cannot read the {PREFIX_REV} resolver")
     tmp = pathlib.Path(tempfile.mkdtemp()) / "hooks" / "scripts"
     tmp.mkdir(parents=True)
     target = tmp / "resolve_config.py"
@@ -117,33 +235,37 @@ def _case_single_owner() -> tuple[bool, str]:
 
 
 def _case_full_dump_matches() -> tuple[bool, str]:
-    """The full merged dump must be identical to the pre-consolidation one."""
-    script = _prefix_resolver() if BROKEN else RESOLVER
-    code, out, err = _run_resolver(script, ROOT)
-    data, problem = _json_or_failure(code, out, err)
-    if problem:
-        return (False, problem)
-    want = _baseline()["full_dump"]
-    if data != want:
-        diff = sorted(k for k in set(data) | set(want) if data.get(k) != want.get(k))
-        return (False, f"resolved config differs at {diff}")
-    return (True, f"{len(want)} top-level sections identical")
+    """The two readers that bracket the move must return the same full dump."""
+    if BROKEN:
+        return (False, "control does not discriminate: this arm reads the pre-move side")
+    try:
+        before, after = _boundary_dumps()
+    except (RuntimeError, json.JSONDecodeError) as exc:
+        return (False, f"boundary cannot be read: {exc}")
+    if before != after:
+        return (False, f"resolved config differs at {_diff_keys(before, after)}")
+    return (True, f"{len(after)} top-level sections identical across the consolidation")
 
 
 def _case_targeted_matches() -> tuple[bool, str]:
-    """A targeted read (the documented form) must be identical too."""
-    script = _prefix_resolver() if BROKEN else RESOLVER
-    code, out, err = _run_resolver(script, ROOT, *TARGETED_KEYS)
-    data, problem = _json_or_failure(code, out, err)
-    if problem:
-        return (False, problem)
-    want = _baseline()["targeted"]
-    return (data == want, "targeted keys identical" if data == want
-            else f"targeted read differs: {sorted(set(data) ^ set(want))}")
+    """The documented targeted read returns the same answer on both sides too."""
+    if BROKEN:
+        return (False, "control does not discriminate: this arm reads the pre-move side")
+    try:
+        before, after = _boundary_dumps(*TARGETED_KEYS)
+    except (RuntimeError, json.JSONDecodeError) as exc:
+        return (False, f"boundary cannot be read: {exc}")
+    return (before == after, "targeted keys identical" if before == after
+            else f"targeted read differs: {_diff_keys(before, after)}")
 
 
 def _case_hook_modes_match() -> tuple[bool, str]:
-    """The hook engine's live reads must agree with the captured modes."""
+    """Every live engine read must agree with the resolver, its co-reader.
+
+    Pinning the modes to a snapshot would read a deliberate later change (the
+    `reproduce` knob) as drift. The invariant that survives time is that the two
+    readers of the same owner never disagree.
+    """
     if BROKEN:
         return (False, "pre-fix: the engine read custom/config.toml, now absent")
     sys.path.insert(0, str(ROOT / "hooks"))
@@ -159,10 +281,20 @@ def _case_hook_modes_match() -> tuple[bool, str]:
         "freshness_scope_digest": cfg.freshness_setting("scope_digest"),
         "freshness_max_digest_files": cfg.freshness_setting("max_digest_files"),
     }
-    want = _baseline()["hook_modes"]
-    bad = [k for k in want if now.get(k) != want[k]]
-    return (not bad, "every hook mode unchanged" if not bad
-            else f"hook modes drifted: {[(k, want[k], now.get(k)) for k in bad]}")
+    code, out, err = _run_resolver(RESOLVER, ROOT)
+    dump, problem = _json_or_failure(code, out, err)
+    if problem:
+        return (False, problem)
+    want = {}
+    for name, (section, key) in HOOK_READS.items():
+        raw = (dump.get(section) or {}).get(key, HOOK_DEFAULTS[name])
+        if name == "blackboard" and isinstance(raw, str):
+            raw = raw != "off"
+        want[name] = raw
+    bad = [n for n in want if _norm(now.get(n)) != _norm(want[n])]
+    return (not bad, "every engine read agrees with the resolver" if not bad
+            else f"engine and resolver disagree: "
+                 f"{[(n, _norm(want[n]), _norm(now.get(n))) for n in bad]}")
 
 
 def _case_no_retired_reference() -> tuple[bool, str]:

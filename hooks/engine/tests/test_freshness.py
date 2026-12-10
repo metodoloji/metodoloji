@@ -209,6 +209,123 @@ def test_derived_witness_dates_a_claim_to_its_record_commit(repo):
     assert ann["changed"] == ["src/a.py"]
 
 
+# --- the version-control ask: one narrowed diff, one log per directory ---------
+def test_changed_since_hands_the_scope_to_the_store(repo, monkeypatch):
+    """The pathspec IS the repair, so it is pinned at the call, not at the answer.
+
+    A version-control store asked for the whole tree and filtered afterwards
+    returns the same files and charges the repository size for the privilege
+    (E-134: 1,366 paths at 0.35s against 3 at 0.008s). Deleting `_scope_pathspec`
+    would leave every answer correct and every test above still green, so this
+    asserts the ask itself: a literal prefix rides on the command line, a
+    glob-only scope does not.
+    """
+    calls = []
+    real = fr._git
+
+    def spy(root, *args):
+        calls.append(args)
+        return real(root, *args)
+
+    monkeypatch.setattr(fr, "_git", spy)
+    base = fr.head(repo)
+    (repo / "src" / "a.py").write_text("# a v2\n", encoding="utf-8")
+    _commit(repo, "scoped change")
+    fr.reset_cache()
+
+    fr.changed_since(str(repo), base, "src/**")
+    diffs = [c for c in calls if c[:1] == ("diff",)]
+    assert diffs, calls
+    assert "--" in diffs[0] and "src" in diffs[0], diffs[0]
+
+    fr.reset_cache()
+    # A pure glob has no literal prefix to hand over: the ask stays tree-wide.
+    fr.changed_since(str(repo), base, "**/*.py")
+    diffs = [c for c in calls if c[:1] == ("diff",)]
+    assert "--" not in diffs[-1], diffs[-1]
+
+
+def test_last_touch_map_answers_what_the_per_file_ask_answers(repo):
+    """One `git log` per directory replaces one per record; the answers must agree.
+
+    `_last_touch_map` walks history newest-first and keeps the first commit that
+    names each path — the same answer `git log -1 -- <file>` gives. The parity is
+    asserted file by file, because a map that resolved the WRONG commit would
+    still look fast and would date every claim in the directory to one event.
+    """
+    (repo / "docs" / "experiments" / "E-901.md").write_text(
+        "## Experiment: E-901 — second\n", encoding="utf-8")
+    _commit(repo, "second record")
+    record = repo / "docs" / "experiments" / "E-900.md"
+    record.write_text(record.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    _commit(repo, "touch E-900")
+    fr.reset_cache()
+
+    with fr.batch():
+        mapped = fr._last_touch_map(str(repo), "docs/experiments")
+
+    for name in ("E-900.md", "E-901.md"):
+        rel = f"docs/experiments/{name}"
+        single = fr._git(str(repo), "log", "-1", "--format=%H", "--", rel)
+        assert mapped[rel] == single.strip().splitlines()[0], name
+
+
+def test_a_batch_scan_reads_the_directory_log_once(repo, monkeypatch):
+    """The cost that motivated the map: a per-record `git log` is 24 ms, and the
+    commit gate paid for 243 of them. Inside one batch, three records in the same
+    directory must cost one log, not three."""
+    for index in range(3):
+        _record(repo, f"E-91{index}", "src/**")
+    _commit(repo, "more records")
+
+    calls = []
+    real = fr._git
+
+    def spy(root, *args):
+        calls.append(args)
+        return real(root, *args)
+
+    monkeypatch.setattr(fr, "_git", spy)
+    fr.reset_cache()
+    with fr.batch():
+        for index in range(3):
+            fr.derived_witness(str(repo), f"E-91{index}")
+
+    logs = [c for c in calls if c[:1] == ("log",)]
+    assert len(logs) == 1, logs
+    assert logs[0][1] == f"-n{fr._LAST_TOUCH_DEPTH}", logs[0]
+
+
+def test_narrowing_is_what_keeps_a_record_classifiable_past_the_bound(repo, monkeypatch):
+    """The pathspec is not only a price: it is what lets a claim be ANSWERED.
+
+    `classify` refuses to guess when the changed set crosses
+    `[freshness] max_digest_files`. Asking the store for the whole tree pushes a
+    busy repository past that bound, so the claim reads UNKNOWN — and UNKNOWN
+    blocks writes under `unknown_policy = deny`. On this tree the difference is
+    44 records: narrowed they classify, tree-wide they exceed the bound (2,906
+    files moved). Measured 2026-12-09 with `bench_freshness_budget --parity`.
+    """
+    base = fr.head(repo)
+    monkeypatch.setattr(fr, "max_digest_files", lambda: 2)
+    for index in range(4):
+        (repo / "lib" / f"noise{index}.py").write_text(f"# {index}\n", encoding="utf-8")
+    (repo / "src" / "a.py").write_text("# a v2\n", encoding="utf-8")
+    _commit(repo, "one scoped change plus noise")
+    fr.reset_cache()
+
+    verdict, detail = fr.classify(repo, commit=base, scope="src/**")
+    assert verdict == fr.STALE and detail["changed"] == ["src/a.py"]
+
+    fr.reset_cache()
+    # The same claim asked tree-wide: the honest answer is UNKNOWN, not STALE.
+    real = fr._scope_pathspec
+    monkeypatch.setattr(fr, "_scope_pathspec", lambda _scope: [])
+    verdict, detail = fr.classify(repo, commit=base, scope="src/**")
+    assert verdict == fr.UNKNOWN and "max_digest_files" in detail["reason"]
+    monkeypatch.setattr(fr, "_scope_pathspec", real)
+
+
 def test_the_decision_commit_dates_the_claim_not_the_posting(repo):
     """A baton posted AFTER the code moved, citing a decision from before it,
     is stale — dating it to the posting would make every baton infallibly

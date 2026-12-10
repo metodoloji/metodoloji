@@ -510,6 +510,72 @@ def next_record_number(root: str, prefix: str) -> int:
             highest = max(highest, int(num))
     return highest + 1
 
+_DOD_SECTION_HEAD = re.compile(r"(?ms)^##\s+Definition of Done\b(.*?)(?=^##\s|\Z)")
+# Checkbox-form DoD item: `- [ ] DoD-001: …` / `- [x] DoD-002: …`. The
+# methodology template writes the token form (`- [DoD-001] …`), which carries no
+# state — a rule about checkboxes must stay silent on it rather than read every
+# token-form item as unchecked.
+_DOD_CHECKBOX_RE = re.compile(r"(?m)^-\s+\[([ xX])\]\s+\**(DoD-\d+)\**")
+
+
+# A DoD item's first line (either shipped shape) and the indented block under
+# it, where `- Verify:` / `- Evidence:` live.
+_DOD_ITEM_RE = re.compile(r"(?m)^-\s+(?:\[[ xX]\]\s+)?\[?(DoD-\d+)\]?")
+
+
+def _dod_items_missing_evidence(content: str) -> list[str]:
+    """DoD ids with no `- Evidence:` line, in a story that keeps them.
+
+    Judged only where the convention is ALREADY in use: a story whose DoD
+    section carries at least one `- Evidence:` line has adopted the template's
+    shape, and an item without one is a claim stated in that vocabulary but not
+    backed. A section with no Evidence lines at all predates the convention
+    (nine live methodology stories and five cloud-mail ones), and demanding it
+    retroactively would refuse finished work over a form it never followed —
+    the same conservatism the QR coverage rule applies to prose-only reviews.
+
+    Live case: cloud-mail S-028 is `done`, records Evidence for four of its five
+    items, and leaves DoD-003 ("Kod incelemesi tamamlandı (QR)") with only a
+    `- Verify:` line. Nobody compared the items to the evidence lines, so the
+    checklist read complete while one item named no evidence at all.
+    """
+    section = _DOD_SECTION_HEAD.search(content)
+    if not section:
+        return []
+    body = section.group(1)
+    if "- Evidence:" not in body:
+        return []
+    starts = [(m.start(), m.group(1)) for m in _DOD_ITEM_RE.finditer(body)]
+    missing: list[str] = []
+    for index, (pos, item) in enumerate(starts):
+        end = starts[index + 1][0] if index + 1 < len(starts) else len(body)
+        if "- Evidence:" not in body[pos:end]:
+            missing.append(item)
+    return missing
+
+
+def _unchecked_dod_items(content: str) -> list[str]:
+    """DoD ids the story's own Definition of Done leaves UNCHECKED.
+
+    A `done` story whose DoD section still shows `- [ ]` items contradicts its
+    own status: the record says the work is finished and the checklist says it
+    is not. Nothing compared the two — and the disjoint surfaces hid it, because
+    the approving QR's table can be all-passed while the story's checklist is
+    open (live cloud-mail S-001: `done`, DoD-001/002/004 unchecked, QR-002
+    APPROVED). The syncer makes it worse rather than better: `--apply` rewrites
+    the story's EMBEDDED QR table to the record's rows, so the drift that the
+    commit gate can see disappears while the checklist stays open.
+
+    Checkbox state is a claim about the item, so it is only read where it
+    exists: an item in the token form declares no state and is skipped.
+    """
+    section = _DOD_SECTION_HEAD.search(content)
+    if not section:
+        return []
+    return [item for mark, item in _DOD_CHECKBOX_RE.findall(section.group(1))
+            if mark == " "]
+
+
 def _validate_story_metadata(content: str) -> tuple[bool, str]:
     """Validate AC metadata, Task↔AC mapping, DoD structure, and STATUS field state machine.
 
@@ -586,6 +652,26 @@ def _validate_story_metadata(content: str) -> tuple[bool, str]:
                 "`Measured: true` on the ACs the verification actually "
                 "satisfied, or keep the story at review until one is measured. "
                 f"Binding rule: {story_rigor_label(content)}.")
+
+    # A `done` story contradicts itself if its own DoD checklist is still open.
+    # The `done`-needs-a-measured-AC rule above asks whether anything was
+    # measured; this one asks whether the story still says something is NOT
+    # done — a different question, and the one the checklist answers.
+    if current_status == "done":
+        no_evidence = _dod_items_missing_evidence(content)
+        if no_evidence:
+            issues.append(
+                "Story is 'done' and its Definition of Done records Evidence "
+                f"lines, but {', '.join(no_evidence)} has none. Write what "
+                "backed it (the command's output, the approving QR record) or "
+                "drop the claim.")
+        open_items = _unchecked_dod_items(content)
+        if open_items:
+            issues.append(
+                "Story is 'done' but its Definition of Done still leaves "
+                f"{', '.join(open_items)} unchecked. Either check the item once "
+                "its Evidence line is real, or keep the story at review until "
+                "it is.")
 
     ac_ids = {ac["id"] for ac in acs}
     for task in tasks:
@@ -686,12 +772,18 @@ def _cited_experiment_problem(ref: str, root: str) -> str:
     slug-named record (`E-056-gate-heading-guard.md`) or a `E-9` spelling names
     the record it means instead of reading as "no record exists".
     """
+    from . import freshness as _freshness  # noqa: PLC0415 (keep the guard import-light)
     from .state import record_files  # noqa: PLC0415 (keep the guard import-light)
     # The id space, not one guessed directory: a project that migrated from
     # `metodoloji-output/` (or archived the record) already has the file the gate
     # treats as E's one claim, and "no record exists at docs/experiments/…"
     # sent the reader looking in a directory the project never used.
-    matches = record_files(root, ref, state_mod.RECORD_SCAN_ROOTS)
+    #
+    # The walk cache is the one of the ENCLOSING read operation, so the 73 AC
+    # references in this tree's stories share one walk and one id index instead
+    # of re-scanning 357 `.md` files each (measured 2.53s of a 9.2s hook call).
+    matches = record_files(root, ref, state_mod.RECORD_SCAN_ROOTS,
+                           _freshness.record_walk_cache())
     if not matches:
         return (f"{ref} is cited but no record exists in the project that "
                 f"claims that id — the reference has to resolve before it "
@@ -1442,7 +1534,7 @@ def _is_git_commit(command: str) -> bool:
 from .story_quality import (  # noqa: F401 — stable guard compatibility surface
     _STORY_READ_ROOTS, _STORY_KEY_FIELD_RE, _SP_REF_RE, _IR_REF_RE, _E_REF_RE,
     _SUBJECT_LABEL_RE, _DECLARED_KEY_RE, _DECLARED_PATH_RE, _QR_SECTION_RE,
-    _QR_PATH_RE, _QR_STATUS_RE)
+    _QR_PATH_RE, _QR_STATUS_RE, _QR_STATUS_ROW_RE)
 
 def _iter_story_files(*args, **kwargs):
     """Compatibility delegate to the story-quality service."""
@@ -1453,6 +1545,16 @@ def _first_heading(*args, **kwargs):
     """Compatibility delegate to the story-quality service."""
     from . import story_quality as service
     return service._first_heading(*args, **kwargs)
+
+def _qr_status(*args, **kwargs):
+    """Compatibility delegate to the story-quality service."""
+    from . import story_quality as service
+    return service._qr_status(*args, **kwargs)
+
+def _qr_is_approved(*args, **kwargs):
+    """Compatibility delegate to the story-quality service."""
+    from . import story_quality as service
+    return service._qr_is_approved(*args, **kwargs)
 
 def _record_id_token(*args, **kwargs):
     """Compatibility delegate to the story-quality service."""
@@ -1543,6 +1645,16 @@ def _check_qr_table_coherence(*args, **kwargs):
     """Compatibility delegate to the story-quality service."""
     from . import story_quality as service
     return service._check_qr_table_coherence(*args, **kwargs)
+
+def _check_qr_coverage(*args, **kwargs):
+    """Compatibility delegate to the story-quality service."""
+    from . import story_quality as service
+    return service._check_qr_coverage(*args, **kwargs)
+
+def _check_qr_approval(*args, **kwargs):
+    """Compatibility delegate to the story-quality service."""
+    from . import story_quality as service
+    return service._check_qr_approval(*args, **kwargs)
 
 def _check_scope_coverage(root: str) -> tuple[list[str], bool]:
     """Edited files (work-tree + untracked) sitting outside every approved scope.

@@ -93,7 +93,8 @@ def quality(json_in: dict, *, guard_module: ModuleType) -> dict:
         return g._apply_gate_strictness(res_fresh, "quality_gate")
     fresh_warnings = list(res_fresh.get("methodology_warnings") or [])
 
-    # Gate record checks (IR → QR → SP).
+    # Gate record checks (IR → QR → SP, and the QR must APPROVE the story —
+    # the shared owner asks both, so deploy gets the same answer as commit).
     res_gate = g._check_gate_records(root, "git commit blocked")
     if res_gate.get("decision") == "deny":
         return g._apply_gate_strictness(res_gate, "quality_gate")
@@ -107,6 +108,11 @@ def quality(json_in: dict, *, guard_module: ModuleType) -> dict:
     if result.get("decision") == "deny":
         return g._apply_gate_strictness(result, "quality_gate")
     result = g._check_qr_table_coherence(root, "git commit blocked")
+    if result.get("decision") == "deny":
+        return g._apply_gate_strictness(result, "quality_gate")
+    # An approval must cover the unit it approves: both tables can be coherent
+    # while a declared DoD item has no evidence behind it (cloud-mail S-025).
+    result = g._check_qr_coverage(root, "git commit blocked")
     if result.get("decision") == "deny":
         return g._apply_gate_strictness(result, "quality_gate")
 

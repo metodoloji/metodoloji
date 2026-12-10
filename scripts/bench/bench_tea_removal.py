@@ -110,10 +110,31 @@ def _case_engine_registries() -> tuple[bool, str]:
     return (not hits, f"surviving engine references: {hits}" if hits else "none")
 
 
+def _retired_names_in(text: str) -> list[str]:
+    """Every retired skill name that appears in `text` as a TOKEN.
+
+    Extracted so a test can state the rule directly: `tea` inside `instead` is
+    not the skill `tea`. A substring test reported a surviving entry on a tree
+    that has none, for as long as any English prose existed.
+    """
+    hits = [name for name in _SKILL_NAMES
+            if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text)]
+    if _SKILL_PREFIX in text:
+        hits.append(_SKILL_PREFIX)
+    return hits
+
+
 def _case_handoff_lint() -> tuple[bool, str]:
+    """A retired name is a TOKEN, never a substring.
+
+    This probe searched for the literal `tea`, which is inside `instead`
+    (seven times), `team`, and `teaches` in any prose file — so it reported a
+    surviving TEA entry on a tree that has none, and the bench sat red at 10/11
+    for as long as the word "instead" existed. The claim is about a skill name,
+    so the test is a word boundary plus the exact skill names.
+    """
     text = (ROOT / "scripts" / "check-handoff.py").read_text(encoding="utf-8")
-    hits = [t for t in (_SKILL_PREFIX, "tea", "teach-me-testing",
-                        "qa-generate-e2e-tests") if t in text]
+    hits = _retired_names_in(text)
     return (not hits, f"surviving lint entries: {hits}" if hits else "none")
 
 

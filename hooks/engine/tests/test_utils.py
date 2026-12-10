@@ -547,6 +547,21 @@ def test_extract_story_key_space():
     assert extract_story_key_from_content("# Story S-001\n") == "S-001"
 
 
+def test_extract_story_key_ignores_a_prose_word_before_the_colon():
+    """`# Story Record: S-037` is a record TITLE, not `Story <key>` form.
+
+    The loose `# Story <token>` match returned the prose word `Record`, so the
+    commit gate validated cloud-mail's S-042 record as a story named "Record"
+    and denied it for having no QR record for "Record". The fallback now
+    requires a key-shaped token.
+    """
+    assert extract_story_key_from_content(
+        "# Story Record: S-037 — Realtime\n") == ""
+    assert extract_story_key_from_content(
+        "# Story S-060-scope-guard-hermeticity\n") == "S-060-scope-guard-hermeticity"
+    assert extract_story_key_from_content("# Story 1.1: prose title\n") == ""
+
+
 def test_extract_story_key_no_match():
     assert extract_story_key_from_content("## Title\nbody") == ""
 

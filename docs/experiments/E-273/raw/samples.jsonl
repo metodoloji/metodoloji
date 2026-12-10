@@ -1,0 +1,5 @@
+{"probe": "the native story resolves the QR that declares its record", "ok": true, "impl": "product"}
+{"probe": "the record resolves the QR that declares its native story", "ok": true, "impl": "product"}
+{"probe": "a stale pointer becomes a repair to the operative review", "ok": true, "impl": "product"}
+{"probe": "a story that names nothing is UNOWNED, not a fabricated path", "ok": true, "impl": "product"}
+{"probe": "a genuinely dangling declaration is still reported", "ok": true, "impl": "product"}

@@ -289,3 +289,31 @@ def test_open_plans_sorted_capped_and_pending_only(tmp_path):
     assert plan_mod.open_plans(str(tmp_path / "nope"), str(tmp_path)) == []
     assert "E-100.md 0/2 planned files on disk (2 pending)" in \
         plan_mod.open_plans_text(str(recs), str(tmp_path))
+
+
+# --- a hash refusal names what it checked, not a guessed cause (E-2xx) ---
+
+def test_divergence_reason_does_not_blame_amendments_the_record_never_had():
+    """Twelve live records declared `Amendments: none` and re-derived from the
+    genesis chain, yet the refusal said "the plan (amendments) changed after
+    approval" — a cause it never tested. Their Planned Files lines had been
+    rewritten by a tree-wide rename commit."""
+    text = ("## Experiment: E-100 — t\n\n## Implementation Plan (GRP)\n\n"
+            "- **Planned Files:** src/renamed.py\n"
+            "- **Planned Tests:** none\n"
+            "- **Amendments:** none\n")
+    reason = plan_mod.plan_divergence_reason(text, "a" * 64, "b" * 64)
+    assert "no amendment" in reason
+    assert "1 planned file(s)" in reason and "planned test(s)" in reason
+    # The false diagnosis must not appear as an assertion about this record.
+    assert "the plan (amendments) changed after approval" not in reason
+
+
+def test_divergence_reason_names_an_amendment_chain_that_exists():
+    text = ("## Experiment: E-100 — t\n\n## Implementation Plan (GRP)\n\n"
+            "- **Planned Files:** src/a.py\n- **Amendments:** 1\n"
+            f"- AMEND-1 2026-10-05 files=src/b.py hash={'c' * 64} "
+            "reason=\"port helper\"\n")
+    reason = plan_mod.plan_divergence_reason(text, "a" * 64, "b" * 64)
+    assert "declares 1 amendment" in reason
+    assert "no amendment" not in reason

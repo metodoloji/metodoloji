@@ -946,8 +946,13 @@ def extract_story_key_from_content(content: str) -> str:
     m = re.search(r"#\s+Story\s*:\s*([^\s:]+)", content, re.IGNORECASE)
     if m:
         return m.group(1)
-    # Try '# Story S-XXX' (key before the colon)
-    m = re.search(r"#\s+Story\s+([^\s:]+)", content, re.IGNORECASE)
+    # Try '# Story S-XXX' (key before the colon). The token must LOOK like a
+    # story key: a record titled `# Story Record: S-037` used to match `Story
+    # Record` and yield the key `Record`, so the commit gate denied that record
+    # as a story named "Record" with no QR (measured on cloud-mail's S-042).
+    m = re.search(
+        r"#\s+Story\s+(S-\d+[A-Za-z0-9._-]*|\d+-\d+-[a-z0-9][a-z0-9-]*)",
+        content, re.IGNORECASE)
     if m:
         return m.group(1)
     return ""

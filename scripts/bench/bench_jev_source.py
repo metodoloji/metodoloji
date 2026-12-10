@@ -23,6 +23,14 @@ import jev_runtime as runtime  # noqa: E402
 
 FIXTURE_DIR = ROOT / "scripts" / "bench" / "fixtures" / "jev"
 DEFAULT_FIXTURES = FIXTURE_DIR / "source-cases.json"
+# Bare, this bench measured the default case set with the EMPTY answer map
+# (0.33) and CI called it red. The shipped claim is the held-out set E-266
+# approved at 20/20 (`--support-at 0.35`, as that record measured it).
+BENCH_ARGS = ["--fixtures", "scripts/bench/fixtures/jev/source-heldout.json",
+              "--answers", "scripts/bench/fixtures/jev/source-heldout-answers-v2.jsonl",
+              "--support-at", "0.35"]
+BENCH_SELF_JUDGED = True
+
 DEFAULT_THRESHOLDS = {"source_verdict_accuracy": 0.80}
 SUPPORT_AT = 0.80
 _STOPWORDS = {

@@ -675,6 +675,61 @@ _HYP_STORY = """## Story: S-002
 """
 
 
+_MIRROR_RECORD = """# Methodology Record: S-042
+
+| Field | Value |
+|------|-------|
+| Status | review |
+| Rigor Tier | 3 |
+| Native Story | docs/development/stories/S-037.md |
+
+## Acceptance Criteria
+- [AC-001] Given X When Y Then Z
+  - Experiment: —
+  - Type: user-evaluable
+  - Measured: false
+  - Verify: manual
+
+## Definition of Done
+- [DoD-001] Done
+  - Verify: manual
+"""
+
+
+def _mirror_record_project(tmp_path: Path, record: str) -> None:
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (tmp_path / "docs" / "quality").mkdir(parents=True)
+    (stories / "S-037.md").write_text(_HYP_STORY.replace("S-002", "S-037"),
+                                      encoding="utf-8")
+    (stories / "S-042.md").write_text(record, encoding="utf-8")
+
+
+def test_commit_gate_does_not_validate_a_mirror_record_as_a_story(tmp_path):
+    """A generated record owns no AC/orphan obligations of its own: its ACs are
+    COPIES of the native story's, and the native carries the experiment links.
+
+    Measured on cloud-mail: a commit was denied for `S-048` (a methodology
+    record mirroring `S-047`) because the record's copied ACs had no
+    `Experiment:` field, although the native pair was complete.
+    """
+    from modules.guard import _check_all_stories_quality
+    _mirror_record_project(tmp_path, _MIRROR_RECORD)
+    res = _check_all_stories_quality(str(tmp_path), "git commit blocked")
+    assert res["decision"] == "allow", res
+
+
+def test_commit_gate_still_validates_a_record_with_no_native(tmp_path):
+    """The control: an orphan record that mirrors nothing is still a draft of
+    its own and must keep being validated (no blanket record exemption)."""
+    from modules.guard import _check_all_stories_quality
+    _mirror_record_project(
+        tmp_path, _MIRROR_RECORD.replace(
+            "| Native Story | docs/development/stories/S-037.md |\n", ""))
+    res = _check_all_stories_quality(str(tmp_path), "git commit blocked")
+    assert res["decision"] == "deny", res
+
+
 def test_hypothesis_story_is_not_an_orphan():
     """E-031: the documented [HYPOTHESIS] opt-out must hold at COMMIT time too.
 
@@ -845,6 +900,284 @@ def test_native_story_still_flagged_when_the_qr_is_unrelated():
         assert _find_done_stories_without_qr(td.name), "unrelated QR covered the pair"
     finally:
         td.cleanup()
+
+
+def test_done_mirror_pair_without_qr_is_denied_once():
+    """E-032's Known Gap: when neither name is covered, the done native story
+    and its done methodology record are ONE work unit — one denial, not two.
+
+    `_story_key_of` returns the native key for a generated record, so the pair
+    used to appear as the same name twice and the gate counted two stories.
+    """
+    td, root = _mirror_fixture("S-999")
+    try:
+        assert _find_done_stories_without_qr(td.name) == [
+            "1-2-resolve-cyan-accent-alias"]
+    finally:
+        td.cleanup()
+
+
+def test_done_mirror_pair_is_counted_once_by_the_ir_gate():
+    """The same unit rule holds for IR, the first gate a done tree reaches."""
+    from modules.guard import _find_done_stories_without_ir
+    td, root = _mirror_fixture("S-999")
+    try:
+        assert _find_done_stories_without_ir(td.name) == [
+            "1-2-resolve-cyan-accent-alias"]
+    finally:
+        td.cleanup()
+
+
+def _titled_stem_pair(qr_story, record_story="S-060"):
+    """A done `S-060-slug.md` story and the record that mirrors it."""
+    td = tempfile.TemporaryDirectory()
+    root = Path(td.name)
+    stories = root / "docs/development/stories"
+    stories.mkdir(parents=True)
+    (root / "docs/quality").mkdir(parents=True)
+    (stories / "S-060-scope-guard-hermeticity.md").write_text(
+        "# Story: S-060-scope-guard-hermeticity\n"
+        "- **Status:** done\n", encoding="utf-8")
+    (stories / "S-019.md").write_text(
+        "# Methodology Record: S-019\n\n"
+        "| Field | Value |\n|------|-------|\n"
+        f"| Status | done |\n| Native Story | {record_story} |\n", encoding="utf-8")
+    (root / "docs/quality/QR-019.md").write_text(
+        "# Quality Record: QR-019\n\n"
+        f"| Story | {qr_story} |\n| Status | APPROVED |\n", encoding="utf-8")
+    return td
+
+
+def test_reverse_mirror_hop_accepts_a_bare_id_for_a_titled_stem():
+    """`_declaration_covers` says bare `S-060` covers `S-060-slug.md`; the
+    reverse hop must use the same rule or a QR covering the record false-denies
+    the native story."""
+    td = _titled_stem_pair("S-019")
+    try:
+        assert _find_done_stories_without_qr(td.name) == []
+    finally:
+        td.cleanup()
+
+
+def test_reverse_mirror_hop_keeps_an_unrelated_qr_red():
+    """The same shape without a covering QR is still one denial for the unit."""
+    td = _titled_stem_pair("S-999")
+    try:
+        assert len(_find_done_stories_without_qr(td.name)) == 1
+    finally:
+        td.cleanup()
+
+
+def _record_sorts_before_native(tmp_path):
+    """A generated record whose filename sorts BEFORE its native story's."""
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (tmp_path / "docs" / "quality").mkdir(parents=True)
+    (stories / "S-060-config-alias.md").write_text(
+        "# Story: S-060-config-alias\n- **Status:** done\n"
+        "- **Rigor Tier:** 3\n", encoding="utf-8")
+    (stories / "S-041.md").write_text(
+        "# Methodology Record: S-041\n\n| Field | Value |\n|------|-------|\n"
+        "| Status | done |\n| Rigor Tier | 3 |\n"
+        "| Native Story | docs/development/stories/S-060-config-alias.md |\n",
+        encoding="utf-8")
+
+
+def test_denial_names_the_native_even_when_the_record_sorts_first():
+    """One unit, one name — and it must not depend on filename order.
+
+    With the record sorting first the denial used to read `S-041` (the generated
+    record) and `_qr_remedy` then told the operator to create a QR for that
+    record, although the QR must declare the story the record mirrors.
+    """
+    from modules.guard import _qr_remedy
+    td = tempfile.TemporaryDirectory()
+    _record_sorts_before_native(Path(td.name))
+    try:
+        missing = _find_done_stories_without_qr(td.name)
+        assert missing == ["S-060-config-alias"], missing
+        remedy = _qr_remedy(td.name, missing)
+        assert "S-060-config-alias.md" in remedy, remedy
+        assert "S-041.md" not in remedy, remedy
+    finally:
+        td.cleanup()
+
+
+def test_ir_denial_names_the_native_even_when_the_record_sorts_first():
+    from modules.guard import _find_done_stories_without_ir
+    td = tempfile.TemporaryDirectory()
+    _record_sorts_before_native(Path(td.name))
+    try:
+        assert _find_done_stories_without_ir(td.name) == [
+            "S-060-config-alias"]
+    finally:
+        td.cleanup()
+
+
+def test_denial_still_names_the_record_when_only_the_record_is_done():
+    """The native is `review`, so the record is the denied file: keep its name."""
+    td = tempfile.TemporaryDirectory()
+    root = Path(td.name)
+    (root / "docs/development/stories").mkdir(parents=True)
+    (root / "docs/quality").mkdir(parents=True)
+    (root / "docs/development/stories/S-060-config-alias.md").write_text(
+        "# Story: S-060 — Gate refuses a record\n- **Status:** review\n",
+        encoding="utf-8")
+    (root / "docs/development/stories/S-041.md").write_text(
+        "# Methodology Record: S-041\n\n| Field | Value |\n|------|-------|\n"
+        "| Status | done |\n"
+        "| Native Story | docs/development/stories/S-060-config-alias.md |\n",
+        encoding="utf-8")
+    try:
+        assert _find_done_stories_without_qr(str(root)) == ["S-041"]
+    finally:
+        td.cleanup()
+
+
+def test_reverse_mirror_hop_accepts_the_full_slug_against_a_bare_record_id():
+    """One unit, two spellings: the record names the native as bare `S-060`
+    while the QR names its full stem. The gate must treat either alias as the
+    unit, not match each side literally."""
+    td = _titled_stem_pair("S-060-scope-guard-hermeticity")
+    try:
+        assert _find_done_stories_without_qr(td.name) == []
+    finally:
+        td.cleanup()
+
+
+def test_reverse_mirror_hop_accepts_a_native_path_against_a_titled_record_id():
+    """The mirror image: the record names the full stem and the QR names the
+    native's path — still the same unit, so the record must not be denied."""
+    td = _titled_stem_pair(
+        "docs/development/stories/S-060-scope-guard-hermeticity.md",
+        record_story="S-060-scope-guard-hermeticity")
+    try:
+        assert _find_done_stories_without_qr(td.name) == []
+    finally:
+        td.cleanup()
+
+
+def _declared_key_pair(qr_story):
+    """cloud-mail's shipped shape: `S-003.md` declares a Turkish `Story key`
+    and the record `S-009.md` mirrors that file."""
+    td = tempfile.TemporaryDirectory()
+    root = Path(td.name)
+    stories = root / "docs/development/stories"
+    stories.mkdir(parents=True)
+    (root / "docs/quality").mkdir(parents=True)
+    (stories / "S-003.md").write_text(
+        "# Story: S-003 — Parola değişince köprü token'ları da düşer\n\n"
+        "- **Status:** done\n- **Rigor Tier:** 3\n"
+        "- **Story key:** 1-3-parola-degisince-kopru-tokenlari-da-duser\n"
+        "<!-- Methodology record: docs/development/stories/S-009.md -->\n",
+        encoding="utf-8")
+    (stories / "S-009.md").write_text(
+        "# Methodology Record: S-009\n\n"
+        "| Field | Value |\n|------|-------|\n"
+        "| Status | done |\n| Rigor Tier | 3 |\n"
+        "| Native Story | docs/development/stories/S-003.md |\n",
+        encoding="utf-8")
+    (root / "docs/quality/QR-009.md").write_text(
+        "# Quality Record: QR-009\n\n"
+        f"| Story | {qr_story} |\n| Status | APPROVED |\n", encoding="utf-8")
+    return td
+
+
+def test_declared_story_key_resolves_through_the_file_stem_to_the_record():
+    """`_story_key_of` returns the declared Turkish slug while `_story_units`
+    keys the unit on the file's S id. Looking up only the declared key split
+    the pair and false-denied the shipped cloud-mail story."""
+    td = _declared_key_pair("S-009")
+    try:
+        assert _find_done_stories_without_qr(td.name) == []
+    finally:
+        td.cleanup()
+
+
+def test_declared_story_key_stays_red_without_a_covering_qr():
+    """The control: the same shape with an unrelated QR is one denial."""
+    td = _declared_key_pair("S-999")
+    try:
+        assert _find_done_stories_without_qr(td.name) == [
+            "1-3-parola-degisince-kopru-tokenlari-da-duser"]
+    finally:
+        td.cleanup()
+
+
+def test_declared_story_key_is_an_alias_of_the_whole_unit():
+    """A QR may name the native's own `Story key`; that alias must cover the
+    record too, or the pair is half-covered (native clean, record denied)."""
+    td = _declared_key_pair(
+        "1-3-parola-degisince-kopru-tokenlari-da-duser")
+    try:
+        assert _find_done_stories_without_qr(td.name) == []
+    finally:
+        td.cleanup()
+
+
+_CHAIN_AC = ("\n## Acceptance Criteria\n- [AC-001] Given X When Y Then Z\n"
+             "  - Experiment: E-001\n  - Type: agent-verifiable\n"
+             "  - Measured: true\n  - Verify: `node test.js`\n")
+
+
+def _chain_mirror_project(tmp_path, *, qr_story: str) -> tuple[str, str]:
+    """A done native + the done record mirroring it + one QR declaring `qr_story`.
+
+    The record's notes quote an unrelated `N-N-slug`, the shape that made the
+    chain read the PROSE slug as the record's identity.
+    """
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (tmp_path / "docs" / "quality").mkdir(parents=True)
+    (tmp_path / "docs" / "experiments").mkdir(parents=True)
+    (tmp_path / "docs" / "experiments" / "E-001.md").write_text(
+        "# Experiment: E-001\n\n| Field | Value |\n|-------|-------|\n"
+        "| Status | approved |\n| Decision | APPROVED |\n", encoding="utf-8")
+    (stories / "S-003.md").write_text(
+        "# Story: S-003 — Parola\n- **Status:** done\n- **Rigor Tier:** 3\n"
+        "- **Story key:** 1-3-parola-degisince\n" + _CHAIN_AC, encoding="utf-8")
+    record = (
+        "# Methodology Record: S-009\n\n| Field | Value |\n|------|-------|\n"
+        "| Status | done |\n| Rigor Tier | 3 |\n"
+        "| Native Story | docs/development/stories/S-003.md |\n" + _CHAIN_AC +
+        "\n## Notes\nRegression on 9-9-other-story-slug moved a test path.\n")
+    (stories / "S-009.md").write_text(record, encoding="utf-8")
+    (tmp_path / "docs" / "quality" / "QR-009.md").write_text(
+        f"# Quality Record: QR-009\n\n| Story | {qr_story} |\n"
+        "- **Status:** APPROVED\n", encoding="utf-8")
+    return record, "docs/development/stories/S-009.md"
+
+
+def test_chain_reads_a_records_unit_not_a_slug_in_its_prose(tmp_path):
+    """The record gate calls the unit covered; the chain must not disagree.
+
+    A record whose notes mention `9-9-other-story-slug` used to be validated as
+    a story named after that mention, so a QR that DID cover the unit was not
+    found and the commit was denied under a name no file has (E-032's doctrine:
+    a slug in prose is a mention, not an identity).
+    """
+    from modules.guard import _validate_methodology_chain
+    record, rel = _chain_mirror_project(tmp_path, qr_story="S-003")
+    ok, why = _validate_methodology_chain(record, rel, str(tmp_path))
+    assert ok is True, why
+    assert _find_done_stories_without_qr(str(tmp_path)) == []
+
+
+def test_chain_covers_a_record_through_the_native_story_key(tmp_path):
+    from modules.guard import _validate_methodology_chain
+    record, rel = _chain_mirror_project(
+        tmp_path, qr_story="1-3-parola-degisince")
+    ok, why = _validate_methodology_chain(record, rel, str(tmp_path))
+    assert ok is True, why
+
+
+def test_chain_still_denies_a_record_with_no_covering_qr(tmp_path):
+    """The control: an unrelated QR must not be papered over by the unit hop."""
+    from modules.guard import _validate_methodology_chain
+    record, rel = _chain_mirror_project(tmp_path, qr_story="S-999")
+    ok, why = _validate_methodology_chain(record, rel, str(tmp_path))
+    assert ok is False and "no QR record found" in why, why
+    assert "9-9-other-story-slug" not in why, why
 
 
 def test_find_done_stories_without_qr_excludes_templates():
@@ -3233,3 +3566,208 @@ def test_tier_1_done_story_needs_no_measured_basis():
         _DONE_UNMEASURED.replace("- **Status:** done",
                                  "- **Status:** done\n- **Rigor Tier:** 1"))
     assert valid is True, reason
+
+
+# --- a done story cannot leave its own DoD checklist open --------------------
+
+def _dod_story(status="done", dod="- [x] DoD-001: a\n  - Verify: `pytest -q`\n"):
+    return ("## Story: S-945\n"
+            f"- **Status:** {status}\n\n"
+            "## Acceptance Criteria\n"
+            "- [AC-001] Given X When Y Then Z\n"
+            "  - Experiment: E-001\n  - Type: user-evaluable\n"
+            "  - Measured: true\n  - Verify: `pytest -q`\n\n"
+            "## Definition of Done\n\n" + dod)
+
+
+def test_done_story_with_an_unchecked_dod_item_is_refused():
+    """Measured live on cloud-mail S-001: done, QR-002 APPROVED, DoD-001/002/004
+    still `- [ ]`. The story's own checklist contradicted its status and no
+    surface compared them.
+
+    `sync-story-qr.py --apply` makes it worse rather than better: it rewrites
+    the story's embedded QR table from the record, so the stale-table drift the
+    commit gate can see disappears while the checklist stays open.
+    """
+    from modules.guard import _validate_story_metadata
+    valid, why = _validate_story_metadata(_dod_story(
+        dod="- [ ] DoD-001: a\n  - Verify: `pytest -q`\n"
+            "- [x] DoD-002: b\n  - Verify: `pytest -q`\n"))
+    assert not valid
+    assert "DoD-001" in why and "DoD-002" not in why
+
+
+def test_all_checked_is_accepted():
+    from modules.guard import _validate_story_metadata
+    assert _validate_story_metadata(_dod_story())[0] is True
+
+
+def test_an_open_checklist_is_normal_before_done():
+    """The shipped create-story template writes every DoD item unchecked; that
+    is a draft, not a defect."""
+    from modules.guard import _validate_story_metadata
+    for status in ("backlog", "in-progress", "review"):
+        assert _validate_story_metadata(
+            _dod_story(status=status,
+                       dod="- [ ] DoD-001: a\n  - Verify: `pytest -q`\n"))[0] is True
+
+
+def test_the_token_form_declares_no_checkbox_state():
+    """`_template_S.md` writes `- [DoD-001] …`; there is no box to read."""
+    from modules.guard import _unchecked_dod_items
+    assert _unchecked_dod_items(_dod_story(
+        dod="- [DoD-001] a\n  - Verify: `pytest -q`\n")) == []
+
+
+def test_only_the_dod_section_is_read():
+    """A review-patch bullet (`- [ ] [Review][Patch] DoD-002 …`) is a finding,
+    not a DoD item, and a body mention is not a declaration."""
+    from modules.guard import _unchecked_dod_items
+    text = _dod_story() + "\n## Review Follow-ups\n\n- [ ] [Review][Patch] DoD-002 is wrong\n"
+    assert _unchecked_dod_items(text) == []
+
+
+# --- a done story's Evidence convention applies to every item it keeps ------
+
+def test_a_done_story_that_keeps_evidence_lines_must_cover_every_item():
+    """Measured live on cloud-mail S-028: done, four of five items carry
+    `- Evidence:`, DoD-003 carries only `- Verify:`. The checklist read
+    complete while one item named no evidence at all."""
+    from modules.guard import _dod_items_missing_evidence, _validate_story_metadata
+    text = _dod_story(dod=(
+        "- [x] DoD-001: a\n  - Verify: `pytest -q`\n  - Evidence: 4/4 pass\n"
+        "- [x] DoD-002: b\n  - Verify: `pytest -q`\n"))
+    assert _dod_items_missing_evidence(text) == ["DoD-002"]
+    valid, why = _validate_story_metadata(text)
+    assert not valid and "DoD-002" in why and "DoD-001" not in why.split("DoD-002")[0]
+
+
+def test_a_story_that_never_kept_evidence_is_not_judged():
+    """Fourteen live done stories predate the Evidence convention; demanding it
+    retroactively would refuse finished work over a form it never followed."""
+    from modules.guard import _dod_items_missing_evidence, _validate_story_metadata
+    text = _dod_story(dod=(
+        "- [x] DoD-001: a\n  - Verify: `pytest -q`\n"
+        "- [x] DoD-002: b\n  - Verify: `pytest -q`\n"))
+    assert _dod_items_missing_evidence(text) == []
+    assert _validate_story_metadata(text)[0] is True
+
+
+def test_evidence_is_bounded_by_the_item_it_belongs_to():
+    """The next item's Evidence line must not satisfy this one."""
+    from modules.guard import _dod_items_missing_evidence
+    text = _dod_story(dod=(
+        "- [x] DoD-001: a\n  - Verify: `pytest -q`\n"
+        "- [x] DoD-002: b\n  - Verify: `pytest -q`\n  - Evidence: 4/4 pass\n"))
+    assert _dod_items_missing_evidence(text) == ["DoD-001"]
+
+
+def test_the_token_form_is_read_for_evidence_too():
+    """`_template_S.md` writes `- [DoD-001] …`; its Evidence line is the same."""
+    from modules.guard import _dod_items_missing_evidence
+    text = _dod_story(dod=(
+        "- [DoD-001] a\n  - Verify: `pytest -q`\n  - Evidence: 4/4 pass\n"
+        "- [DoD-002] b\n  - Verify: `pytest -q`\n"))
+    assert _dod_items_missing_evidence(text) == ["DoD-002"]
+
+
+# --- a deploy cannot ship a story whose review did not approve it ------------
+
+def _deployable(story_status="done", qr_status="APPROVED",
+                tier="1", sprint=True):
+    """A tree that satisfies every OTHER deploy obligation.
+
+    The point of the fixture is that only the QR verdict varies, so a deny can
+    only come from the verdict rule and not from a missing IR/SP/PR record.
+    """
+    td, root = _make_project(stories=[("S-001", story_status)],
+                             records=[("QR-001", "S-001")])
+    story = root / "docs/development/stories/S-001.md"
+    story.write_text(
+        f"## Story: S-001\n- **Status:** {story_status}\n"
+        f"- **Rigor Tier:** {tier}\n- **Story key:** 1-1-x\n"
+        + ("- **Sprint:** SP-001\n" if sprint else ""),
+        encoding="utf-8")
+    if qr_status != "APPROVED":
+        # Rewrite the fixture record's verdict; the canonical row form is what
+        # the writer emits, so the deny exercises the real reader.
+        (root / "docs/quality/QR-001.md").write_text(
+            "# Quality Record: QR-001\n\n| Field | Value |\n|------|-------|\n"
+            "| Story | S-001 |\n"
+            f"| Status | {qr_status} |\n", encoding="utf-8")
+    (root / "docs/development/IR-001.md").write_text(
+        "# IR\n- **Status:** READY\n", encoding="utf-8")
+    if sprint:
+        (root / "docs/development/SP-001.md").write_text(
+            "# Sprint Planning: SP-001\n\n- **Status:** completed\n"
+            "- **Stories:** S-001\n", encoding="utf-8")
+    (root / "docs/development/PR-001.md").write_text(
+        "# Production Readiness: PR-001\n\n- **Status:** deployed\n"
+        "- **Stories:** S-001\n", encoding="utf-8")
+    return td, root
+
+
+def test_deploy_refuses_a_done_story_whose_qr_rejected_it(tmp_path, monkeypatch):
+    """Measured 2026-12-08: `make deploy` returned allow on this tree.
+
+    The deploy gate asked only whether a QR EXISTED (`_find_done_stories_
+    without_qr`). A record that read REJECTED satisfied that question, so a
+    story marked `done` with a rejected review could ship.
+    """
+    from modules import config
+    from modules.guard import deploy
+    td, root = _deployable(qr_status="REJECTED")
+    try:
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+        monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+        monkeypatch.setattr(config, "hook_gate_mode", lambda key: "hard")
+        res = deploy({"tool_name": "terminal",
+                      "tool_input": {"command": "make deploy"}})
+        assert res["decision"] == "deny", res.get("reason", "")
+        assert "QR-001.md" in res["reason"]
+        assert "REJECTED" in res["reason"]
+    finally:
+        td.cleanup()
+
+
+def test_deploy_allows_an_approved_story(tmp_path, monkeypatch):
+    from modules import config
+    from modules.guard import deploy
+    td, root = _deployable(qr_status="APPROVED")
+    try:
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+        monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+        monkeypatch.setattr(config, "hook_gate_mode", lambda key: "hard")
+        res = deploy({"tool_name": "terminal",
+                      "tool_input": {"command": "make deploy"}})
+        assert res["decision"] == "allow", res.get("reason", "")
+    finally:
+        td.cleanup()
+
+
+def test_commit_and_deploy_get_the_verdict_from_one_owner(tmp_path):
+    """Both surfaces call `record_chain_gate.check_gate_records`, so neither can
+    answer the verdict question on its own and drift from the other."""
+    td, root = _deployable(qr_status="REJECTED")
+    try:
+        commit = _check_gate_records(str(root), "git commit blocked")
+        ship = _check_gate_records(str(root), "Deploy blocked", include_pr=True)
+        assert commit["decision"] == "deny"
+        assert ship["decision"] == "deny"
+        # same rule, same wording apart from the actor the caller names
+        assert "QR-001.md" in commit["reason"] and "QR-001.md" in ship["reason"]
+        assert "not APPROVED" in commit["reason"]
+        assert "not APPROVED" in ship["reason"]
+    finally:
+        td.cleanup()
+
+
+def test_a_review_story_may_be_deployed_without_an_approved_qr(tmp_path):
+    """`review` is where an open or rejected review legitimately lives; only a
+    `done` story claims approval."""
+    td, root = _deployable(story_status="review", qr_status="REJECTED")
+    try:
+        assert _check_gate_records(str(root), "Deploy blocked",
+                                   include_pr=True)["decision"] == "allow"
+    finally:
+        td.cleanup()

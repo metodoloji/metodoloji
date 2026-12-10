@@ -40,7 +40,41 @@ PROBES = (
 )
 
 
-def _repo(root: pathlib.Path, count: int) -> None:
+def _code_extension(tree: pathlib.Path) -> str:
+    """An extension the tree's OWN classifier calls a code target.
+
+    The mirror reports code files only (`guard._check_scope_coverage` ->
+    `utils.is_code_target`), and this fixture used to write `.txt` — which
+    E-248 (2026-12-04) reclassified as a non-code artifact. Every probe then
+    measured an empty warning and reported 0/5 with a blank detail: the
+    instrument had stopped touching its subject while still printing a number.
+
+    Asking the classifier instead of hard-coding an extension makes the next
+    policy change surface HERE, as "no candidate is a code target", rather than
+    as five silent zeros.
+    """
+    script = (
+        "import sys\n"
+        "sys.path[:0] = [str(__import__('pathlib').Path(sys.argv[1]) / 'hooks' / 'engine')]\n"
+        "from modules.utils import is_code_target\n"
+        "for ext in ('.py', '.js', '.ts', '.go', '.rs', '.c'):\n"
+        "    if is_code_target('src/probe' + ext):\n"
+        "        print(ext); break\n"
+    )
+    probe = subprocess.run([sys.executable, "-c", script, str(tree)],
+                           capture_output=True, text=True, cwd=str(tree),
+                           stdin=subprocess.DEVNULL)
+    ext = probe.stdout.strip()
+    if not ext:
+        raise SystemExit(
+            "bench_quality_gate_scope_count: the tree's classifier calls no "
+            "candidate extension a code target, so the fixture cannot produce "
+            "the warning this bench measures. Update the candidate list — a "
+            "zero here would measure nothing (E-248 shape).")
+    return ext
+
+
+def _repo(root: pathlib.Path, count: int, ext: str) -> None:
     def git(*args: str) -> None:
         subprocess.run(["git", *args], cwd=root, check=True,
                        stdin=subprocess.DEVNULL)
@@ -48,11 +82,11 @@ def _repo(root: pathlib.Path, count: int) -> None:
     git("init", "-q")
     git("config", "user.email", "t@t.com")
     git("config", "user.name", "t")
-    (root / "a.txt").write_text("x", encoding="utf-8")
-    git("add", "a.txt")
+    (root / f"a{ext}").write_text("x", encoding="utf-8")
+    git("add", f"a{ext}")
     git("commit", "-q", "-m", "init")
     for i in range(1, count + 1):
-        (root / f"f{i}.txt").write_text("y", encoding="utf-8")
+        (root / f"f{i}{ext}").write_text("y", encoding="utf-8")
 
 
 def _warning(tree: pathlib.Path, root: pathlib.Path) -> str:
@@ -87,8 +121,13 @@ def _probe(name: str, tree: pathlib.Path) -> tuple[bool, str]:
             "five_files_plural": 5,
             "six_files_larger": 6,
         }[name]
-        _repo(root, counts)
+        _repo(root, counts, _code_extension(tree))
         warn = _warning(tree, root)
+        if not warn:
+            # A blank detail made five failures indistinguishable from a bench
+            # measuring nothing; name the shape that is missing instead.
+            return False, "no SCOPE COVERAGE warning at all — the fixture did " \
+                          "not reach the mirror"
         if name in ("one_file_whole", "three_files_whole"):
             ok = "more" not in warn and "SCOPE COVERAGE:" in warn
         elif name == "four_files_singular":

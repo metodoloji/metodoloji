@@ -136,11 +136,19 @@ def _read(path: pathlib.Path) -> str:
 
 
 def _status(path: pathlib.Path) -> str:
-    """A record's Status value (bold bullet or table cell)."""
-    text = _read(path)
-    m = (re.search(r"\*\*(?:Status|Durum):\*\*\s*([^\n|]+)", text)
-         or re.search(r"^\|\s*(?:Status|Durum)\s*\|\s*([^|\n]+)", text, re.M))
-    return m.group(1).strip() if m else ""
+    """A STORY's lifecycle status, through the engine's single reader.
+
+    This used to be a fourth status reader of its own: it looked for a bold
+    `**Status:**` bullet anywhere in the file, preferring it over the table row
+    and never seeing the frontmatter. On cloud-mail S-042 the first such bullet
+    is inside the nested `## Quality Record` section (`Status: approved`), so
+    this stage refused a story that declares `Status: done` twice (frontmatter
+    and metadata table) while the commit gate read `done`. One question, two
+    answers — the config reader is the answer, and it now skips nested record
+    sections so both surfaces read the story's own declaration.
+    """
+    from hooks.engine.modules.config import story_status
+    return story_status(_read(path))
 
 
 def _run(argv: list[str], timeout: int = 120) -> tuple[int, str]:
@@ -153,13 +161,41 @@ def _run(argv: list[str], timeout: int = 120) -> tuple[int, str]:
     return proc.returncode, (proc.stdout or proc.stderr or "").strip()
 
 
+# Statuses that CONTRADICT the stage a record gates. Each stage here is named
+# after a record's own readiness verdict, and `create-record.py --check` only
+# asks whether the Status word is in the schema's vocabulary — so the stage
+# named `implementation-readiness` accepted an IR whose Status read NOT-READY
+# (a live record: cloud-mail IR-003), and would have accepted BLOCKED too. The
+# gate answered "the record parses", never "the record says ready".
+#
+# Only a status that declares the stage FAILED refuses. A draft status is
+# admitted on purpose: `preparing` is a PR being assembled and `planned` is a
+# sprint that has not opened, and both are the normal state while the run that
+# reads them is working. Refusing drafts would deny every done story in both
+# live projects over a release that ships later — the deploy gate owns the act,
+# this stage owns the record.
+_RECORD_CONTRADICTIONS = {
+    "ir": {"NOT-READY", "BLOCKED"},
+    "sp": {"CANCELLED"},
+    "pr": {"ROLLED-BACK"},
+}
+
+
 def _check(root: pathlib.Path, kind: str, paths: list[pathlib.Path]) -> int:
-    """Ask create-record.py — the schema owner — about each record."""
+    """Ask create-record.py about each record's schema, then read its verdict."""
+    from hooks.engine.modules.config import story_status
     checker = _ROOT / "scripts" / "create-record.py"
+    contradictions = _RECORD_CONTRADICTIONS.get(kind, set())
     for path in paths:
         rc, out = _run([sys.executable, str(checker), "--check", str(path)])
         if rc != 0:
             return _say(f"{path.name}: schema check failed — {_excerpt(out)}")
+        verdict = story_status(_read(path)).upper()
+        if verdict in contradictions:
+            return _say(f"{path.name}: Status '{verdict}' — this stage completes "
+                        f"on a record that does not contradict it. "
+                        f"Resolve the record (or the reason it is "
+                        f"{verdict.lower()}) before continuing the chain.")
     print(f"{kind}: {len(paths)} record(s) pass the schema check")
     return 0
 
@@ -273,12 +309,27 @@ def _gate_experiment(root: pathlib.Path) -> int:
     return 0
 
 
+_READINESS_INPUT_RE = re.compile(
+    r"^\s*-\s*\*\*Readiness input:?\*\*:?\s*(.+?)\s*$", re.MULTILINE)
+
+
 def _gate_ir(root: pathlib.Path) -> int:
-    """The IR the run's sprint names — a story run borrows its sprint's gate."""
+    """The IR the run's sprint names — a story run borrows its sprint's gate.
+
+    The sprint's `Readiness input` FIELD is the declaration; a body mention is
+    prose. Scanning the whole document for the first `IR-NNN` let a note about
+    a superseded record decide which readiness the chain borrows — the reverse
+    ordering of the live SP-003 (`Readiness input: IR-004 … supersedes IR-003`)
+    would have gated the run on the NOT-READY record it replaced. The verdict
+    is then read for real: a NOT-READY IR is not implementation readiness.
+    """
     sprint = _sprint(root)
     if sprint is None:
         return _cannot(f"no sprint record reachable from '{_SLUG}'")
-    m = re.search(r"\bIR-(\d+(?:-\d+)*)\b", _read(sprint))
+    sprint_text = _read(sprint)
+    field = _READINESS_INPUT_RE.search(sprint_text)
+    m = re.search(r"\bIR-(\d+(?:-\d+)*)\b",
+                  field.group(1) if field else sprint_text)
     if not m:
         return _say(f"{sprint.name} names no IR — sprint planning started "
                     f"without Gate 1")
@@ -305,14 +356,19 @@ def _gate_story(root: pathlib.Path) -> int:
     ok, why = guard._validate_story_metadata(text)
     if not ok:
         return _say(f"{story.name}: metadata — {why}")
+    from hooks.engine.modules.config import status_expects_review
     status = _status(story)
-    if status not in ("review", "done"):
+    if not status_expects_review(status):
         return _say(f"{story.name}: Status '{status}' — a story stage completes "
                     f"only at review or done")
     ok, why = story_quality._validate_methodology_chain(
         text, story.relative_to(root).as_posix(), str(root))
     if not ok:
         return _say(f"{story.name}: chain — {why}")
+    approval = story_quality._check_qr_approval(
+        str(root), "chain", story=story.name)
+    if approval.get("decision") != "allow":
+        return _say(approval["reason"])
     rc = _reproduce_check(root, text, story)
     if rc != 0:
         return rc
@@ -389,12 +445,57 @@ def _reproduce_timeout() -> int:
     return max(_DEFAULT_REPRODUCE_TIMEOUT_MIN, min(value, _MAX_REPRODUCE_TIMEOUT))
 
 
-def _qr_for_story(root: pathlib.Path, key: str) -> pathlib.Path | None:
-    """The QR record that declares this story (`- **Story:** S-013`)."""
-    for path in (sorted((root / "docs" / "quality").glob("QR-*.md"))
-                 + sorted((root / "docs" / "development").glob("QR-*.md"))):
-        if re.search(rf"^\s*-\s*\*\*Story(?:\s*key)?:\*\*\s*{re.escape(key)}\b",
-                     _read(path), re.M):
+_SYNC_MODULE: dict[str, object] = {}
+
+
+def _sync_module():
+    """The QR reconciler, loaded by path (its filename is hyphenated)."""
+    if "mod" not in _SYNC_MODULE:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "sync_story_qr", _ROOT / "scripts" / "sync-story-qr.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _SYNC_MODULE["mod"] = mod
+    return _SYNC_MODULE["mod"]
+
+
+def _qr_for_story(root: pathlib.Path, story: pathlib.Path) -> pathlib.Path | None:
+    """The OPERATIVE QR record for this story — one resolver for every surface.
+
+    A story is covered by whatever the QR records declare in any live shape
+    (`| Story |`, `- **Story:**`, `- **Stories:** …`, a `# QR-011 — S-001, …`
+    heading), and several records may cover one story because a re-review is a
+    new record (`QR-001` REJECTED -> `QR-002` APPROVED naming it in
+    `- **Previous:**`, likewise QR-014/015 and QR-016/017). Which of them speaks
+    is a real rule — supersede, then approval, then lineage — so it lives in ONE
+    place: `sync-story-qr.py`'s `qr_ownership`, the same reader that decides
+    which record's table `--apply` repairs.
+
+    Duplicating the rule here is what let this gate answer `QR-010` for S-006
+    while the syncer answered `QR-011`: two surfaces, one question, two verdicts.
+    """
+    from hooks.engine.modules import story_quality
+    rel = story.relative_to(root).as_posix()
+    index, _ = _sync_module().qr_ownership(root)
+    aliases = story_quality._unit_declaration_aliases(
+        str(root), _read(story), rel)
+    # Ask by every name the unit answers to: a mirror record's native file name
+    # is not the key its QR was indexed under (`| Story | S-046 |` owning the
+    # native S-045 is the E-032 pair, and the syncer indexes the record's file,
+    # not the native's).
+    by_alias = {key.lower(): value for key, value in index.items()}
+    for alias in [story.name, *sorted(aliases)]:
+        resolved = by_alias.get(alias.lower(), "")
+        if resolved and (root / resolved).is_file():
+            return root / resolved
+    # The syncer indexes `docs/quality`; a record placed under `docs/development`
+    # is still a QR record, so fall back to the coverage scan over unit aliases.
+    for path in sorted((root / "docs" / "development").glob("QR-*.md")):
+        if path.name.startswith("_"):
+            continue
+        if any(story_quality._record_covers_story(_read(path), path, alias, alias)
+               for alias in aliases):
             return path
     return None
 
@@ -403,22 +504,18 @@ def _gate_qr(root: pathlib.Path) -> int:
     story = _story(root)
     if story is None:
         return _cannot(f"no story record for '{_SLUG}'")
-    path = _qr_for_story(root, story.stem)
+    path = _qr_for_story(root, story)
     if path is None:
         return _say(f"no QR record declares {story.stem} — quality has no record")
-    status = _status(path)
-    if status != "APPROVED":
+    from hooks.engine.modules import story_quality
+    status = story_quality._qr_status(_read(path))
+    if not story_quality._qr_is_approved(_read(path)):
         return _say(f"{path.name}: Status '{status}' — a quality stage completes "
                     f"only on APPROVED")
     # Scoped to THIS run: the project-wide `--check` also reports every other
     # story's drift, which would block a clean story on a neighbour's defect.
-    # Imported by path: the syncer's filename is hyphenated, not importable.
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "sync_story_qr", _ROOT / "scripts" / "sync-story-qr.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    rows = [r for r in mod.compute_sync_rows(root) if r["story"] == story.name]
+    rows = [r for r in _sync_module().compute_sync_rows(root)
+            if r["story"] == story.name]
     # Only the verdict-bearing signals: a stale embedded table or a corrupt
     # record. `dangling`/`repair` are path hygiene, which the syncer's own
     # `--check` already reports; failing a reviewed story over its QR PATH would
@@ -430,19 +527,36 @@ def _gate_qr(root: pathlib.Path) -> int:
                else f"{row['pending']} pending row(s) under an APPROVED QR")
         return _say(f"{story.name}: {why}; run "
                     f"`python3 scripts/sync-story-qr.py --apply`")
+    # An approval must cover the unit it approves: a QR that records item-level
+    # evidence but omits a DoD item the story declares approved that item
+    # unverified. Not mechanically fixable like the drift above, so it names the
+    # missing ids instead of pointing at `--apply`.
+    uncovered = [r for r in rows if r.get("uncovered")]
+    if uncovered:
+        row = uncovered[0]
+        return _say(f"{story.name}: {row['qr']} approves the story but records "
+                    f"no evidence for {', '.join(row['uncovered'])} — add the "
+                    f"missing DoD item(s) to the QR or drop the claim")
     print(f"quality-review: {path.name} APPROVED and its table is coherent")
     return 0
 
 
 def _gate_pr(root: pathlib.Path) -> int:
-    """A PR record names this story — or the story is Tier 1/2.
+    """A PR record that DECLARES this story — or the story is Tier 1/2.
 
     The deploy guard skips the PR requirement for Tier 1/2
     (`story_quality._find_done_stories_without_pr`, `min_tier=3`), so demanding
     it here made the same policy unreachable the experiment stage did: a Tier 1
     release that declared `deploy=true` reached this stage and could not clear
     it without a record the tier says it does not need.
+
+    Coverage is the declaration vocabulary, not a substring of the body. Two
+    live disagreements came from `story.stem in text`: a PR that declared only
+    the native `Story key` (`1-3-…`) denied S-003 here while the deploy gate
+    counted the same unit covered, and a PR that merely printed a range
+    (`S-001…S-006`) in a status table passed S-001, which no record declares.
     """
+    from hooks.engine.modules import story_quality
     from hooks.engine.modules.config import story_rigor_tier
     story = _story(root)
     if story is None:
@@ -452,10 +566,17 @@ def _gate_pr(root: pathlib.Path) -> int:
         print(f"production-readiness: {story.name} declares Rigor Tier {tier} — "
               f"no PR record required")
         return 0
+    rel = story.relative_to(root).as_posix()
+    aliases = story_quality._unit_declaration_aliases(
+        str(root), _read(story), rel)
     for path in sorted((root / "docs" / "development").glob("PR-*.md")):
-        if story.stem in _read(path):
+        if path.name.startswith("_"):
+            continue
+        text = _read(path)
+        if any(story_quality._record_covers_story(text, path, alias, alias)
+               for alias in aliases):
             return _check(root, "pr", [path])
-    return _say(f"no PR record names {story.stem} — production readiness has "
+    return _say(f"no PR record declares {story.stem} — production readiness has "
                 f"no record")
 
 

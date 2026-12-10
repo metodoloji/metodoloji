@@ -574,6 +574,126 @@ def test_session_start_offer_ignores_a_done_story(tmp_path, monkeypatch):
     assert "no declared workflow run" not in ctx
 
 
+def _offer_mirror_project(tmp_path, *, native_status: str,
+                          record_status: str = "review",
+                          native_name: str = "S-013.md",
+                          declaration: str = "docs/development/stories/S-013.md") -> None:
+    """A native story plus the methodology record that mirrors it."""
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (stories / native_name).write_text(
+        "# Story: S-013 — demo\n\n"
+        f"- **Status:** {native_status}\n- **Rigor Tier:** 3\n",
+        encoding="utf-8")
+    (stories / "S-019.md").write_text(
+        "# Methodology Record: S-019\n\n"
+        "| Field | Value |\n|------|-------|\n"
+        f"| Status | {record_status} |\n"
+        f"| Native Story | {declaration} |\n",
+        encoding="utf-8")
+
+
+def _open_story_run(tmp_path, slug: str) -> None:
+    import subprocess, sys, pathlib
+    cli = pathlib.Path(__file__).resolve().parents[3] / "hooks" / "scripts" / "workflow.py"
+    result = subprocess.run(
+        [sys.executable, str(cli), "create", "--builtin", "methodology-chain",
+         "--slug", slug, "--project-root", str(tmp_path)],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_session_start_offer_skips_a_stale_record_whose_native_story_is_done(
+        tmp_path, monkeypatch):
+    """A generated record keeps `Status: review` after its story finishes; the
+    native story owns the unit's lifecycle, so it must not read as work."""
+    _offer_mirror_project(tmp_path, native_status="done")
+    ctx = _offer_context(tmp_path, monkeypatch)
+    assert "no declared workflow run" not in ctx
+
+
+def test_session_start_offer_names_the_native_story_for_a_record(
+        tmp_path, monkeypatch):
+    """One work unit, one offer: the id `adopt` keys the run on is the native
+    story's, never the mirror record's."""
+    _offer_mirror_project(tmp_path, native_status="in-progress")
+    ctx = _offer_context(tmp_path, monkeypatch)
+    assert "no declared workflow run for S-13 (in-progress)" in ctx
+    assert "adopt --story S-13" in ctx
+    assert "adopt --story S-19" not in ctx
+
+
+def test_session_start_offer_is_silent_when_the_native_story_has_a_run(
+        tmp_path, monkeypatch):
+    """The live shape: run S-45 exists, record S-046 says review. They are one
+    unit, so the record must not be offered as a second, unstarted story."""
+    _offer_mirror_project(tmp_path, native_status="review")
+    _open_story_run(tmp_path, "S-13")
+    ctx = _offer_context(tmp_path, monkeypatch)
+    assert "no declared workflow run" not in ctx
+
+
+def test_session_start_offer_is_silent_when_only_the_record_has_a_run(
+        tmp_path, monkeypatch):
+    """The mirror resolves both ways: a run opened on the record id also
+    covers the native story it declares."""
+    _offer_mirror_project(tmp_path, native_status="review")
+    _open_story_run(tmp_path, "S-19")
+    ctx = _offer_context(tmp_path, monkeypatch)
+    assert "no declared workflow run" not in ctx
+
+
+def test_session_start_offer_merges_a_bare_id_declaration_with_a_titled_stem(
+        tmp_path, monkeypatch):
+    """A bare `S-013` covers `S-013-demo-title.md` in every gate; the offer
+    must use that same rule or it reports one work unit as two stories."""
+    _offer_mirror_project(tmp_path, native_status="review",
+                          native_name="S-013-demo-title.md",
+                          declaration="S-013")
+    ctx = _offer_context(tmp_path, monkeypatch)
+    assert "no declared workflow run for S-13 (review)" in ctx
+    assert "adopt --story S-13" in ctx
+    assert "adopt --story S-19" not in ctx
+
+
+def _offer_native_draft_project(tmp_path, *, native_status: str) -> None:
+    """Option A: a native draft (no S id) plus the record that mirrors it."""
+    native = tmp_path / "docs" / "development" / "native"
+    native.mkdir(parents=True, exist_ok=True)
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True, exist_ok=True)
+    (native / "1-2-resolve-cyan-accent-alias.md").write_text(
+        "# Story 1.2: Resolve cyan accent alias\n\n"
+        "- **Story key:** 1-2-resolve-cyan-accent-alias\n"
+        f"- **Status:** {native_status}\n- **Rigor Tier:** 3\n",
+        encoding="utf-8")
+    (stories / "S-002.md").write_text(
+        "# Methodology Record: S-002\n\n"
+        "| Field | Value |\n|------|-------|\n"
+        "| Status | review |\n| Rigor Tier | 3 |\n"
+        "| Native Story | docs/development/native/1-2-resolve-cyan-accent-alias.md |\n",
+        encoding="utf-8")
+
+
+def test_session_start_offer_skips_a_stale_record_whose_native_draft_is_done(
+        tmp_path, monkeypatch):
+    """E-032's layout: the native draft in `docs/development/native` owns the
+    lifecycle even though it has no record id of its own."""
+    _offer_native_draft_project(tmp_path, native_status="done")
+    ctx = _offer_context(tmp_path, monkeypatch)
+    assert "no declared workflow run" not in ctx
+
+
+def test_session_start_offer_names_the_record_for_an_in_progress_native_draft(
+        tmp_path, monkeypatch):
+    """The record stays the runnable id (the draft has none), but its status
+    is read from the draft — the same pair, one offer."""
+    _offer_native_draft_project(tmp_path, native_status="in-progress")
+    ctx = _offer_context(tmp_path, monkeypatch)
+    assert "no declared workflow run for S-2 (in-progress)" in ctx
+    assert "adopt --story S-2" in ctx
+
+
 def test_session_start_fixed_sentence_without_waiting_handoffs(tmp_path, monkeypatch):
     """No waiting signals → the context is exactly the fixed sentence."""
     from modules.audit import FIXED_SESSION_CONTEXT, session_start

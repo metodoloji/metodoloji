@@ -37,7 +37,7 @@ QR_SECTION_RE = re.compile(
     r"##\s+Quality\s+Record\s*\(QR\).*?(?=\n##\s|\Z)",
     re.DOTALL | re.IGNORECASE)
 QR_PATH_RE = re.compile(
-    r"QR Record Path\*\*:\s*(docs/quality/QR-\d+\.md)")
+    r"QR Record Path:?\*\*:?\s*(docs/quality/QR-\d+\.md)")
 QR_STORY_RE = re.compile(r"^\|\s*Story\s*\|\s*(.+?)\s*\|", re.MULTILINE)
 # The shipped QR template declares its subject as a field, not a table row:
 # `- **Story:** S-017`. Reading only the table form made every template-born
@@ -48,8 +48,68 @@ NATIVE_STORY_RE = re.compile(r"^\|\s*Native Story\s*\|\s*(.+?)\s*\|",
                              re.MULTILINE)
 _STORY_REF_RE = re.compile(
     r"\b(?:S-\d+|\d+-\d+-[a-z0-9][a-z0-9-]*)\b", re.IGNORECASE)
-S_STATUS_RE = re.compile(r"^\|\s*Status\s*\|\s*(.+?)\s*\|", re.MULTILINE)
-QR_STATUS_RE = re.compile(r"^\s*-\s*\*\*Status:\*\*\s*(.+?)\s*$", re.MULTILINE)
+# Story status is read through the ENGINE's own reader, not a local dialect.
+# This script used to match only the bridge table row (`| Status | done |`),
+# while every native-draft story writes the field (`- **Status:** done`). The
+# two readers disagreed on a whole record shape: cloud-mail's S-001 read as
+# status "" here, so its done story with three pending embedded rows was never
+# reported and `--apply` never repaired it — the drift the script exists to
+# close, invisible because the script spoke a different dialect than the gate.
+_ENGINE_DIR = Path(__file__).resolve().parent.parent / "hooks" / "engine"
+# `story_units` imports the engine's unit reader; put it on the path once here
+# rather than relying on a later call to have done it.
+if str(_ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(_ENGINE_DIR))
+from modules.config import status_expects_review  # noqa: E402  (needs the path)
+_STATUS_READER = None
+
+
+def _story_status(text: str) -> str:
+    """The story lifecycle status, in either record dialect (engine reader)."""
+    global _STATUS_READER
+    if _STATUS_READER is None:
+        if str(_ENGINE_DIR) not in sys.path:
+            sys.path.insert(0, str(_ENGINE_DIR))
+        from modules.config import story_status as _engine_story_status
+        _STATUS_READER = _engine_story_status
+    return _STATUS_READER(text)
+# Line-bounded on purpose: `\s*` between the field and its value crosses
+# newlines, so an EMPTY `- **Status:**` captured the next line (a heading, or a
+# bare `APPROVED`) as the verdict — a blank field could read as an approval.
+# The engine's `_QR_STATUS_RE` carries the same shape; the two readers must
+# answer one question the same way (measured 2026-12-08).
+QR_STATUS_RE = re.compile(r"^\s*-\s*\*\*Status:\*\*[ \t]*(.*?)[ \t]*$",
+                          re.MULTILINE)
+# The bridge-schema records write their verdict as a table row; both forms name
+# the same field (QR-018 on this tree uses the bullet, `| QR Status |` rows are
+# a different field and must not be read as the verdict).
+QR_STATUS_ROW_RE = re.compile(r"^\|[ \t]*Status[ \t]*\|[ \t]*([^|\n]+)",
+                              re.MULTILINE)
+QR_PREVIOUS_RE = re.compile(r"^\s*-\s*\*\*Previous:\*\*\s*(.+?)\s*$",
+                            re.MULTILINE | re.IGNORECASE)
+QR_ID_TOKEN_RE = re.compile(r"\bQR-\d+\b", re.IGNORECASE)
+
+
+def _qr_verdict(text: str) -> str:
+    """A QR record's Status value, from the bullet or the table row."""
+    m = QR_STATUS_RE.search(text) or QR_STATUS_ROW_RE.search(text)
+    return m.group(1).strip() if m else ""
+
+
+def _qr_approved(text: str) -> bool:
+    """A verdict is not its spelling: `approved` and `APPROVED` are one status."""
+    return _qr_verdict(text).upper() == "APPROVED"
+
+
+def _qr_id(rel_path: str) -> str:
+    stem = Path(rel_path).stem
+    m = QR_ID_TOKEN_RE.search(stem)
+    return m.group(0).upper() if m else stem.upper()
+
+
+def _qr_number(rel_path: str) -> int:
+    m = re.search(r"\d+", _qr_id(rel_path))
+    return int(m.group(0)) if m else 0
 
 
 def _read_text(path: Path) -> str | None:
@@ -86,6 +146,40 @@ def _qr_table_rows(text: str) -> list[dict]:
     return rows
 
 
+_DOD_SECTION_RE = re.compile(
+    r"^##\s+Definition\s+of\s+Done\b.*?(?=\n##\s|\Z)",
+    re.MULTILINE | re.DOTALL | re.IGNORECASE)
+_DOD_ID_RE = re.compile(r"\bDoD-\d+\b")
+
+
+def _dod_ids(text: str, *, qr: bool = False) -> set[str]:
+    """The DoD item ids *text* carries — bullets and table rows, one vocabulary.
+
+    The engine's scanner owns the bullet/table grammar (`scan_dod_items`), so a
+    QR written as `- DoD-001 …` and one written as `| DoD-001 | … |` answer the
+    same. Reading only the table form made every bullet-style QR look like it
+    evidenced nothing (QR-030..QR-036 on this tree).
+    """
+    from modules.utils import scan_dod_items
+    if str(_ENGINE_DIR) not in sys.path:
+        sys.path.insert(0, str(_ENGINE_DIR))
+    ids = {x for item in scan_dod_items(text, qr=qr)
+           for x in _DOD_ID_RE.findall(item["first"])}
+    ids |= {row["id"] for row in _qr_table_rows(text)}
+    return ids
+
+
+def _declared_dod_ids(story_text: str) -> set[str]:
+    """The DoD items the STORY declares, from its own DoD section.
+
+    Only `## Definition of Done` is the declaration; an id quoted in the body
+    (dev notes, a debug log) is a mention. A story with no such section
+    declares nothing this check can weigh.
+    """
+    m = _DOD_SECTION_RE.search(story_text)
+    return _dod_ids(m.group(0)) if m else set()
+
+
 def _embedded_qr_section(s_text: str) -> str:
     m = QR_SECTION_RE.search(s_text)
     return m.group(0) if m else ""
@@ -105,20 +199,53 @@ def _story_ref(value: str) -> str:
     return Path(value).name
 
 
-def qr_story_owner(qr_text: str) -> str:
-    """The story a QR record declares, in either shipped form.
+def qr_story_owners(qr_text: str) -> list[str]:
+    """Every story a QR record DECLARES, in the forms the tools actually write.
 
-    `| Story | <path or name> |` is what the generator writes;
-    `- **Story:** <id>` is what the template writes. Both are declarations —
-    a reader that knew only one silently dropped the other.
+    Three shapes are live on this tree:
+      * `| Story | <path or name> |` — `create-qr-record.py`'s table row
+      * `- **Story:** <id>` / `- **Stories:** …` — the shipped template's field
+      * `# QR-011 — S-001, S-003, S-004 …` — a review whose only subject line is
+        its heading (QR-002 is `# QR-002 — S-001 yeniden inceleme`, QR-011 names
+        five stories). The heading is a record's own identity, the same rule the
+        SP reader applies; missing it made QR-002 invisible to the index, so a
+        story that pointed anywhere else had no operative review at all.
+
+    A review may cover several stories, so the result is a list, not the first
+    match: indexing only `S-001` left the other subjects of QR-011 unowned.
     """
+    values: list[str] = []
     m = QR_STORY_RE.search(qr_text)
     if m and m.group(1) not in ("", "—"):
-        return _story_ref(m.group(1))
-    m = QR_STORY_FIELD_RE.search(qr_text)
-    if m and m.group(1) not in ("", "—"):
-        return _story_ref(m.group(1))
-    return ""
+        values.append(m.group(1))
+    for field in QR_STORY_FIELD_RE.finditer(qr_text):
+        if field.group(1) not in ("", "—"):
+            # A parenthetical is a note about the subject, not a second one:
+            # `- **Story:** S-021 (native: S-015)` declared the S-015 native as
+            # a subject and made an unrelated review the native's operative one.
+            values.append(re.sub(r"\([^)]*\)", "", field.group(1)))
+    for line in qr_text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("#"):
+            values.append(stripped)
+        break
+    owners: list[str] = []
+    for value in values:
+        refs = _STORY_REF_RE.findall(value)
+        if not refs and not value.lstrip().startswith("#"):
+            refs = [_story_ref(value)]
+        for ref in refs:
+            if ref and ref not in owners:
+                owners.append(ref)
+    return owners
+
+
+def qr_story_owner(qr_text: str) -> str:
+    """The first story a QR record declares (compatibility helper)."""
+    owners = qr_story_owners(qr_text)
+    return owners[0] if owners else ""
 
 
 _STORY_KEY_FIELD_RE = re.compile(r"^\s*-\s*\*\*Story key:\*\*\s*(.+?)\s*$",
@@ -143,6 +270,14 @@ def story_aliases(project_root: Path) -> dict[str, str]:
             continue
         aliases.setdefault(s_file.name, s_file.name)
         aliases.setdefault(s_file.stem, s_file.name)
+        # A titled stem's bare id names the same story: `S-060` covers
+        # `S-060-scope-guard-hermeticity.md` in the commit gate, so the QR
+        # reconciler must resolve it the same way or the mirror hop reports
+        # a real QR as DANGLING (measured on a record naming `S-056` while
+        # its QR named the titled stem).
+        bare = re.match(r"(S-\d+)", s_file.stem, re.IGNORECASE)
+        if bare:
+            aliases.setdefault(bare.group(1), s_file.name)
         text = _read_text(s_file)
         if text is None:
             continue
@@ -158,41 +293,184 @@ def story_aliases(project_root: Path) -> dict[str, str]:
     return aliases
 
 
-def qr_index(project_root: Path) -> dict[str, str]:
-    """story file name -> QR path it owns, read from the QR records themselves.
+def story_units(project_root: Path) -> dict[str, set[str]]:
+    """Every S file -> every lowercase alias of the work unit it belongs to.
+
+    A generated methodology record and the native story it mirrors are ONE
+    work unit (E-032), so a QR that declares either side speaks for both.
+    `story_aliases` maps one SPELLING to one file and cannot express that: the
+    record's native alias collides with the native's own name and is dropped,
+    so a QR declaring the RECORD was invisible to the NATIVE story's row.
+
+    The rule is not re-derived here. This asks the engine's unit reader —
+    `_story_units` plus `_unit_declaration_aliases`, the same owner the session
+    offer, `adopt`, the commit gate and the chain gate use — so the reconciler
+    and the gate cannot answer one unit's identity two ways (E-008/E-062/E-252).
+    The index is built once and passed down: `_unit_declaration_aliases` would
+    otherwise re-scan every story for every file.
+
+    Measured on live cloud-mail 2026-12-10: S-055/S-057 are `done`, their
+    operative QR (QR-038/QR-039) declares the record (S-056/S-058), and this
+    reconciler answered `docs/quality/QR-055.md`/`QR-057.md` — files those
+    stories never name — then failed `--check` on a tree whose chain gate
+    answers QR-038/QR-039 APPROVED.
+    """
+    from modules import story_quality as _sq
+    units = _sq._story_units(str(project_root))
+    stories_dir = project_root / "docs" / "development" / "stories"
+    out: dict[str, set[str]] = {}
+    for s_file in sorted(stories_dir.glob("S-*.md")):
+        if s_file.name.startswith("_"):
+            continue
+        text = _read_text(s_file)
+        if text is None:
+            continue
+        rel = f"docs/development/stories/{s_file.name}"
+        out[s_file.name] = _sq._unit_declaration_aliases(
+            str(project_root), text, rel, units=units)
+    return out
+
+
+def qr_ownership(project_root: Path) -> tuple[dict[str, str], dict[str, set[str]]]:
+    """story name -> operative QR, plus the ids each story's records superseded.
 
     The declaration inside the S record is a prediction (written before the QR
-    existed); the QR record's own `Story` field is the fact. This index is what
-    lets a stale or dangling prediction be resolved instead of silently
+    existed); the QR record's own `Story` declaration is the fact. This index is
+    what lets a stale or dangling prediction be resolved instead of silently
     ignored — a missing file used to make `qr_status` empty, which read as "no
     sync needed" rather than "this record names nothing".
+
+    Several records can declare one story, because a re-review is a new record:
+    `QR-014` (REJECTED) -> `QR-015` (APPROVED) for S-014, `QR-016` ->
+    `QR-017` for S-015, each later record naming the earlier in
+    `- **Previous:**`. The first sorted file used to win the index, so the
+    syncer bound S-014 to the SUPERSEDED rejected review while the chain gate
+    resolved the operative one: `needs_sync` was computed against a record with
+    no DoD rows (never repair a real drift), and a `PATH REPAIR` would have
+    written the superseded path into the story.
+
+    Supersede is scoped to the story it belongs to. `QR-003` names `QR-002` as
+    its previous review while reviewing OTHER stories, and reading that as a
+    global replacement made S-001's own approved review look superseded. A
+    record is replaced only by another record that covers the same story.
     """
-    index: dict[str, str] = {}
     aliases = story_aliases(project_root)
+    aliases_by_file: dict[str, set[str]] = {}
+    for alias, file_name in aliases.items():
+        aliases_by_file.setdefault(file_name, set()).add(alias)
+    records: list[dict] = []
     for qr_file in sorted((project_root / "docs" / "quality").glob("QR-*.md")):
         if qr_file.name.startswith("_"):
             continue
         text = _read_text(qr_file)
         if text is None:          # missing OR non-UTF-8 → no owner to index
             continue
-        owner = qr_story_owner(text)
-        if owner:
-            index.setdefault(aliases.get(owner, owner),
-                             qr_file.relative_to(project_root).as_posix())
-    return index
+        owners = qr_story_owners(text)
+        if not owners:
+            continue
+        previous = QR_PREVIOUS_RE.search(text)
+        records.append({
+            "rel": qr_file.relative_to(project_root).as_posix(),
+            "owners": owners,
+            "approved": _qr_approved(text),
+            "previous": ({i.upper() for i in
+                          QR_ID_TOKEN_RE.findall(previous.group(1))}
+                         if previous else set()),
+        })
+
+    candidates: dict[str, list[dict]] = {}
+    units = story_units(project_root)
+    lower_aliases = {a.lower(): file_name for a, file_name in aliases.items()}
+
+    def unit_keys(owner: str) -> set[str]:
+        """Every name one QR declaration answers to — its whole unit's names.
+
+        The keys stay SPELLINGS (bare id, stem, file name, slug, and the
+        engine's lowercase aliases), because both readers ask by spelling:
+        `qr_index()["S-001"]` here and `by_alias.get(story.stem)` in the gate.
+        """
+        target = aliases.get(owner) or lower_aliases.get(owner.lower())
+        if not target:
+            return {owner} if owner else set()
+        names = ({target, Path(target).stem}
+                 | aliases_by_file.get(target, set())
+                 | units.get(target, set()))
+        # The unit's OTHER files answer to the same QR, and a row is looked up
+        # by FILE NAME (`index.get(s_file.name)`). Without this the native
+        # side's row fell back to its pointer: S-022 declared QR-020 while the
+        # record covering its native S-016 was QR-019.
+        for alias in units.get(target, ()):
+            member = lower_aliases.get(alias)
+            if not member:
+                continue
+            names |= {member, Path(member).stem}
+            names |= aliases_by_file.get(member, set())
+        keys: set[str] = set()
+        for name in names:
+            keys.add(name)
+            keys.add(name.lower())
+        return keys
+
+    for rec in records:
+        keys: set[str] = set()
+        for owner in rec["owners"]:
+            # EVERY alias of the owning unit, not just the spelling this QR
+            # used: a single-name index made the mirror hop fail whenever the
+            # record and the QR named the same unit differently (the record's
+            # `| Native Story | S-056 |` found no owner while its QR declared
+            # `S-056-scope-guard-hermeticity`), and left a native story unable
+            # to see the QR that declares its mirror record (live cloud-mail
+            # S-055 → QR-038). `unit_keys` reads that rule from the engine.
+            keys |= unit_keys(owner)
+        for key in keys:
+            candidates.setdefault(key, []).append(rec)
+
+    index: dict[str, str] = {}
+    superseded_by_story: dict[str, set[str]] = {}
+    for alias, recs in candidates.items():
+        candidate_ids = {_qr_id(rec["rel"]) for rec in recs}
+        replaced: set[str] = set()
+        for rec in recs:
+            # Only a replacement that is itself a candidate for THIS story
+            # replaces anything: `QR-011` names QR-003/004/005 as its previous
+            # reviews while covering S-001 too, and counting those made S-001's
+            # own approved review look replaced.
+            replaced |= rec["previous"] & candidate_ids
+        superseded_by_story[alias] = replaced
+        operative = [r for r in recs if _qr_id(r["rel"]) not in replaced] or recs
+        # A record that explicitly supersedes another candidate continues that
+        # record's lineage, so it speaks for the story ahead of an unrelated
+        # review that merely covers it too (`QR-002` replaces `QR-001` for
+        # S-001; the Epic-closing `QR-011` covers S-001 without continuing it).
+        # Approval and then the id order break the remaining ties.
+        index[alias] = max(
+            operative,
+            key=lambda r: (1 if r["previous"] & candidate_ids else 0,
+                           1 if r["approved"] else 0,
+                           _qr_number(r["rel"])))["rel"]
+    return index, superseded_by_story
+
+
+def qr_index(project_root: Path) -> dict[str, str]:
+    """story file name -> the operative QR path it owns (see `qr_ownership`)."""
+    return qr_ownership(project_root)[0]
 
 
 def compute_sync_rows(project_root: Path = ROOT) -> list[dict]:
     """One row per S file. Pure (no writes).
 
-    `qr` is always the path of a file that EXISTS when one can be resolved: the
-    declared row first, else the QR record that declares this story, else the
-    positional guess. `declared` keeps what the record says, `repair` is the
-    path the record should say, and `dangling` is a declared path that resolves
-    to nothing at all.
+    `qr` is the record whose verdict governs the story. The QR's own `Story`
+    declaration is the fact and the record a re-review superseded is not a
+    candidate (see `qr_index`); the story's `QR Record Path` and the positional
+    guess are predictions. Predictions used to win whenever the guessed file
+    happened to exist, so S-014's row read the SUPERSEDED `QR-014` (REJECTED,
+    no DoD rows) while its operative re-review was `QR-015` — a real pending
+    table could never be reported for it. `declared` keeps what the record
+    says, `repair` is the path it should say, and `dangling` is a declared path
+    that no QR record backs.
     """
     out = []
-    index = qr_index(project_root)
+    index, superseded_by_story = qr_ownership(project_root)
     stories = sorted((project_root / "docs" / "development" / "stories"
                       ).glob("S-*.md"))
     for s_file in stories:
@@ -202,50 +480,87 @@ def compute_sync_rows(project_root: Path = ROOT) -> list[dict]:
         if s_text is None:
             # A non-UTF-8 S record is corrupt: report it, do not guess.
             out.append({"story": s_file.name, "qr": "", "declared": "",
-                        "repair": "", "dangling": "", "s_status": "",
-                        "qr_status": "", "pending": 0, "qr_rows": 0,
-                        "needs_sync": False, "unreadable": True})
+                        "repair": "", "dangling": "", "unowned": "",
+                        "s_status": "", "qr_status": "",
+                        "pending": 0, "qr_rows": 0,
+                        "uncovered": [], "needs_sync": False,
+                        "unreadable": True})
             continue
-        m = S_STATUS_RE.search(s_text)
-        s_status = m.group(1).strip().lower() if m else ""
+        s_status = _story_status(s_text)
         section = _embedded_qr_section(s_text)
         s_rows = _qr_table_rows(section)
         pending = [r for r in s_rows if r["status"] == "pending"]
         m = QR_PATH_RE.search(s_text)
         declared = m.group(1) if m else ""
         guess = f"docs/quality/QR-{s_file.stem.split('-')[1]}.md"
-        qr_rel = declared or guess
-        repair = ""
-        dangling = ""
-        if not (project_root / qr_rel).is_file():
-            owner = index.get(s_file.name, "")
-            if not owner:
-                # A methodology record owns its QR through the native story it
-                # names (`| Native Story |`), and the QR record declares that
-                # native story — not the record's own file name. Without this
-                # hop the real case (native S-056 → S-057 → QR-014) could not be
-                # resolved at all.
-                nm = NATIVE_STORY_RE.search(s_text)
-                if nm and nm.group(1) not in ("", "—"):
-                    owner = index.get(Path(nm.group(1).strip()).name, "")
-            if owner:
-                qr_rel, repair = owner, owner
-            else:
-                dangling = declared or guess
+        # The operative record the QR's own declaration names, if any. The
+        # unit rule lives in `story_units`, so a record whose QR declares the
+        # native side is already indexed under this file.
+        owner = index.get(s_file.name, "")
+        # The QR record's own declaration is the FACT; the story's pointer and
+        # the positional guess are PREDICTIONS written before that record
+        # existed. Letting a surviving prediction outrank the fact is what made
+        # this syncer answer QR-020 for S-022 (its pointer) while the chain gate
+        # answered QR-019 (the record that actually declares its native S-016) —
+        # one story, two operative reviews, and `--apply` would have rewritten
+        # the good pointer back to the stale one.
+        qr_rel = owner or declared or guess
+        repair = owner if owner and declared and declared != owner else ""
+        # `dangling` is a DECLARED path that resolves to nothing AND that no QR
+        # record backs. When an owner exists, the declaration is a stale
+        # prediction — `repair` names the right path, and calling it dangling
+        # would claim "no QR declares this story" about a story that has one.
+        # Reporting the positional GUESS as if the story named it was a lie
+        # about what the record said (live cloud-mail: "S-055 names
+        # docs/quality/QR-055.md", a path S-055 never mentions); a story with
+        # neither an owner nor a declaration is `unowned`, its own verdict.
+        #
+        # Both verdicts answer a question about a REVIEW, so they are owed only
+        # when the story claims one. A draft that has no record yet is the
+        # lifecycle, not a gap: the shipped create-story template writes
+        # `Status: backlog` with a placeholder QR path, and treating that as a
+        # missing record made `--check` red on every project that had a draft —
+        # forever, and about a record nothing had claimed. The status vocabulary
+        # is `config.REVIEWED_STATUSES`, the same reader the story stage, the
+        # methodology requirement and the commit gate's draft scoping use.
+        owes_record = status_expects_review(s_status)
+        dangling = (declared if owes_record and declared and not owner
+                    and not (project_root / declared).is_file() else "")
+        unowned = "" if owner or declared or not owes_record else guess
         qr_file = project_root / qr_rel
         qr_status, qr_rows = "", []
+        uncovered: list[str] = []
         if qr_file.is_file():
             qr_text = _read_text(qr_file)
             if qr_text is not None:
-                qm = QR_STATUS_RE.search(qr_text)
-                qr_status = qm.group(1).strip() if qm else ""
+                qr_status = _qr_verdict(qr_text)
                 qr_rows = _qr_table_rows(qr_text)
+                # An approval must cover the unit it approves. Only weighed when
+                # the QR actually records item-level evidence: a prose-only
+                # review (the legacy QR-017 shape) declares no item set, so it
+                # is silent here rather than failing for a convention it never
+                # adopted. A QR that DOES record items but omits some of the
+                # story's DoD approved those items unverified — measured on
+                # cloud-mail S-025 (DoD-005/006), S-026 (DoD-004), S-028
+                # (DoD-005), every one `done` under an APPROVED QR.
+                evidenced = _dod_ids(qr_text, qr=True)
+                declared_dod = _declared_dod_ids(s_text)
+                if (s_status == "done" and evidenced and declared_dod
+                        and _qr_approved(qr_text)):
+                    uncovered = sorted(declared_dod - evidenced)
         out.append({"story": s_file.name, "qr": qr_rel, "declared": declared,
-                    "repair": repair, "dangling": dangling,
+                    "repair": repair, "dangling": dangling, "unowned": unowned,
                     "s_status": s_status, "qr_status": qr_status,
                     "pending": len(pending), "qr_rows": len(qr_rows),
+                    "uncovered": uncovered,
+                    # A verdict is not its spelling: `approved` and `APPROVED`
+                    # are the same status (QR-018 wrote the lowercase form, and
+                    # this comparison — like the commit gate's — read the
+                    # approved record as unapproved, so the pending embedded
+                    # table it exists to sync stayed invisible).
                     "needs_sync": bool(pending) and s_status == "done"
-                    and qr_status == "APPROVED" and bool(qr_rows),
+                    and qr_status.strip().upper() == "APPROVED"
+                    and bool(qr_rows),
                     "unreadable": False})
     return out
 
@@ -338,7 +653,9 @@ def main() -> int:
     needy = [r for r in rows if r["needs_sync"]]
     repairs = [r for r in rows if r["repair"] and not r["needs_sync"]]
     dangling = [r for r in rows if r["dangling"]]
+    unowned = [r for r in rows if r.get("unowned")]
     unreadable = [r for r in rows if r.get("unreadable")]
+    uncovered = [r for r in rows if r.get("uncovered")]
     print(f"stories scanned: {len(rows)}, needing sync: {len(needy)}")
     for r in needy:
         print(f"  {r['story']} <- {r['qr']} "
@@ -349,13 +666,21 @@ def main() -> int:
     for r in dangling:
         print(f"  DANGLING: {r['story']} names {r['dangling']}, which does not "
               f"exist and no QR record declares this story")
+    for r in unowned:
+        print(f"  UNOWNED: {r['story']} declares no QR record and no QR "
+              f"record declares this story (expected {r['unowned']})")
     for r in unreadable:
         print(f"  UNREADABLE: {r['story']} is not valid UTF-8 (corrupt record)")
+    for r in uncovered:
+        print(f"  COVERAGE: {r['story']} declares "
+              f"{', '.join(r['uncovered'])} but {r['qr']} records no such "
+              f"DoD item")
     if args.apply:
         changed = apply_sync(root, dry_run=False)
         print(f"rewrote {len(changed)} file(s)")
     if args.check:
-        return 1 if (needy or repairs or dangling or unreadable) else 0
+        return 1 if (needy or repairs or dangling or unowned or unreadable
+                      or uncovered) else 0
     return 0
 
 

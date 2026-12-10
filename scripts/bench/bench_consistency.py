@@ -2297,7 +2297,14 @@ def _check_hypothesis_optout_agrees_across_gates() -> str | None:
     from modules import guard as guard_mod  # noqa: PLC0415
 
     problems: list[str] = []
-    hyp = ("## Story: S-002\n- **Status:** done\n\n"
+    # The fixture lives at `review`, the state a hypothesis story legitimately
+    # reaches: E-031's claim is that the TAG opts out of the Experiment-field
+    # requirement and of the orphan rule, not that an unmeasured story may be
+    # `done`. E-176 later decided that one (a live incident: Agently S-001, six
+    # ACs all `Measured: false`, story marked done). Keeping this fixture at
+    # `done` made the two rules look like one contradiction and left this bench
+    # red for three weeks; the second half below pins the interaction instead.
+    hyp = ("## Story: S-002\n- **Status:** review\n\n"
            "## Acceptance Criteria\n"
            "- [AC-001] Given X When Y Then Z\n"
            "  - Experiment: \u2014\n"
@@ -2315,6 +2322,17 @@ def _check_hypothesis_optout_agrees_across_gates() -> str | None:
     # The control: without the tag the same AC IS an orphan.
     if not guard_mod._orphan_story_reason(hyp.replace("  - [HYPOTHESIS]\n", "")):
         problems.append("commit gate no longer flags an unlinked, non-hypothesis AC")
+    # E-176's rule, pinned here so neither side of the pair can drift silently:
+    # the SAME all-hypothesis record flips to `done` and must be refused, and
+    # must be admitted again once an AC is measured.
+    hyp_done = hyp.replace("- **Status:** review", "- **Status:** done")
+    valid_done, _why = guard_mod._validate_story_metadata(hyp_done)
+    if valid_done:
+        problems.append("write gate accepts a done story whose every AC is unmeasured")
+    valid_measured, _why = guard_mod._validate_story_metadata(
+        hyp_done.replace("  - Measured: false\n", "  - Measured: true\n", 1))
+    if not valid_measured:
+        problems.append("write gate rejects a done story that measures one AC")
     # Drive the real commit check end to end on a hypothesis story.
     with tempfile.TemporaryDirectory() as td:
         root = pathlib.Path(td)
@@ -5532,10 +5550,25 @@ def main(argv: list[str] | None = None) -> int:
                     help="rule-7 control: seed one defect per rule family into a "
                          "COPY of the tree and print the resulting accuracy; the "
                          "live tree is never written")
+    ap.add_argument("--skip-suite", action="store_true",
+                    help="measure every check except the whole pytest suite "
+                         "(run_all.py passes this in CI, where the dedicated "
+                         "test job owns that run)")
     args = ap.parse_args(argv)
     if args.broken:
         return _run_broken_mode()
     checks = build_checks()
+    if args.skip_suite:
+        # Reported as SKIPPED, not dropped: the number this bench measures has
+        # to keep showing that one claim was left to its owner, otherwise a
+        # green line here would read as "the suite was verified too".
+        def _owned_elsewhere() -> "_SkippedCheck":
+            return _SkippedCheck(
+                "--skip-suite: the dedicated test job runs the pytest suite")
+        checks = [(label,
+                   (_owned_elsewhere if label.startswith("pytest suite green")
+                    else fn))
+                  for label, fn in checks]
     failures, skipped = _evaluate_checks(checks)
     for label, problem in failures:
         print(f"  FAIL  {label}\n        {problem}")
@@ -5555,7 +5588,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"FAILED: {len(failures)}/{evaluated} evaluated consistency checks; "
               f"{len(skipped)} skipped")
     _print_metrics(passed, evaluated, len(skipped), total)
-    return 0
+    # The exit code IS this bench's verdict. It used to return 0 no matter what
+    # it printed, so a red tree measured green at every surface that reads
+    # return codes — a hook, a CI step, an experiment's measurement command.
+    # The consequence is live: one check has been failing since E-176 (three
+    # weeks) and nothing downstream could see it, because the only signal was a
+    # line of stdout at the very end of a 900-second run.
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

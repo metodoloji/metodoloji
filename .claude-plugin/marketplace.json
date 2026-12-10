@@ -9,7 +9,7 @@
       "name": "metodoloji",
       "source": "./",
       "description": "Methodology plugin: record chain, mechanical gates, declared workflows, 48 skills / 42 bridge TOMLs",
-      "version": "0.3.53",
+      "version": "0.3.54",
       "defaultEnabled": false
     }
   ]

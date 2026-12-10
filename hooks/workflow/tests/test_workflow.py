@@ -411,6 +411,144 @@ def test_cli_adopt_rejects_a_non_story_id(tmp_path, capsys):
     assert out["ok"] is False and "S-NNN" in out["error"]
 
 
+def _mirror_pair(tmp_path, *, native_status: str = "review",
+                 record_status: str = "review",
+                 native_name: str = "S-013.md",
+                 declaration: str = "docs/development/stories/S-013.md") -> None:
+    """Native S-013 plus the methodology record S-019 that mirrors it."""
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True, exist_ok=True)
+    (stories / native_name).write_text(
+        "# Story: S-013 — demo\n\n"
+        f"- **Status:** {native_status}\n- **Rigor Tier:** 3\n",
+        encoding="utf-8")
+    (stories / "S-019.md").write_text(
+        "# Methodology Record: S-019\n\n"
+        "| Field | Value |\n|------|-------|\n"
+        f"| Status | {record_status} |\n"
+        "| Rigor Tier | 3 |\n"
+        f"| Native Story | {declaration} |\n",
+        encoding="utf-8")
+
+
+def test_cli_adopt_resolves_a_record_to_the_native_story(tmp_path, capsys):
+    """One work unit, one run: the record's mirror names the story, and the
+    run lands on the native id instead of creating a second identity."""
+    root = str(tmp_path)
+    _mirror_pair(tmp_path)
+    assert wf_cli.main(["adopt", "--story", "S-019",
+                        "--project-root", root]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["slug"] == "S-13" and out["story"] == "S-13"
+    assert out["record"] == "docs/development/stories/S-013.md"
+    assert out["mirror"] == "docs/development/stories/S-019.md"
+    assert engine.status(root, "S-13")["ok"] is True
+    assert engine.status(root, "S-19")["ok"] is False
+
+
+def test_cli_adopt_refuses_a_record_whose_native_story_is_done(tmp_path, capsys):
+    root = str(tmp_path)
+    _mirror_pair(tmp_path, native_status="done")
+    assert wf_cli.main(["adopt", "--story", "S-019",
+                        "--project-root", root]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert "S-13" in out["error"] and "done" in out["error"]
+    runs = tmp_path / ".metodoloji" / "workflow"
+    assert not runs.exists() or not list(runs.glob("*.state.json"))
+
+
+def test_cli_adopt_refuses_a_record_when_the_native_run_exists(tmp_path, capsys):
+    """The live S-045/S-046 shape: a run on the native story must stop the
+    record id from opening a duplicate."""
+    root = str(tmp_path)
+    _mirror_pair(tmp_path)
+    assert wf_cli.main(["adopt", "--story", "S-013",
+                        "--project-root", root]) == 0
+    capsys.readouterr()
+    assert wf_cli.main(["adopt", "--story", "S-019",
+                        "--project-root", root]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert "already covers" in out["error"] and "S-13" in out["error"]
+    assert len(list((tmp_path / ".metodoloji" / "workflow").glob("*.state.json"))) == 1
+
+
+def test_cli_adopt_refuses_a_native_story_when_only_the_record_run_exists(
+        tmp_path, capsys):
+    """Legacy runs opened before the mirror check still protect their unit."""
+    root = str(tmp_path)
+    _mirror_pair(tmp_path)
+    engine.create(root, _spec(), slug="S-19")
+    assert wf_cli.main(["adopt", "--story", "S-013",
+                        "--project-root", root]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert "already covers" in out["error"] and "S-19" in out["error"]
+
+
+def test_cli_adopt_resolves_a_bare_id_to_a_titled_native_stem(tmp_path, capsys):
+    """The gates let a bare `S-013` declare `S-013-demo-title.md`; `adopt`
+    must read that declaration the same way instead of opening the record id
+    as a second work unit."""
+    root = str(tmp_path)
+    _mirror_pair(tmp_path, native_name="S-013-demo-title.md",
+                 declaration="S-013")
+    assert wf_cli.main(["adopt", "--story", "S-019",
+                        "--project-root", root]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["slug"] == "S-13" and out["story"] == "S-13"
+    assert out["record"] == "docs/development/stories/S-013-demo-title.md"
+    assert out["mirror"] == "docs/development/stories/S-019.md"
+    runs = list((tmp_path / ".metodoloji" / "workflow").glob("*.state.json"))
+    assert [p.name for p in runs] == ["S-13.state.json"]
+
+
+def _native_draft_pair(tmp_path, *, native_status: str) -> None:
+    """Option A: a native draft (no S id) plus the record that mirrors it."""
+    native = tmp_path / "docs" / "development" / "native"
+    native.mkdir(parents=True, exist_ok=True)
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True, exist_ok=True)
+    (native / "1-2-resolve-cyan-accent-alias.md").write_text(
+        "# Story 1.2: Resolve cyan accent alias\n\n"
+        "- **Story key:** 1-2-resolve-cyan-accent-alias\n"
+        f"- **Status:** {native_status}\n- **Rigor Tier:** 2\n",
+        encoding="utf-8")
+    (stories / "S-002.md").write_text(
+        "# Methodology Record: S-002\n\n"
+        "| Field | Value |\n|------|-------|\n"
+        "| Status | review |\n| Rigor Tier | 2 |\n"
+        "| Native Story | docs/development/native/1-2-resolve-cyan-accent-alias.md |\n",
+        encoding="utf-8")
+
+
+def test_cli_adopt_refuses_a_record_whose_native_draft_is_done(tmp_path, capsys):
+    """E-032's layout: the native draft owns the lifecycle even though it has
+    no record id, so a stale record must not reopen the finished unit."""
+    root = str(tmp_path)
+    _native_draft_pair(tmp_path, native_status="done")
+    assert wf_cli.main(["adopt", "--story", "S-002",
+                        "--project-root", root]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert "1-2-resolve-cyan-accent-alias" in out["error"]
+    assert "done" in out["error"]
+    runs = tmp_path / ".metodoloji" / "workflow"
+    assert not runs.exists() or not list(runs.glob("*.state.json"))
+
+
+def test_cli_adopt_keys_a_native_draft_unit_on_the_record_id(tmp_path, capsys):
+    """The draft has no runnable id, so the record's id keys the run while the
+    draft supplies status and tier."""
+    root = str(tmp_path)
+    _native_draft_pair(tmp_path, native_status="in-progress")
+    assert wf_cli.main(["adopt", "--story", "S-002",
+                        "--project-root", root]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["slug"] == "S-2" and out["story"] == "S-2"
+    assert out["story_status"] == "in-progress" and out["tier"] == 2
+    assert out["record"] == (
+        "docs/development/native/1-2-resolve-cyan-accent-alias.md")
+    assert out["mirror"] == "docs/development/stories/S-002.md"
+
+
 def test_cli_history_command(tmp_path, capsys):
     root = str(tmp_path)
     wf_cli.main(["--project-root", root, "create", "--builtin", "seo-visibility"])

@@ -59,6 +59,12 @@ if str(_ENGINE) not in sys.path:
 from modules import audit as audit_mod  # noqa: E402
 from modules import blackboard as bb  # noqa: E402
 
+# Both aggregates are DEFECT rates: a stale claim delivered as live work, and a
+# current claim delivered as stale. 0.0 is the claim, not 1.0. Declaring the
+# direction keeps `run_all.py` from inverting the verdict — it filed this bench
+# red in every CI run while both arms measured 0.0 (E-162's shape).
+BENCH_VERDICT = "all-lower"
+
 STALE_RECEIVER = "check-implementation-readiness"
 CURRENT_RECEIVER = "architecture"
 

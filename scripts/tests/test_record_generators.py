@@ -45,6 +45,7 @@ def _load_module(name: str, filename: str):
 
 S_GEN = _load_module("create_methodology_record", "create-methodology-record.py")
 QR_GEN = _load_module("create_qr_record", "create-qr-record.py")
+SYNC = _load_module("sync_story_qr_test", "sync-story-qr.py")
 
 TEMPLATE = PLUGIN / "docs" / "development" / "stories" / "_template_S.md"
 
@@ -601,6 +602,179 @@ def test_sync_story_qr_resolves_a_qr_that_names_the_native_slug(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
 
 
+def _sync_mirror_project(tmp_path: Path, *, native_decl: str, qr_decl: str) -> None:
+    """A record whose `| Native Story |` row and a QR's `| Story |` row name
+    the SAME unit with different spellings."""
+    (tmp_path / "docs" / "quality").mkdir(parents=True)
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (stories / "S-056-config-alias.md").write_text(
+        "# Story: S-056\n- **Status:** done\n", encoding="utf-8")
+    (stories / "S-057.md").write_text(
+        "# Methodology Record: S-057\n\n| Field | Value |\n|------|-------|\n"
+        f"| Status | done |\n| Native Story | {native_decl} |\n\n"
+        "## Quality Record (QR)\n\n| DoD Item | Status | Evidence | Date |\n"
+        "|---|---|---|---|\n| DoD-001 | ⏳ pending | — | — |\n"
+        "### QR Summary\n- **QR Record Path**: docs/quality/QR-057.md\n",
+        encoding="utf-8")
+    (tmp_path / "docs" / "quality" / "QR-014.md").write_text(
+        f"# Quality Record: QR-014\n\n| Story | {qr_decl} |\n"
+        "- **Status:** APPROVED\n\n| DoD Item | Status | Evidence | Date |\n"
+        "|---|---|---|---|\n| DoD-001 | ✅ passed | ok | 2026-12-07 |\n",
+        encoding="utf-8")
+
+
+def test_sync_story_qr_matches_a_bare_id_to_a_titled_stem(tmp_path):
+    """The record names the native as bare `S-056`; the QR names its titled
+    stem. The commit gate treats those as one unit, so the reconciler must
+    resolve the same QR instead of reporting the real record as DANGLING."""
+    _sync_mirror_project(tmp_path, native_decl="S-056",
+                         qr_decl="S-056-config-alias")
+    rows = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}
+    row = rows["S-057.md"]
+    assert row["dangling"] == "", row
+    assert row["qr"] == "docs/quality/QR-014.md", row
+
+
+def test_sync_story_qr_matches_a_titled_stem_to_a_bare_id(tmp_path):
+    """The mirror image: the record names the path/stem, the QR names the
+    bare id. Either spelling must index every alias of the unit."""
+    _sync_mirror_project(
+        tmp_path,
+        native_decl="docs/development/stories/S-056-config-alias.md",
+        qr_decl="S-056")
+    rows = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}
+    row = rows["S-057.md"]
+    assert row["dangling"] == "", row
+    assert row["qr"] == "docs/quality/QR-014.md", row
+
+
+def test_sync_story_qr_still_reports_a_genuinely_dangling_qr(tmp_path):
+    """The control: a QR that names no story must not be papered over."""
+    _sync_mirror_project(tmp_path, native_decl="S-056", qr_decl="S-999")
+    r = _run_script("sync-story-qr.py", "--check", "--project-root", str(tmp_path))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "DANGLING" in r.stdout
+
+
+def _native_plus_record(tmp_path: Path, *, qr_decl: str) -> None:
+    """The mirror in the direction cloud-mail ships: a NATIVE story and the
+    methodology record that mirrors it, with the QR declaring the RECORD.
+
+    `| Native Story |` is written on the record (S-056) and
+    `<!-- Methodology record: … -->` on the native (S-055); the QR names the
+    record. The reconciler used to read only record → native, so the native row
+    found no owner and reported a positional guess (`QR-055`) as DANGLING.
+    """
+    (tmp_path / "docs" / "quality").mkdir(parents=True)
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (stories / "S-055.md").write_text(
+        "# Story 5.1\n\n- **Status:** done\n\n"
+        "<!-- Methodology record: docs/development/stories/S-056.md -->\n",
+        encoding="utf-8")
+    (stories / "S-056.md").write_text(
+        "# Methodology Record: S-056\n\n| Field | Value |\n|------|-------|\n"
+        "| Status | done |\n"
+        "| Native Story | docs/development/stories/S-055.md |\n",
+        encoding="utf-8")
+    (tmp_path / "docs" / "quality" / "QR-038.md").write_text(
+        f"# Quality Record: QR-038\n\n| Story | {qr_decl} |\n"
+        "- **Status:** APPROVED\n", encoding="utf-8")
+
+
+def test_sync_story_qr_resolves_a_native_story_through_its_mirror_record(tmp_path):
+    """The native side must see the QR that declares its mirror record.
+
+    Measured live on cloud-mail 2026-12-10: S-055/S-057 were `done`, their
+    operative QR (QR-038/QR-039) declared the record (S-056/S-058), and
+    `--check` failed forever with `DANGLING: S-055 names QR-055, which does not
+    exist` — a file S-055 never names — while `chain-gate.py --stage
+    quality-review` answered QR-038 APPROVED for the same story.
+    """
+    _native_plus_record(tmp_path, qr_decl="S-056")
+    rows = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}
+    native = rows["S-055.md"]
+    assert native["dangling"] == "", native
+    assert native["unowned"] == "", native
+    assert native["qr"] == "docs/quality/QR-038.md", native
+    assert native["qr_status"] == "APPROVED", native
+    r = _run_script("sync-story-qr.py", "--check", "--project-root", str(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_sync_story_qr_reports_an_unowned_story_as_unowned_not_dangling(tmp_path):
+    """A story that names nothing gets its own verdict, not a guessed path.
+
+    The old line said `names docs/quality/QR-055.md` about a story that never
+    named it — a false statement about what the record said, and one that sent
+    the reader to create the wrong record.
+    """
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (stories / "S-055.md").write_text(
+        "# Story 5.1\n\n- **Status:** done\n", encoding="utf-8")
+    rows = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}
+    row = rows["S-055.md"]
+    assert row["unowned"] == "docs/quality/QR-055.md", row
+    assert row["dangling"] == "", row
+    r = _run_script("sync-story-qr.py", "--check", "--project-root", str(tmp_path))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "UNOWNED" in r.stdout and "DANGLING" not in r.stdout
+
+
+def test_a_story_that_claims_no_review_owes_no_record(tmp_path):
+    """A draft is not a gap: `--check` stays green until the story says review.
+
+    The shipped create-story template writes `Status: backlog` plus a
+    `QR Record Path` placeholder. `--check` demanded a record for every story
+    whatever its status, so creating one story from the template turned the
+    check red on the whole project — permanently, about a record nothing had
+    claimed yet (measured 2026-12-10 on a backlog fixture: HEAD rc=1,
+    `DANGLING: … names docs/quality/QR-090.md`).
+    """
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (stories / "S-090.md").write_text(
+        "# Story 9.1\n\n- **Status:** backlog\n", encoding="utf-8")
+    rows = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}
+    row = rows["S-090.md"]
+    assert row["unowned"] == "" and row["dangling"] == "", row
+    r = _run_script("sync-story-qr.py", "--check", "--project-root", str(tmp_path))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_the_same_pointer_is_silent_at_draft_and_dangling_at_review(tmp_path):
+    """Everything but the status is fixed, so the cell measures the rule.
+
+    A draft that has pre-written its QR path is not claiming the record exists;
+    the same file at `review` is claiming exactly that, and a missing record is
+    then a real gap.
+    """
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    pointer = "docs/quality/QR-090.md"
+    body = ("# Story 9.1\n\n- **Status:** {s}\n\n### QR Summary\n\n"
+            f"- **QR Record Path**: {pointer}\n")
+    (stories / "S-090.md").write_text(body.format(s="in-progress"),
+                                      encoding="utf-8")
+    draft = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}["S-090.md"]
+    assert draft["dangling"] == "", draft
+    (stories / "S-090.md").write_text(body.format(s="review"), encoding="utf-8")
+    review = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}["S-090.md"]
+    assert review["dangling"] == pointer, review
+    r = _run_script("sync-story-qr.py", "--check", "--project-root", str(tmp_path))
+    assert r.returncode == 1 and "DANGLING" in r.stdout, r.stdout
+
+
+def test_story_units_closes_the_mirror_edge_both_ways(tmp_path):
+    """One unit answers to both names, whichever side asks (engine reader)."""
+    _native_plus_record(tmp_path, qr_decl="S-056")
+    units = SYNC.story_units(tmp_path)
+    assert {"s-055", "s-056"} <= units["S-055.md"], units
+    assert {"s-055", "s-056"} <= units["S-056.md"], units
+
+
 def test_sync_story_qr_resolves_the_qr_template_bullet_field(tmp_path):
     """The shipped QR template declares `- **Story:** S-XXX`, not a table row.
 
@@ -632,3 +806,273 @@ def test_sync_story_qr_reports_a_non_utf8_record_and_check_fails(tmp_path):
     r = _run_script("sync-story-qr.py", "--check", "--project-root", str(tmp_path))
     assert r.returncode == 1, r.stdout + r.stderr
     assert "UNREADABLE" in r.stdout and "Traceback" not in (r.stdout + r.stderr)
+
+
+def test_sync_treats_a_lowercase_approval_as_approved(tmp_path):
+    """`approved` is an approval; the syncer compared the exact string.
+
+    Measured live: QR-018 writes `- **Status:** approved`, so `needs_sync`
+    stayed False and `--apply` never repaired S-021's pending embedded table.
+    """
+    stories = tmp_path / "docs" / "development" / "stories"
+    stories.mkdir(parents=True)
+    (tmp_path / "docs" / "quality").mkdir(parents=True)
+    (stories / "S-021.md").write_text(
+        "# Methodology Record: S-021\n\n| Field | Value |\n|------|-------|\n"
+        "| Status | done |\n\n"
+        "## Quality Record (QR)\n\n"
+        "| DoD Item | Status | Evidence | Date |\n"
+        "|----------|--------|----------|------|\n"
+        "| DoD-001 | ⏳ pending | — | — |\n"
+        "### QR Summary\n- **QR Record Path**: docs/quality/QR-018.md\n",
+        encoding="utf-8")
+    (tmp_path / "docs" / "quality" / "QR-018.md").write_text(
+        "# Quality Record: QR-018\n\n- **Status:** approved\n- **Story:** S-021\n\n"
+        "| DoD Item | Status | Evidence | Date |\n"
+        "|----------|--------|----------|------|\n"
+        "| DoD-001 | ✅ passed | bench | 2026-12-03 |\n", encoding="utf-8")
+    rows = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}
+    assert rows["S-021.md"]["qr_status"] == "approved"
+    assert rows["S-021.md"]["needs_sync"] is True
+
+
+def _qr_project(tmp_path, qr_files):
+    """A minimal tree: story files plus QR records written verbatim."""
+    stories = tmp_path / "docs" / "development" / "stories"
+    quality = tmp_path / "docs" / "quality"
+    stories.mkdir(parents=True)
+    quality.mkdir(parents=True)
+    for name in qr_files:
+        (quality / name).write_text(qr_files[name], encoding="utf-8")
+    return stories, quality
+
+
+def test_qr_index_reads_a_heading_only_review(tmp_path):
+    """A review whose only subject line is its heading still owns the story.
+
+    Live shape: `# QR-002 — S-001 yeniden inceleme (…)`, no `| Story |` row and
+    no `- **Story:**` bullet. The first-match index read QR-001 (REJECTED) as
+    S-001's operative record while QR-002 said `- **Previous:** QR-001`.
+    """
+    stories, _ = _qr_project(tmp_path, {
+        "QR-001.md": "# Quality Record: QR-001\n\n- **Status:** REJECTED\n"
+                     "- **Story:** S-001\n",
+        "QR-002.md": "# QR-002 — S-001 yeniden inceleme\n\n"
+                     "- **Previous:** QR-001 — REJECTED\n"
+                     "- **Status:** APPROVED\n",
+    })
+    (stories / "S-001.md").write_text(
+        "# Story: S-001\n- **Status:** done\n", encoding="utf-8")
+    assert SYNC.qr_index(tmp_path)["S-001.md"] == "docs/quality/QR-002.md"
+
+
+def test_qr_heading_owns_every_named_story(tmp_path):
+    """`# QR-011 — S-001, S-003, S-004` is one review of several subjects."""
+    _qr_project(tmp_path, {
+        "QR-011.md": "# QR-011 — S-003, S-004, S-005 kod incelemesi\n\n"
+                     "- **Status:** APPROVED\n",
+    })
+    index = SYNC.qr_index(tmp_path)
+    for story in ("S-003", "S-004", "S-005"):
+        assert index.get(story) == "docs/quality/QR-011.md", story
+
+
+def test_supersede_is_scoped_to_the_story_it_reviews(tmp_path):
+    """Another story's `Previous:` must not retire this story's own review.
+
+    `QR-003` names `QR-002` as the review it replaces, but QR-003 reviews other
+    stories. Reading that globally retired S-001's approved QR-002, and the
+    index then offered the Epic-closing QR-011 instead of the re-review that
+    actually speaks for S-001.
+    """
+    _qr_project(tmp_path, {
+        "QR-001.md": "# QR-001 — S-001\n\n- **Status:** REJECTED\n",
+        "QR-002.md": "# QR-002 — S-001\n\n- **Previous:** QR-001\n"
+                     "- **Status:** APPROVED\n",
+        "QR-003.md": "# QR-003 — S-003\n\n- **Previous:** QR-002\n"
+                     "- **Status:** APPROVED\n",
+        "QR-011.md": "# QR-011 — S-001, S-003\n\n"
+                     "- **Previous:** QR-003\n- **Status:** APPROVED\n",
+    })
+    assert SYNC.qr_index(tmp_path)["S-001"] == "docs/quality/QR-002.md"
+
+
+def test_a_parenthetical_native_is_a_note_not_a_second_subject(tmp_path):
+    """`- **Story:** S-021 (native: S-015)` must not give QR-018 S-015.
+
+    Reading the parenthetical as a declaration made an unrelated review the
+    native story's operative one, so S-015's real re-review (QR-017) lost.
+    """
+    stories, _ = _qr_project(tmp_path, {
+        "QR-018.md": "# Quality Record: QR-018\n\n- **Status:** approved\n"
+                     "- **Story:** S-021 (native: S-015)\n",
+    })
+    (stories / "S-021.md").write_text(
+        "# Story: S-021\n- **Status:** done\n", encoding="utf-8")
+    assert SYNC.qr_story_owners(
+        (tmp_path / "docs" / "quality" / "QR-018.md").read_text(encoding="utf-8")
+    ) == ["S-021"]
+
+
+def test_the_qr_fact_outranks_the_story_pointer(tmp_path):
+    """The pointer is a prediction; the record that declares the story is fact.
+
+    Live: S-022 pointed at `QR-020` (which reviews S-017) while its native S-016
+    was declared by `QR-019`. Honouring the pointer made `--apply` rewrite the
+    pointer back to a review of a different story.
+    """
+    stories, _ = _qr_project(tmp_path, {
+        "QR-019.md": "# Quality Record: QR-019\n\n| Story | S-016 |\n"
+                     "- **Status:** APPROVED\n",
+        "QR-020.md": "# QR-020 — S-017\n\n- **Status:** APPROVED\n",
+    })
+    (stories / "S-016.md").write_text(
+        "# Story: S-016\n- **Status:** done\n", encoding="utf-8")
+    (stories / "S-022.md").write_text(
+        "# Methodology Record: S-022\n\n| Field | Value |\n|------|-------|\n"
+        "| Status | done |\n| Native Story | docs/development/stories/S-016.md |\n"
+        "- **QR Record Path:** docs/quality/QR-020.md\n", encoding="utf-8")
+    row = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}["S-022.md"]
+    assert row["qr"] == "docs/quality/QR-019.md"
+    assert row["repair"] == "docs/quality/QR-019.md"
+
+
+def test_qr_path_row_is_read_with_either_colon_placement(tmp_path):
+    """`**QR Record Path**: x` and `**QR Record Path:** x` name one field.
+
+    The reader required the colon outside the bold, the generators write it
+    outside, and the live S-042 wrote it inside. That story's pointer was
+    therefore invisible — it fell back to the positional guess, and a repair
+    would have rewritten a correct pointer to the guessed record.
+    """
+    stories, _ = _qr_project(tmp_path, {
+        "QR-030.md": "# Quality Record: QR-030\n\n| Story | S-042 |\n"
+                     "- **Status:** APPROVED\n",
+    })
+    (stories / "S-042.md").write_text(
+        "# Methodology Record: S-042\n\n| Field | Value |\n|------|-------|\n"
+        "| Status | done |\n"
+        "- **QR Record Path:** docs/quality/QR-030.md\n", encoding="utf-8")
+    row = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}["S-042.md"]
+    assert row["declared"] == "docs/quality/QR-030.md"
+    assert row["dangling"] == ""
+
+
+def test_sync_reads_the_field_status_dialect(tmp_path):
+    """A native-draft story writes `- **Status:** done`, not a table row.
+
+    The syncer matched only `| Status | done |`, so the field form read as ""
+    and a done story with pending embedded rows was never reported: live
+    cloud-mail S-001 (field status, three pending rows, QR-002 APPROVED) was
+    invisible to `--check` and `--apply`, while the commit gate read it as done.
+    Both readers must resolve the same record to the same status.
+    """
+    stories, quality = _qr_project(tmp_path, {
+        "QR-002.md": "# QR-002 — S-001\n\n- **Status:** APPROVED\n"
+                     "- **Story:** S-001\n\n"
+                     "| DoD Item | Status | Evidence | Date |\n"
+                     "|----------|--------|----------|------|\n"
+                     "| DoD-001 | ✅ passed | bench | 2026-12-02 |\n",
+    })
+    (stories / "S-001.md").write_text(
+        "# Story: S-001\n\n- **Status:** done\n\n"
+        "## Quality Record (QR)\n\n"
+        "| DoD Item | Status | Evidence | Date |\n"
+        "|----------|--------|----------|------|\n"
+        "| DoD-001 | ⏳ pending | — | — |\n"
+        "\n### QR Summary\n- **QR Record Path**: docs/quality/QR-002.md\n",
+        encoding="utf-8")
+    row = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}["S-001.md"]
+    assert row["s_status"] == "done"
+    assert row["needs_sync"] is True
+
+
+def test_sync_leaves_a_field_status_review_alone(tmp_path):
+    """The control: the same shape at `review` is not yet a sync target."""
+    stories, _ = _qr_project(tmp_path, {
+        "QR-002.md": "# QR-002 — S-001\n\n- **Status:** APPROVED\n"
+                     "- **Story:** S-001\n\n"
+                     "| DoD Item | Status | Evidence | Date |\n"
+                     "|----------|--------|----------|------|\n"
+                     "| DoD-001 | ✅ passed | bench | 2026-12-02 |\n",
+    })
+    (stories / "S-001.md").write_text(
+        "# Story: S-001\n\n- **Status:** review\n\n"
+        "## Quality Record (QR)\n\n"
+        "| DoD Item | Status | Evidence | Date |\n"
+        "|----------|--------|----------|------|\n"
+        "| DoD-001 | ⏳ pending | — | — |\n"
+        "\n### QR Summary\n- **QR Record Path**: docs/quality/QR-002.md\n",
+        encoding="utf-8")
+    row = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}["S-001.md"]
+    assert row["s_status"] == "review"
+    assert row["needs_sync"] is False
+
+
+def _coverage_project(tmp_path, *, qr_dod_rows, story_extra="DoD-002", status="done"):
+    stories, _ = _qr_project(tmp_path, {
+        "QR-002.md": "# Quality Record: QR-002\n\n- **Status:** APPROVED\n"
+                     "- **Story:** S-002\n\n"
+                     "| DoD Item | Status | Evidence | Date |\n"
+                     "|----------|--------|----------|------|\n"
+                     + qr_dod_rows,
+    })
+    (stories / "S-002.md").write_text(
+        "# Story: S-002\n\n- **Status:** " + status + "\n\n"
+        "## Definition of Done\n\n"
+        "- [x] DoD-001: first\n  - Verify: `pytest -q`\n"
+        "- [x] " + story_extra + ": second\n  - Verify: `pytest -q`\n\n"
+        "## Quality Record (QR)\n\n"
+        "| DoD Item | Status | Evidence | Date |\n"
+        "|----------|--------|----------|------|\n"
+        "| DoD-001 | ⏳ pending | — | — |\n"
+        "\n### QR Summary\n- **QR Record Path**: docs/quality/QR-002.md\n",
+        encoding="utf-8")
+    return stories
+
+
+def test_sync_reports_a_dod_item_the_qr_never_evidenced(tmp_path):
+    """An approval must cover the DoD items the story declares.
+
+    Live: cloud-mail S-025 (DoD-005/006), S-026 (DoD-004), S-028 (DoD-005) —
+    all `done` under APPROVED QRs whose tables simply stop short of the story's
+    Definition of Done. No gate compared the two item sets, so the missing
+    items were approved unverified.
+    """
+    _coverage_project(
+        tmp_path,
+        qr_dod_rows="| DoD-001 | ✅ passed | pytest | 2026-12-05 |\n")
+    row = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}["S-002.md"]
+    assert row["uncovered"] == ["DoD-002"]
+
+
+def test_sync_coverage_reads_bullet_style_qr_items(tmp_path):
+    """QR-030..QR-036 record DoD as bullets; that is the same evidence."""
+    _coverage_project(
+        tmp_path,
+        qr_dod_rows="", story_extra="DoD-001")
+    (tmp_path / "docs" / "quality" / "QR-002.md").write_text(
+        "# Quality Record: QR-002\n\n- **Status:** APPROVED\n- **Story:** S-002\n\n"
+        "- DoD-001: first — Verify: `pytest -q`\n", encoding="utf-8")
+    row = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}["S-002.md"]
+    assert row["uncovered"] == []
+
+
+def test_sync_coverage_is_silent_on_a_prose_only_qr(tmp_path):
+    """A review that records no item set declares none — not an empty claim."""
+    _coverage_project(tmp_path, qr_dod_rows="")
+    (tmp_path / "docs" / "quality" / "QR-002.md").write_text(
+        "# Quality Record: QR-002\n\n- **Status:** APPROVED\n- **Story:** S-002\n\n"
+        "Reviewed by reading the diff; no DoD table was kept.\n",
+        encoding="utf-8")
+    row = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}["S-002.md"]
+    assert row["uncovered"] == []
+
+
+def test_sync_coverage_waits_for_done(tmp_path):
+    """At `review` the QR is still being written; the gap is not yet a defect."""
+    _coverage_project(
+        tmp_path, status="review",
+        qr_dod_rows="| DoD-001 | ✅ passed | pytest | 2026-12-05 |\n")
+    row = {r["story"]: r for r in SYNC.compute_sync_rows(tmp_path)}["S-002.md"]
+    assert row["uncovered"] == []

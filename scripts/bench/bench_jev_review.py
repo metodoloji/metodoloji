@@ -25,6 +25,11 @@ import jev_runtime as runtime  # noqa: E402
 FIXTURE_DIR = ROOT / "scripts" / "bench" / "fixtures" / "jev"
 DEFAULT_FIXTURES = FIXTURE_DIR / "findings.json"
 DEFAULT_LABELS = FIXTURE_DIR / "findings-labels.jsonl"
+# Bare, this bench refused to run ("no recorded review answers") and CI called
+# the refusal red. E-260 approved the v2 fixture at 23/30 and 7/8.
+BENCH_ARGS = ["--answers", "scripts/bench/fixtures/jev/review-answers-v2.jsonl"]
+BENCH_SELF_JUDGED = True
+
 DEFAULT_THRESHOLDS = {"severity_agreement": 0.75, "ac_recall": 0.85}
 
 

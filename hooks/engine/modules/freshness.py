@@ -77,13 +77,34 @@ _SUPERSEDE_CACHE: dict[tuple[str, str], list[str]] = {}
 #: (witness, scope, classify's no-scope branch), and each ask now walks the id
 #: space rather than one directory. Same lifetime as the other batch caches.
 _RECORD_PATH_CACHE: dict[tuple[str, str], pathlib.Path | None] = {}
+#: Last-touching commit of every file in ONE record directory, from one
+#: `git log` — see `_last_touch_map`. Same batch lifetime as the git reads it
+#: replaces.
+_LAST_TOUCH_CACHE: dict[tuple[str, str], dict[str, str]] = {}
 
 #: The `.md` walk shared by every record lookup in one batch. A project with 29
 #: records walked its documentation tree 29 times per call (166k scandir calls,
 #: ~14s of a 15s hook budget) because each lookup re-walked the tree; the walk
 #: is now one per batch, and the batch clears it so a record written afterwards
 #: is never answered from an older snapshot. Same lifetime as the caches above.
-_WALK_CACHE: dict[tuple[str, tuple[str, ...]], list[pathlib.Path]] = {}
+#:
+#: It also holds the id→files index built from that walk (`state.record_index`):
+#: the walk was shared but each lookup still scanned all 357 `.md` files, so 243
+#: lookups inside one operation cost 1.36s of `is_file` + stem matching. One
+#: index, built from the same walk, answers every lookup in the batch.
+_WALK_CACHE: dict[tuple, object] = {}
+
+
+def record_walk_cache() -> dict | None:
+    """The record-walk cache of the CURRENT read operation, or None.
+
+    None outside a batch, deliberately: a writer or a test that creates a
+    record mid-run must never be answered from a snapshot taken before the
+    write (the rule `state._md_files` states). Inside a batch the tree cannot
+    change, so one walk and one id index serve every question the operation
+    asks.
+    """
+    return _WALK_CACHE if _BATCH["depth"] > 0 else None
 
 # A run key is the identity a claim is dated against: `E-048`, `story.1-1-x`,
 # `IR-2026-10-01`. Loose on purpose (the protocol is extensible) but anchored
@@ -147,6 +168,7 @@ def _batch_cm():
             _DIRTY_CACHE.clear()
             _SUPERSEDE_CACHE.clear()
             _RECORD_PATH_CACHE.clear()
+            _LAST_TOUCH_CACHE.clear()
             # The record walk is batch-scoped for the same reason as the git
             # reads above: a record written after this batch must be visible to
             # the next one, so the snapshot never outlives the operation.
@@ -438,7 +460,13 @@ def record_path(root: str, run_key: str) -> pathlib.Path | None:
     record_id = canonical_record_id(m.group(1))
 
     def resolve():
-        matches = record_files(root, record_id, RECORD_SCAN_ROOTS, _WALK_CACHE)
+        # The batch's snapshot, or none: outside a batch a long-lived process
+        # must read the tree as it is now, not answer from a walk it took
+        # before a record was written (the rule `state._md_files` states). Handing
+        # the raw cache over unconditionally made that rule false for every
+        # caller that resolves a record id outside a batch.
+        matches = record_files(root, record_id, RECORD_SCAN_ROOTS,
+                               record_walk_cache())
         return matches[0] if len(matches) == 1 else None
 
     return _cached(_RECORD_PATH_CACHE, (str(root), record_id), resolve)
@@ -551,6 +579,42 @@ def witness_of(root: str, *, scope: str = "") -> dict:
             "scope": scope_digest(scope) or "none", "ts": time.time()}
 
 
+#: How far back one `_last_touch_map` read walks. A record directory's whole
+#: history is bounded by this many commits per batch; anything older than the
+#: window falls back to the single-file ask, so the map can only ever SAVE
+#: calls, never answer with a commit it did not see.
+_LAST_TOUCH_DEPTH = 400
+
+
+def _last_touch_map(root: str, directory: str) -> dict[str, str]:
+    """file → the newest commit that touched it, for one directory, in ONE read.
+
+    `git log --format=%x00%H --name-only -- <dir>` prints, newest first, a
+    commit hash then the files that commit touched. The first time a path
+    appears is therefore its last-touching commit — exactly what the per-file
+    `git log -1 -- <file>` answers, at one process per DIRECTORY instead of one
+    per record (measured 2026-12-09: 243 per-record calls, 24.5 ms each, 6.0 s
+    of the 10.6 s freshness row; the one-call map costs 0.05 s and agreed with
+    all 12 sampled per-file answers).
+    """
+    def produce() -> dict[str, str]:
+        out = _git(root, "log", f"-n{_LAST_TOUCH_DEPTH}", "--format=%x00%H",
+                   "--name-only", "--", directory)
+        if out is None:
+            return {}
+        found: dict[str, str] = {}
+        current = ""
+        for line in out.splitlines():
+            if line.startswith("\x00"):
+                current = line[1:].strip()
+                continue
+            path = line.strip()
+            if path and current and path not in found:
+                found[path] = current
+        return found
+    return _cached(_LAST_TOUCH_CACHE, (str(root), directory), produce)
+
+
 def derived_witness(root: str, run_key: str) -> dict | None:
     """Best-effort witness for a claim with no stored one: its record's commit.
 
@@ -563,10 +627,18 @@ def derived_witness(root: str, run_key: str) -> dict | None:
         return None
     rel = rec.relative_to(pathlib.Path(root)).as_posix() \
         if str(rec).startswith(str(pathlib.Path(root))) else str(rec)
-    out = _git(root, "log", "-1", "--format=%H", "--", rel)
-    if out is None:
-        return None
-    commit = out.strip().splitlines()[0].strip() if out.strip() else ""
+    commit = ""
+    if _BATCH["depth"] > 0:
+        # Inside a scan. One read answers every record in the same directory;
+        # outside a batch there is nothing to share, so the single-file ask is
+        # the cheaper form and stays.
+        parent = pathlib.PurePosixPath(rel).parent.as_posix()
+        commit = _last_touch_map(root, parent).get(rel, "")
+    if not commit:
+        out = _git(root, "log", "-1", "--format=%H", "--", rel)
+        if out is None:
+            return None
+        commit = out.strip().splitlines()[0].strip() if out.strip() else ""
     if not commit:
         return None
     return {"commit": commit, "tree": "none",
@@ -765,6 +837,7 @@ def reset_cache() -> None:
     _DIRTY_CACHE.clear()
     _SUPERSEDE_CACHE.clear()
     _RECORD_PATH_CACHE.clear()
+    _LAST_TOUCH_CACHE.clear()
     # Every per-process cache, as the name says: a walk taken before a record
     # was written must not answer a lookup taken after it.
     _WALK_CACHE.clear()

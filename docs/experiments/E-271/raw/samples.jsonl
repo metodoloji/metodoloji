@@ -1,0 +1,3 @@
+{"route": "trial-1", "ok": true, "parses": 779, "distinct": 779, "ratio": 1.75, "impl": "product"}
+{"route": "trial-2", "ok": true, "parses": 779, "distinct": 779, "ratio": 1.74, "impl": "product"}
+{"route": "trial-3", "ok": true, "parses": 779, "distinct": 779, "ratio": 1.67, "impl": "product"}

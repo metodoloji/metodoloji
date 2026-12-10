@@ -37,6 +37,22 @@ _FIELD_STATUS_RE = re.compile(
     r"^(?:[-*]\s+)?\*?\*?Status\s*:\s*\*?\*?\s*(.+)", re.IGNORECASE | re.MULTILINE)
 _TABLE_STATUS_RE = re.compile(
     r"^\s*\|\s*Status\s*\|\s*([^|\n]*)\|", re.IGNORECASE | re.MULTILINE)
+# A `## Quality Record` section carries its OWN status field (the verdict of the
+# embedded QR summary: `- **Status:** approved`). It is a nested record's field,
+# not the story's lifecycle status, but a whole-document scan reads it as one:
+# cloud-mail S-042 declares `Status: done` in its frontmatter AND
+# `| Status | done |` in its table, while its Quality Record section says
+# `- **Status:** approved`. The story stage read the nested value and refused a
+# finished story as "Status 'approved'" while the commit gate read "done".
+_NESTED_STATUS_SECTIONS_RE = re.compile(
+    r"^##\s+(?:Quality\s+Record.*|Quality\s+Review.*)\s*$",
+    re.IGNORECASE | re.MULTILINE)
+
+
+def _status_outside_nested_sections(content: str) -> str:
+    """The text before the first nested record section (whole text if none)."""
+    m = _NESTED_STATUS_SECTIONS_RE.search(content)
+    return content[:m.start()] if m else content
 
 
 def story_status(content: str) -> str:
@@ -47,14 +63,40 @@ def story_status(content: str) -> str:
     field-table row (``| Status | done |`` — the methodology-record
     shape) as fallback; ``""`` when absent. Both dialects return the raw
     stripped-lowered value, so validity vocabulary is identical.
+
+    A ``## Quality Record`` section is a NESTED record: its own ``Status``
+    field is that record's verdict, not this story's lifecycle. It is skipped
+    when the story declares a status of its own (S-042), and only consulted as
+    a fallback for a file that declares none elsewhere.
     """
-    m = _FIELD_STATUS_RE.search(content)
-    if m:
-        return m.group(1).strip().lower()
-    m = _TABLE_STATUS_RE.search(content)
-    if m:
-        return m.group(1).strip().lower()
+    head = _status_outside_nested_sections(content)
+    for region in (head, content):
+        m = _FIELD_STATUS_RE.search(region)
+        if m:
+            return m.group(1).strip().lower()
+        m = _TABLE_STATUS_RE.search(region)
+        if m:
+            return m.group(1).strip().lower()
     return ""
+
+#: The statuses at which a story CLAIMS a review, so a record of that review is
+#: expected to exist. Everything earlier is a draft: a QR that is not written
+#: yet is the lifecycle, not a gap.
+#:
+#: Four surfaces ask that question — the story stage ("completes only at review
+#: or done"), the metadata check's methodology-record requirement, the commit
+#: gate's draft scoping, and `sync-story-qr.py`'s "this story owns no record" —
+#: and each spelled the pair `("review", "done")` inline. The reconciler did not,
+#: so a story created straight from the shipped template (Status: backlog, QR
+#: Record Path still a placeholder) turned `sync-story-qr.py --check` red on
+#: every project that had a draft — forever, and about a record nothing had
+#: claimed. The vocabulary is the lifecycle's, read here once.
+REVIEWED_STATUSES = ("review", "done")
+
+
+def status_expects_review(status: str) -> bool:
+    """True when `status` says a review happened, so a QR record is owed."""
+    return (status or "").strip().lower() in REVIEWED_STATUSES
 
 # Rigor tier (fast-path policy). A story declares how much ceremony its risk
 # justifies; absent means Tier 3 (the full historical chain) so legacy records

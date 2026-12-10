@@ -1,0 +1,5 @@
+{"probe": "a draft that owns no record is not a gap", "ok": true, "impl": "product"}
+{"probe": "the same pointer is silent at draft and dangling at review", "ok": true, "impl": "product"}
+{"probe": "a review with no record is UNOWNED, not a fabricated path", "ok": true, "impl": "product"}
+{"probe": "a done story naming a missing record stays red", "ok": true, "impl": "product"}
+{"probe": "the shipped create-story draft shape passes --check", "ok": true, "impl": "product"}

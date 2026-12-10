@@ -180,6 +180,25 @@ _TYPE_FIELD_RE = re.compile(r"Type:\s*(agent-verifiable|user-evaluable|hybrid)",
 _TABLE_AC_ID_RE = re.compile(r"AC-(\d+)")
 
 
+# A bridge table writes its values as inline code (`mail-bridge/test/x.js::name`),
+# while the bracket dialect usually writes them bare. Both are the same value;
+# the wrapper is Markdown, not part of the path or the test name.
+_INLINE_CODE_WRAP_RE = re.compile(r"^`+(?P<body>.+?)`+$", re.S)
+
+
+def _strip_inline_code(value: str) -> str:
+    """Unwrap one Markdown inline-code span, leaving the value itself intact.
+
+    Measured on a live record whose every AC cited a real test in backticks:
+    `_dangling_test_problem` read the leading backtick as part of the path and
+    denied a correct `path::name` reference, reporting that the test file itself
+    did not exist.
+    """
+    text = value.strip()
+    match = _INLINE_CODE_WRAP_RE.match(text)
+    return match.group("body").strip() if match else text
+
+
 _TABLE_AC_KNOWN_TYPES = ("agent-verifiable", "user-evaluable", "hybrid")
 
 
@@ -227,7 +246,7 @@ def _parse_table_ac_row(cells: list[str], col: dict[str, int], line: str) -> dic
 
     def cell(name: str) -> str:
         idx = col.get(name, -1)
-        return cells[idx].strip() if 0 <= idx < len(cells) else ""
+        return _strip_inline_code(cells[idx]) if 0 <= idx < len(cells) else ""
 
     experiment_raw = cell("experiment")
     experiment_m = re.search(r"E-\d+|STRUCT-\d{3}", experiment_raw)
@@ -246,7 +265,7 @@ def _parse_table_ac_row(cells: list[str], col: dict[str, int], line: str) -> dic
         "id": ac_id,
         "text": line.strip(),
         "experiment": experiment,
-        "test": cell("test"),
+        "test": _strip_inline_code(cell("test")),
         "type": type_value,
         "measured": measured,
         "verify": verify,
@@ -315,7 +334,7 @@ def _parse_ac_metadata(content: str) -> list[dict]:
             "id": ac_id,
             "text": block.strip().splitlines()[0].strip(),
             "experiment": experiment_m.group(1) if experiment_m else "",
-            "test": test_m.group(1).strip() if test_m else "",
+            "test": _strip_inline_code(test_m.group(1)) if test_m else "",
             "type": type_m.group(1) if type_m else "",
             "measured": measured_m.group(1).lower() if measured_m else "",
             "verify": verify_m.group(1).strip() if verify_m else "",

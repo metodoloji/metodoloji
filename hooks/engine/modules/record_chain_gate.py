@@ -33,6 +33,16 @@ def check_gate_records(root: str, blocked_action: str, *, include_pr: bool = Fal
             ),
         }
 
+    # A QR that exists is not a QR that approved. This module is the ONE owner
+    # of "the record chain holds", and both commit and deploy call it, so the
+    # verdict question belongs here rather than in one of the two surfaces: the
+    # deploy gate asked only whether a QR existed and released a `done` story
+    # whose record read REJECTED (measured 2026-12-08: `make deploy` -> allow on
+    # a tree with QR-900 REJECTED).
+    verdict = g._check_qr_approval(root, blocked_action)
+    if verdict.get("decision") == "deny":
+        return verdict
+
     missing_sp = g._find_done_stories_without_sp(root)
     if missing_sp:
         return {

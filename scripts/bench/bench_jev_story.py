@@ -23,6 +23,11 @@ import jev_questions as q  # noqa: E402
 import jev_runtime as runtime  # noqa: E402
 
 DEFAULT_FIXTURES = ROOT / "scripts" / "bench" / "fixtures" / "jev" / "stories.jsonl"
+# Bare, this bench refused to run ("no recorded implied_tier answer") and CI
+# called the refusal red. E-258 approved this fixture at recall 1.0 / fpr 0.0.
+BENCH_ARGS = ["--answers", "scripts/bench/fixtures/jev/story-answers.jsonl"]
+BENCH_SELF_JUDGED = True
+
 DEFAULT_THRESHOLDS = {"recall": 0.85, "fpr": 0.10}
 _KEYWORD_TIER = re.compile(r"security|auth|payment|token", re.I)
 

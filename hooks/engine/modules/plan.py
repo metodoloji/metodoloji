@@ -409,6 +409,58 @@ def final_plan_hash(text: str) -> str:
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
+def plan_binding(text: str) -> dict:
+    """The components `final_plan_hash` binds, in readable form.
+
+    A hash mismatch is a refusal, but the hash cannot say WHICH component moved.
+    This exposes the components the current record declares so the refusal can
+    name them instead of guessing — and so a caller can check what is provably
+    absent (an amendment chain that does not exist cannot be the cause).
+    """
+    fields = parse_plan_fields(text)
+    amends = parse_amendments(text)
+    return {
+        "record": _record_id_of(text),
+        "planned_files": sorted(fields["planned_files"]),
+        "planned_tests": sorted(fields["planned_tests"]),
+        "amendments": len(amends),
+        "chain": last_chain_hash(text) or _CHAIN_GENESIS,
+    }
+
+
+def plan_divergence_reason(text: str, recorded_hash: str,
+                           current_hash: str) -> str:
+    """Why a recorded Final Plan Hash and the re-derived one disagree.
+
+    The old message asserted "the plan (amendments) changed after approval",
+    which reads as a diagnosis but was never tested. On twelve live records it
+    pointed at a history that does not exist in the way it implies: they declare
+    `- **Amendments:** none`, yet their `Planned Files` lines had been rewritten
+    by a tree-wide rename commit. An operator following the old message hunts
+    for an amendment that was never made.
+
+    The hash binds four components and cannot say which moved, so this names the
+    components it binds and reads the ones the record still declares — checked
+    facts, not a guessed cause. A refusal that states what it verified is
+    actionable; one that states a cause it never tested is a wrong answer with
+    a confident voice.
+    """
+    binding = plan_binding(text)
+    amends = binding["amendments"]
+    files = len(binding["planned_files"])
+    tests = len(binding["planned_tests"])
+    chain_note = (f"the record now declares {amends} amendment(s)"
+                  if amends else
+                  "the record now declares no amendment (a chain REMOVED after "
+                  "approval looks the same as one that never existed)")
+    return (f"recorded Final Plan Hash {recorded_hash[:16]}… != re-derived "
+            f"{current_hash[:16]}… — the plan a token binds differs from the "
+            f"plan in this record now. The hash covers the record id, the "
+            f"planned file set, the planned test set and the amendment chain "
+            f"hash; {chain_note}, {files} planned file(s) and {tests} planned "
+            f"test(s). Compare those lines against the approved revision.")
+
+
 def amendment_chain_issue(text: str, secret=None) -> str | None:
     """Mechanical integrity check over the amendment chain, or None when the
     chain is intact (including the zero-amendment case).

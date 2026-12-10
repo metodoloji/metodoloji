@@ -31,6 +31,12 @@ import jev_questions as q  # noqa: E402
 import jev_runtime as runtime  # noqa: E402
 
 DEFAULT_FIXTURES = ROOT / "scripts" / "bench" / "fixtures" / "jev" / "preflight.jsonl"
+# The recorded answers are the whole point of a preflight replay; without them
+# the bench refuses ("no recorded answers") and CI called the refusal red.
+# E-255 measured this fixture.
+BENCH_ARGS = ["--answers", "scripts/bench/fixtures/jev/recorded-answers.jsonl"]
+BENCH_SELF_JUDGED = True
+
 DEFAULT_THRESHOLDS = {"recall": 0.80, "precision": 0.80, "fpr": 0.10}
 
 FIELD_FOR_QUESTION = {

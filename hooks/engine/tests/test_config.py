@@ -314,3 +314,30 @@ def test_freshness_keys_count_their_remainder_too(tmp_path, monkeypatch):
     ok, error = config._validate_freshness_config()
     assert not ok and "[freshness]" in error
     assert "… (+2 more keys)" in error
+
+
+def test_story_status_ignores_a_nested_quality_record_verdict():
+    """A `## Quality Record` status field is that record's verdict, not the story's.
+
+    Measured live on cloud-mail S-042: frontmatter `Status: done` and
+    `| Status | done |`, plus `- **Status:** approved` inside
+    `## Quality Record`. The story stage's own reader took the nested bullet and
+    refused a finished story as "Status 'approved'" while the commit gate read
+    "done" — two answers to one question.
+    """
+    from modules.config import story_status
+    content = (
+        "---\nStory: S-037\nStatus: done\n---\n\n"
+        "| Field | Value |\n|------|-------|\n| Status | done |\n\n"
+        "## Dev Agent Record\n\n## Quality Record\n\n"
+        "- **QR Record Path:** docs/quality/QR-030.md\n"
+        "- **Status:** approved\n"
+    )
+    assert story_status(content) == "done"
+
+
+def test_story_status_falls_back_to_the_nested_section_when_alone():
+    """A file with no status of its own still reports what it has."""
+    from modules.config import story_status
+    content = "# Story\n\n## Quality Record\n\n- **Status:** approved\n"
+    assert story_status(content) == "approved"

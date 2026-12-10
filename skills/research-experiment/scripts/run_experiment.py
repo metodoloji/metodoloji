@@ -2907,9 +2907,12 @@ def verify(path: str) -> int:
         plan_hash_now = _plan.final_plan_hash(text) if _plan is not None else None
         recorded_plan_hash = fields.get("Final Plan Hash", "").strip()
         if plan_hash_now is not None and recorded_plan_hash and plan_hash_now != recorded_plan_hash:
-            print(f"FORGED: recorded Final Plan Hash {recorded_plan_hash[:16]}… != "
-                  f"re-derived {plan_hash_now[:16]}… — the plan (amendments) changed "
-                  f"after approval.")
+            # Name the components the hash binds and read the ones the record
+            # still declares, instead of asserting "amendments changed" — false
+            # on twelve live records whose amendment chain is genesis and whose
+            # failure was an edited planned set.
+            print("FORGED: " + _plan.plan_divergence_reason(
+                text, recorded_plan_hash, plan_hash_now))
             return 1
         # Trust ring: the token is genuine if it re-derives under ANY key the
         # developer trusts (own machine + imported peers). Signing stays

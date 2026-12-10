@@ -31,6 +31,12 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 THRESHOLD = "bench_claim_detection_accuracy == 1.0"
+# The control arm must measure the code BEFORE the fix. `HEAD` stopped being
+# that the moment E-247 was committed: extracting HEAD under a green tree makes
+# every probe pass in both arms, so the control silently stops discriminating
+# (measured 2026-12-09: control 1.00 = product 1.00). Pinning the parent of the
+# fix commit is the same convention `bench_fold` uses for its boundary.
+CONTROL_REV = "63c8696"  # e3856c3^ — the tree before E-247 landed
 TREE = pathlib.Path(os.environ.get("BENCH_TREE") or ROOT)
 
 sys.path.insert(0, str(TREE / "scripts" / "bench"))
@@ -127,11 +133,11 @@ def _score(results: list[dict]) -> str:
 
 def _control_arm() -> int:
     with tempfile.TemporaryDirectory(prefix="claim-detect-head-") as td:
-        archive = subprocess.run(["git", "archive", "HEAD", "scripts/bench"],
+        archive = subprocess.run(["git", "archive", CONTROL_REV, "scripts/bench"],
                                  cwd=ROOT, capture_output=True,
                                  stdin=subprocess.DEVNULL)
         if archive.returncode != 0:
-            print("control unavailable: cannot read HEAD from git")
+            print(f"control unavailable: cannot read {CONTROL_REV} from git")
             return 0
         if subprocess.run(["tar", "-x", "-C", td], input=archive.stdout,
                           capture_output=True).returncode != 0:
@@ -145,10 +151,10 @@ def _control_arm() -> int:
                                stdin=subprocess.DEVNULL)
     for line in child.stdout.splitlines():
         if line.startswith("bench_claim_detection_accuracy="):
-            print(f"[control: HEAD] {line}")
+            print(f"[control: {CONTROL_REV}] {line}")
             break
     else:
-        print(f"[control: HEAD] no metric line; stdout={child.stdout[-300:]} "
+        print(f"[control: {CONTROL_REV}] no metric line; stdout={child.stdout[-300:]} "
               f"stderr={child.stderr[-300:]}")
     return 0
 

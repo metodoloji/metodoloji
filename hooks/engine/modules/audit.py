@@ -535,32 +535,51 @@ def _workflow_offer(root: str) -> str:
     way and whose id no run claims, plus the ONE command that derives the run
     (slug + Rigor Tier) from that record. Read-only and fail-open: no state is
     written, no run is created, and any unreadable input yields "".
+
+    A methodology record and the native story it mirrors are ONE work unit:
+    the record's `| Native Story |` row names the story, while `adopt` keyed
+    its run on the native id the agent works with. The scan resolves that link
+    in both directions before offering anything, so a stale `review` record
+    whose story is already `done` is not work in flight, and a unit that has a
+    run under either id is not offered a second one.
     """
     try:
         from hooks.workflow import store
         from . import state as _state
         from .config import story_status
-        from .story_quality import _iter_story_files
+        from .story_quality import _story_units
     except Exception:
         return ""
     try:
-        runs = {str(s).lower() for s in store.list_slugs(root)}
+        # Canonical ids: `adopt --story S-013` stores `S-13`, and a legacy run
+        # may still carry the padded spelling. One identity, either spelling.
+        runs = {_state.canonical_record_id(str(s)).lower()
+                for s in store.list_slugs(root)}
     except Exception:
         return ""
     rows: list[tuple[str, str]] = []
     try:
-        for path in _iter_story_files(root):
-            try:
-                text = path.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
-            status = story_status(text)
+        units = _story_units(root)
+        offered: set[str] = set()
+        for path, text, sid, _is_record in units["entries"]:
+            unit_id = units["unit_of"].get(sid.lower(), sid)
+            unit = units["unit_entry"].get(unit_id.lower())
+            # The native story owns the unit's lifecycle when a record mirrors
+            # it: a stale `review` record cannot reopen a `done` story.
+            status = story_status(unit[1]) if unit else story_status(text)
             if status not in _OFFER_STATUSES:
                 continue
-            sid = _state.record_id_of_stem(path.stem)
-            if not sid or sid.lower() in runs:
+            unit_key = unit_id.lower()
+            if unit_key in offered:
                 continue
-            rows.append((sid, status))
+            # A run under ANY id of the work unit means the unit is already
+            # declared; the mirror must not produce a duplicate offer.
+            unit_keys = {unit_key, sid.lower(), path.stem.lower()}
+            unit_keys |= units["unit_ids"].get(unit_key, set())
+            if any(key in runs for key in unit_keys):
+                continue
+            offered.add(unit_key)
+            rows.append((unit_id, status))
             # E-213: the scan used to stop one row past the bound, so the tail
             # could only ever say `(+1 more)` — five in-flight stories with no
             # run read as three, and the marker named no unit. Count the whole

@@ -38,6 +38,7 @@ if _ROOT not in sys.path:
 
 from hooks.workflow import engine  # noqa: E402
 from hooks.workflow import spec as spec_mod  # noqa: E402
+from hooks.workflow import store  # noqa: E402
 
 
 def _emit(obj: dict) -> int:
@@ -89,6 +90,44 @@ def _story_record(root: str, story: str):
     return sid, matches[0], ""
 
 
+def _story_unit(root: str, sid: str, path, text: str) -> dict:
+    """Resolve the one work unit a story id names.
+
+    A generated methodology record and the native story it mirrors are one
+    work unit: the record's `| Native Story |` row names the story, while the
+    run belongs to the native id the agent works with. The identity rule lives
+    in `story_quality._story_units` so this command and the session offer
+    cannot disagree about which unit an id names (E-008/E-062/E-252). The
+    requested file is already read, so its copy wins when it IS the lifecycle
+    file — a concurrent edit cannot make the unit disagree with the status
+    this command just checked. A record mirroring an Option A native draft
+    keeps its own id as the run key, but the draft still owns the lifecycle.
+    """
+    from hooks.engine.modules.config import story_status
+    from hooks.engine.modules.guard import _is_methodology_record
+    from hooks.engine.modules.story_quality import _story_units
+
+    requested = (path, text, sid, _is_methodology_record(text))
+    units = _story_units(root)
+    run_id = units["unit_of"].get(sid.lower(), sid)
+    lifecycle = units["unit_entry"].get(run_id.lower())
+    if lifecycle is None or lifecycle[0] == path:
+        lifecycle = requested
+
+    ids = {sid.lower(), path.stem.lower(), run_id.lower()}
+    ids |= units["unit_ids"].get(run_id.lower(), set())
+
+    return {
+        "sid": run_id,
+        "name": lifecycle[2],
+        "path": lifecycle[0],
+        "text": lifecycle[1],
+        "status": story_status(lifecycle[1]),
+        "mirror": None if lifecycle[0] == path else path,
+        "ids": ids,
+    }
+
+
 def _adopt(root: str, story: str) -> dict:
     """Open the methodology-chain run a story already implies.
 
@@ -99,31 +138,64 @@ def _adopt(root: str, story: str) -> dict:
     planning records its own tier says it does not need. This command derives
     both from the record, then hands the validated builtin spec to `create` —
     the kernel still decides everything after the first stage.
+
+    A methodology record resolves to the native story it mirrors: the run and
+    its tier/status belong to that story, and a unit that already has a run
+    under either id is refused instead of being opened twice.
     """
     sid, path, problem = _story_record(root, story)
     if problem:
         return {"ok": False, "error": problem}
-    from hooks.engine.modules.config import story_rigor_tier, story_status
+    from hooks.engine.modules import state as state_mod
+    from hooks.engine.modules.config import story_rigor_tier
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
         return {"ok": False, "error": f"cannot read {sid}: {exc}"}
-    status = story_status(text)
+
+    unit = _story_unit(root, sid, path, text)
+    status = unit["status"]
     if status == "done":
+        if unit["mirror"] is not None:
+            return {"ok": False,
+                    "error": (f"{sid} mirrors {unit['name']}, which is done — "
+                              f"a finished story has no run to open")}
         return {"ok": False,
                 "error": (f"{sid} is done — a finished story has no run to open; "
                           f"adopt the next story instead")}
-    tier = story_rigor_tier(text)
+
+    try:
+        existing = [str(s) for s in store.list_slugs(root)]
+    except Exception as exc:
+        return {"ok": False, "error": f"cannot read workflow runs: {exc}"}
+    for run_slug in existing:
+        run_key = state_mod.canonical_record_id(run_slug).lower()
+        if run_key not in unit["ids"]:
+            continue
+        # The exact-slug duplicate keeps `engine.create`'s established
+        # "already exists" refusal; this guard exists for the MIRROR clash
+        # (a run under the other id of the same unit).
+        if unit["sid"] == sid and run_key == sid.lower():
+            continue
+        return {"ok": False,
+                "error": (f"workflow '{run_slug}' already covers {sid} — "
+                          f"one work unit, one run")}
+
+    tier = story_rigor_tier(unit["text"])
     spec = spec_mod.load(os.path.join(_builtin_dir(), "methodology-chain.json"))
-    result = engine.create(root, spec, slug=sid, flags={"tier": str(tier)})
+    result = engine.create(root, spec, slug=unit["sid"],
+                           flags={"tier": str(tier)})
     if not result.get("ok"):
         return result
     result.update({
-        "story": sid,
+        "story": unit["sid"],
         "tier": tier,
         "story_status": status,
-        "record": os.path.relpath(str(path), root).replace(os.sep, "/"),
+        "record": os.path.relpath(str(unit["path"]), root).replace(os.sep, "/"),
     })
+    if unit["mirror"] is not None:
+        result["mirror"] = os.path.relpath(
+            str(unit["mirror"]), root).replace(os.sep, "/")
     return result
 
 

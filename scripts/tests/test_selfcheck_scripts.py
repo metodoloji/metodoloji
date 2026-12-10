@@ -1541,3 +1541,52 @@ def test_skipped_bench_checks_are_reported_outside_accuracy(monkeypatch, capsys)
     assert "consistency_accuracy=0.33 (1/3)" in output
     assert "consistency_coverage=0.75 (3/4)" in output
     assert "checks_skipped=1" in output
+
+
+def test_the_bench_exit_code_carries_its_verdict(monkeypatch, capsys):
+    """The instrument's return code must say what its last line says.
+
+    `main()` printed `FAILED: 1/120 …` and returned 0, so every surface that
+    reads return codes — a hook, a CI step, an experiment's measurement command
+    — measured a red tree as green. It stayed invisible for three weeks: the
+    only signal was one line at the end of a fifteen-minute run.
+    """
+    bench = _load_bench()
+    monkeypatch.setattr(bench, "build_checks", lambda: [("claim", lambda: None)])
+    monkeypatch.setattr(bench, "_evaluate_checks",
+                        lambda checks: ([("claim", "the tree disagrees")], []))
+    assert bench.main([]) == 1
+
+    monkeypatch.setattr(bench, "_evaluate_checks", lambda checks: ([], []))
+    assert bench.main([]) == 0
+
+
+def test_the_hypothesis_optout_and_the_done_rule_coexist():
+    """E-031's opt-out and E-176's done-rule are two rules, not a contradiction.
+
+    The fixture was `done` with every AC unmeasured, which E-176 later decided
+    to refuse (Agently S-001). Pinning one rule's answer on the other rule's
+    input left this bench red on the clean tree; the check now drives both
+    states, so either side flipping is reported as a real disagreement.
+    """
+    bench = _load_bench()
+    assert bench._check_hypothesis_optout_agrees_across_gates() is None
+
+
+def test_skip_suite_reports_the_suite_as_skipped_not_dropped(monkeypatch, capsys):
+    """A CI run that leaves the suite to the test job must say so.
+
+    Dropping the check would make the printed accuracy read as if the suite had
+    been verified; reporting it SKIPPED keeps the denominator honest
+    (coverage 119/121) while the bench's other 120 checks still run.
+    """
+    bench = _load_bench()
+    monkeypatch.setattr(bench, "build_checks",
+                        lambda: [("pytest suite green (falsifier)",
+                                  lambda: "should not run"),
+                                 ("a real check", lambda: None)])
+    assert bench.main(["--skip-suite"]) == 0
+    out = capsys.readouterr().out
+    assert "skip" in out and "pytest suite" in out
+    assert "should not run" not in out
+    assert "checks_skipped=1" in out

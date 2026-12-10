@@ -14,9 +14,17 @@ withheld. The agent fixes what it can see, reruns, sees the next few: the gate
 knows the whole reason and shows half of it. The second failure path (the
 experiment verifier's label plus its output) carried the same `out[:300]`.
 
-Claim, closed set: both paths excerpt through `_excerpt` — whole lines only, a
-counted marker line naming what was dropped, the bound respected, a short fault
-list verbatim, no mid-word fragment, and the gate still fails closed.
+Claim, closed set: EVERY path that quotes a checker's output to the operator
+does it through `_excerpt` — whole lines only, a counted marker line naming what
+was dropped, the bound respected, a short fault list verbatim, no mid-word
+fragment, and the gate still fails closed.
+
+The path count is DERIVED, not assumed. It was pinned at two when this bench
+shipped; a third path (`_reproduce_check`, which quotes `--reproduce` output)
+arrived later and the probe read 9/10 for weeks while the code was right — the
+instrument counted the number of sites instead of checking each one. The probe
+name in the E-194 samples is historical and stays, so the record's committed
+evidence still names a probe this file has.
 
 Control: `--broken` runs the same probes against the pre-change tree
 (`PREFIX_REV`), whose excerpt is `out[:300]`.
@@ -30,6 +38,7 @@ import importlib.util
 import io
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tarfile
@@ -96,6 +105,19 @@ def _schema_failure(gate, tree: pathlib.Path, tmp: pathlib.Path,
     return exit_code, out, message
 
 
+def _excerpt_sites(source: str) -> tuple[bool, list[str], int]:
+    """Whether every interpolation carrying the checker's output is the excerpt.
+
+    Derived, not counted: the claim is "each path that quotes `out` quotes it
+    through `_excerpt`", so a new path is judged, not miscounted. A hard
+    `count("_excerpt(out)") == 2` read 9/10 for weeks once a third correct path
+    existed, and would have refused a fourth.
+    """
+    sites = re.findall(r"\{[^{}]*\bout\b[^{}]*\}", source)
+    raw = [site for site in sites if site != "{_excerpt(out)}"]
+    return (bool(sites) and not raw), raw, len(sites)
+
+
 def _probe(name: str, tree: pathlib.Path, base: pathlib.Path) -> tuple[bool, str]:
     gate = _module(tree)
     tmp = base / "wt"
@@ -104,8 +126,8 @@ def _probe(name: str, tree: pathlib.Path, base: pathlib.Path) -> tuple[bool, str
     if name in ("both_failure_paths_use_the_excerpt", "raw_slice_gone"):
         source = (tree / "hooks" / "scripts" / "chain-gate.py").read_text(encoding="utf-8")
         if name == "both_failure_paths_use_the_excerpt":
-            ok = source.count("_excerpt(out)") == 2
-            return ok, f"sites={source.count('_excerpt(out)')}"
+            ok, raw, total = _excerpt_sites(source)
+            return ok, f"sites={total} raw={raw}"
         ok = "{out[:300]}" not in source
         return ok, f"raw_slice={'present' if not ok else 'gone'}"
 
