@@ -66,7 +66,8 @@ def deferred_work_warning(root: str) -> str:
     remedy = ("migrate them: python3 {metodoloji-root}/skills/code-review/"
               "scripts/deferred-work.py --migrate --write"
               if legacy_items else
-              "close them in a later story or set `status: done <date>`")
+              "close them in a later story or set `status: done <date>` "
+              "(or `status: closed` when the outcome is \"not fixing\")")
     return (f"DEFERRED WORK: {', '.join(parts)} in "
             f"{info.get('path') or 'the ledger'} — documented, not blocking; "
             f"{remedy}")

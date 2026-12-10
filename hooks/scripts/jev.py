@@ -1272,6 +1272,9 @@ _DW_HEADING_RE = re.compile(r"^###\s+DW-(\d+)\s*:\s*(.*?)\s*$", re.MULTILINE)
 _DW_FIELD_RE = {name: re.compile(rf"^{name}:\s*(.*?)\s*$", re.MULTILINE)
                 for name in ("status", "location", "reason")}
 _DEDUPE_PAIR_CAP = 8
+#: Cached `modules.state.deferred_status_kind`, resolved on first use because
+#: `hooks/engine` is only on `sys.path` after `_engine()` runs.
+_DEFERRED_STATUS_KIND = None
 _DEDUPE_TEXT_CHARS = 2000
 _DEDUPE_STOPWORDS = {
     "that", "this", "with", "from", "when", "does", "into", "only", "then",
@@ -1294,6 +1297,21 @@ def _strip_fences(text: str) -> str:
     return "\n".join(kept)
 
 
+def _deferred_status_kind(value: str) -> str:
+    """The ledger's status vocabulary, asked of its ONE owner (`modules.state`).
+
+    `open` / `closed` / `""` — the same answer `deferred_work_inventory` gives,
+    so this parser cannot call an entry outstanding that the ledger counts as
+    terminal (or the reverse).
+    """
+    global _DEFERRED_STATUS_KIND
+    if _DEFERRED_STATUS_KIND is None:
+        _engine()  # puts hooks/engine on sys.path
+        from modules import state as engine_state  # noqa: PLC0415
+        _DEFERRED_STATUS_KIND = engine_state.deferred_status_kind
+    return _DEFERRED_STATUS_KIND(value)
+
+
 def dedupe_entries(text: str) -> list[dict]:
     """Open DW entries from the ledger; done and malformed blocks are skipped."""
     body = _strip_fences(text)
@@ -1307,7 +1325,11 @@ def dedupe_entries(text: str) -> list[dict]:
             hit = _DW_FIELD_RE[name].search(block)
             return " ".join(hit.group(1).split()) if hit else ""
 
-        if not field("status").lower().startswith("open"):
+        # "Open" is `state.deferred_status_kind`'s answer, not a local
+        # `startswith`: the ledger's status vocabulary is owned in one place, and
+        # a duplicate spelling here is how two surfaces come to disagree about
+        # which entries are outstanding.
+        if _deferred_status_kind(field("status")) != "open":
             continue
         title = " ".join(match.group(2).split())[:_DEDUPE_TEXT_CHARS]
         if not title:

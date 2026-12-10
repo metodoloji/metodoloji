@@ -50,6 +50,12 @@ When a deferred item is later completed, set its `status:` to `done` with the
 date (e.g. `status: done 2026-06-20`) — do not delete the entry. `--close` does
 this mechanically and adds the `resolution:` line the format requires.
 
+A hand-closed entry may write `status: closed` instead (optionally with a date
+and a parenthetical reason, e.g. `status: closed 2026-11-04 (not fixing)`) when
+the outcome is a decision rather than a build. Readers treat every terminal
+spelling alike — `done …`, `closed …` — so the counts stay honest; `--close`
+writes `done`, and re-closing an entry in either spelling is refused.
+
 Numbers are never reused: two `### DW-3:` blocks mean two different findings
 share one id and every cross-reference is ambiguous. `--check` reports it.
 

@@ -153,6 +153,36 @@ def test_missing_status_is_malformed(tmp_path):
     assert info["open"] == 0
 
 
+def test_a_hand_closed_entry_is_terminal_not_malformed(tmp_path):
+    """`status: closed` closes an entry; the parser counted it as malformed.
+
+    The format says an entry is `status: open` until it is closed and then
+    carries `done <date>`, while the same document calls the outcome "why the
+    entry was closed". A live ledger carried ten hand-closed entries and the
+    reader reported ten malformed ones — a healthy ledger with ten defects and a
+    `done` count ten short (cloud-mail 2026-12-10: malformed=10, done=22 of 32).
+    """
+    text = ("# Deferred Work\n\n### DW-1: closed by hand\n"
+            "origin: code review, 2026-11-03\nreason: not fixing\n"
+            "status: closed 2026-11-04\n"
+            "resolution: 2026-11-04 — bilinçli olarak yapılmadı\n\n"
+            "### DW-2: still open\norigin: code review\nstatus: open\n")
+    info = state.deferred_work_inventory(_ledger(tmp_path, text))
+    assert (info["total"], info["open"], info["done"],
+            info["malformed"]) == (2, 1, 1, 0)
+    assert info["open_total"] == 1
+
+
+def test_the_status_vocabulary_is_one_reader():
+    """Every terminal spelling resolves the same; an undefined token does not."""
+    for value, kind in (("open", "open"), ("open — waiting", "open"),
+                        ("done", "closed"), ("done 2026-11-03", "closed"),
+                        ("closed", "closed"), ("CLOSED 2026-11-03", "closed"),
+                        ("closed — won't fix", "closed"),
+                        ("maybe", ""), ("", "")):
+        assert state.deferred_status_kind(value) == kind, value
+
+
 def test_unrecognized_status_is_malformed(tmp_path):
     text = "# Deferred Work\n\n### DW-1: x\nstatus: maybe\n"
     info = state.deferred_work_inventory(_ledger(tmp_path, text))

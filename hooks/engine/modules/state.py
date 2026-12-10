@@ -330,6 +330,33 @@ _LEGACY_SECTION_RE = re.compile(r"^##\s+Deferred", re.MULTILINE)
 _SECTION_END_RE = re.compile(r"^#{1,2}\s", re.MULTILINE)
 _LEGACY_BULLET_RE = re.compile(r"^\s*-\s+\S", re.MULTILINE)
 _DW_SEVERITIES = frozenset({"critical", "high", "medium", "low"})
+#: The terminal spellings the ledger's own vocabulary produces. `done <date>` is
+#: what `--close` writes; `closed` is what a hand edit writes when the outcome is
+#: "decided not to fix", and the format doc uses that word for exactly that
+#: ("why the entry was closed"). A live ledger carried ten of them, and the
+#: reader counted every one as MALFORMED — a healthy ledger reporting ten defects
+#: and a `done` count ten short (cloud-mail 2026-12-10: malformed=10, done=22 for
+#: 32 terminal entries). Terminal is terminal whichever word says so; refusing
+#: the legacy spelling would recreate the false alarm the open/done rule removes.
+_DW_TERMINAL_PREFIXES = ("done", "closed")
+
+
+def deferred_status_kind(value: str) -> str:
+    """`"open"`, `"closed"`, or `""` for a status value the ledger does not know.
+
+    The ONE status vocabulary: `deferred_work_inventory` and
+    `deferred-work.py --close` must agree on what "already closed" means, or the
+    writer re-closes an entry the reader already counts as terminal (measured: a
+    `status: closed` block came back with two `resolution:` lines, the newer one
+    shadowed by the older).
+    """
+    token = (value or "").strip().lower()
+    if token.startswith("open"):
+        return "open"
+    if token.startswith(_DW_TERMINAL_PREFIXES):
+        return "closed"
+    return ""
+
 
 
 def _strip_fences(text: str) -> tuple[str, bool]:
@@ -378,7 +405,9 @@ def deferred_work_inventory(project_root: str | pathlib.Path) -> dict:
     open_total, newest_seq, duplicate_seq, severity_unspecified, error}.
 
     An entry is a `### DW-N:` block whose first `status:` line decides
-    open/done; a block with no status (or an unrecognized one) is malformed.
+    open/closed; every terminal spelling the format's vocabulary produces
+    (`done <date>`, `closed`, `closed <date> — <why>`) counts as `done`, and a
+    block with no status (or a token the ledger does not know) is malformed.
     Fenced blocks are documentation (the installed template shows the shape
     inside a fence), not entries. A legacy `## Deferred from:` section is
     un-migrated work: its bullets are counted inside that section only, so a
@@ -437,12 +466,14 @@ def deferred_work_inventory(project_root: str | pathlib.Path) -> dict:
         status = _DW_STATUS_RE.search(block)
         if not status:
             info["malformed"] += 1
-        elif status.group(1).lower().startswith("done"):
-            info["done"] += 1
-        elif status.group(1).lower().startswith("open"):
-            info["open"] += 1
         else:
-            info["malformed"] += 1
+            kind = deferred_status_kind(status.group(1))
+            if kind == "closed":
+                info["done"] += 1
+            elif kind == "open":
+                info["open"] += 1
+            else:
+                info["malformed"] += 1
         severity = _DW_SEVERITY_RE.search(block)
         if not severity or severity.group(1).lower() not in _DW_SEVERITIES:
             info["severity_unspecified"] += 1

@@ -1,0 +1,9 @@
+{"probe": "`status: closed` is terminal, not malformed", "ok": true, "impl": "product"}
+{"probe": "`status: closed <date> (reason)` is terminal", "ok": true, "impl": "product"}
+{"probe": "`status: done <date>` is unchanged", "ok": true, "impl": "product"}
+{"probe": "`status: open` still counts as open", "ok": true, "impl": "product"}
+{"probe": "an undefined token is still malformed", "ok": true, "impl": "product"}
+{"probe": "a status-less entry is still malformed", "ok": true, "impl": "product"}
+{"probe": "`--close` refuses a closed entry and leaves it untouched", "ok": true, "impl": "product"}
+{"probe": "`--close` with the same resolution is a no-op", "ok": true, "impl": "product"}
+{"probe": "the shipped ledger has no false malformed entry", "ok": true, "impl": "product"}

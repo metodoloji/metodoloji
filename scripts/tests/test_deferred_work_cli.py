@@ -316,6 +316,39 @@ def test_close_records_a_decision_with_the_close(tmp_path):
     assert "decision: 2026-11-13 plan-b — chose the smaller rewrite" in text
 
 
+def test_close_refuses_a_hand_closed_entry_and_leaves_it_byte_identical(tmp_path, capsys):
+    """`status: closed` is terminal too — closing it again is the same rewind.
+
+    The writer knew only `done`, so an entry hand-closed as `status: closed`
+    looked open to it: it rewrote the status to `done <today>` AND appended a
+    second `resolution:` line, leaving the newer outcome shadowed by the older
+    one. The ledger's vocabulary is `state.deferred_status_kind`'s, so the
+    refusal and the reader's `done` count agree.
+    """
+    path = _ledger(tmp_path, "# Deferred work\n\n### DW-1: closed by hand\n"
+                             "origin: review, 2026-11-01\nlocation: src/a.py:1\n"
+                             "reason: not fixing\nstatus: closed 2026-11-04\n"
+                             "resolution: 2026-11-04 — bilinçli olarak yapılmadı\n")
+    before = path.read_bytes()
+    assert _close(tmp_path, "--id", "DW-1", "--resolution", "yeniden") == 1
+    assert "already closed" in capsys.readouterr().out
+    assert path.read_bytes() == before
+    info = dw.state.deferred_work_inventory(tmp_path)
+    assert (info["done"], info["malformed"], info["open"]) == (1, 0, 0)
+
+
+def test_close_same_resolution_on_a_hand_closed_entry_is_a_no_op(tmp_path, capsys):
+    path = _ledger(tmp_path, "# Deferred work\n\n### DW-1: closed by hand\n"
+                             "reason: not fixing\nstatus: closed 2026-11-04\n"
+                             "resolution: 2026-11-04 — bilinçli olarak yapılmadı\n")
+    before = path.read_bytes()
+    assert _close(tmp_path, "--id", "DW-1",
+                  "--resolution", "2026-11-04 — bilinçli olarak yapılmadı") == 0
+    assert "already closed with this resolution" in capsys.readouterr().out
+    assert path.read_bytes() == before
+    assert path.read_text(encoding="utf-8").count("resolution:") == 1
+
+
 def test_close_repairs_a_status_less_entry(tmp_path):
     """A malformed entry is closable — closing it IS the repair."""
     path = _ledger(tmp_path, "# Deferred work\n\n### DW-1: no status\n"

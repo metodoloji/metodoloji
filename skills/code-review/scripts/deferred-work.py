@@ -193,7 +193,8 @@ def check(project_root: pathlib.Path, as_json: bool) -> int:
     if info["malformed"]:
         problems.append(f"{info['malformed']} malformed entr"
                         f"{'y' if info['malformed'] == 1 else 'ies'} "
-                        "(no status, or a status that is neither open nor done)")
+                        "(no status, or a status that is neither open nor "
+                        "terminal — `done <date>` / `closed`)")
     if info["duplicate_seq"]:
         problems.append(f"{info['duplicate_seq']} duplicate DW number(s) — "
                         "entries are never renumbered, so two findings share an id")
@@ -366,7 +367,12 @@ def close(project_root: pathlib.Path, seq: int, resolution: str,
 
     current = status.group(1).lower()
     existing = re.search(r"^resolution:[ \t]*(.*)$", block, re.MULTILINE)
-    if current.startswith("done"):
+    # "Already closed" is `state.deferred_status_kind`'s answer, not a second
+    # `startswith("done")`: a hand-closed entry writes `status: closed`, which is
+    # terminal, and treating it as open rewrote its status AND left the block with
+    # two `resolution:` lines — the newer outcome shadowed by the older one
+    # (measured on a `status: closed <date>` fixture: rc=0, duplicated line).
+    if state.deferred_status_kind(current) == "closed":
         if existing and existing.group(1).strip() == resolution:
             print(f"[OK] DW-{seq} is already closed with this resolution — no change")
             return 0
