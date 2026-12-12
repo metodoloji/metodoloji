@@ -1065,6 +1065,37 @@ def _qr_is_approved(text: str) -> bool:
     return _verdict_is_approved(_qr_status(text))
 
 
+#: The verdict vocabulary a QR record's own `Status` field may carry. The
+#: writer (`scripts/create-qr-record.py`) opens a record `in-review`; a reviewer
+#: lands it `approved` or `rejected`; the template also names `REVISED` (a
+#: re-review still owes a verdict). Kept here, beside `_qr_status`, because the
+#: audit, the gate and the syncer all meet this field and must not each invent
+#: their own spelling list (live cloud-mail wrote `approved` lowercase in 12
+#: records and the audit read every one as "status unknown").
+QR_VERDICT_REJECTED = ("REJECTED", "FAIL", "FAILED", "REDDEDİLDİ")
+QR_VERDICT_PENDING = ("IN-REVIEW", "IN REVIEW", "PENDING", "REVISED")
+
+
+def qr_verdict_kind(value: str) -> str:
+    """``approved`` / ``rejected`` / ``pending`` / ``unknown`` for a verdict VALUE.
+
+    The classifier for every surface that reports a QR's state (the audit's
+    CHECK 5, and any caller holding a parsed status). ``unknown`` is reserved
+    for a value this vocabulary does not name (an unfilled template line, a
+    different field read by mistake) — never for a legitimate pending record.
+    """
+    normalized = (value or "").strip().upper()
+    if not normalized:
+        return "unknown"
+    if normalized == "APPROVED":
+        return "approved"
+    if normalized in QR_VERDICT_REJECTED or normalized.startswith("✗"):
+        return "rejected"
+    if normalized in QR_VERDICT_PENDING:
+        return "pending"
+    return "unknown"
+
+
 def _verdict_is_approved(value: str) -> bool:
     """Whether a verdict VALUE is approval, whatever carried it.
 
@@ -1073,7 +1104,7 @@ def _verdict_is_approved(value: str) -> bool:
     the status a caller already holds. Spreading `== "APPROVED"` again is how
     the lowercase `approved` (live QR-018) got three wrong answers.
     """
-    return value.strip().upper() == "APPROVED"
+    return qr_verdict_kind(value) == "approved"
 
 
 def _qr_table_has_pending(section: str) -> bool:

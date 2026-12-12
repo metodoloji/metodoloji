@@ -93,7 +93,6 @@ def _branch(patterns: list[str], text: str):
 
 CHECK4 = _patterns(_section("CHECK 4: Experiment Records",
                            "CHECK 5: Quality Records"))
-CHECK5 = _patterns(_section("CHECK 5: Quality Records", "CHECK 6:"))
 
 
 def test_check4_has_the_four_classification_branches():
@@ -160,14 +159,90 @@ def test_check4_reads_the_shipped_records_correctly():
     assert _branch(CHECK4, _read(TEMPLATES / "_template_E.md")) == 2
 
 
-def test_check5_patterns_match_canonical_qr_status_field():
-    assert len(CHECK5) == 2, CHECK5
-    assert _branch(CHECK5, "- **Status:** APPROVED") == 0   # passed
-    assert _branch(CHECK5, "- **Status:** REJECTED") == 1   # failed
-    # an in-review QR (or the unfilled template line) is neither pass nor fail
-    assert _branch(CHECK5, "- **Status:** in-review") is None
-    unfilled = "- **Status:** in-review | APPROVED | REJECTED | REVISED"
-    assert _branch(CHECK5, unfilled) is None
+def test_check5_asks_the_qr_owner_instead_of_grepping_its_own_vocabulary():
+    """CHECK 5 must not keep a second QR-status spelling list.
+
+    It used to grep `Status:[* ]*APPROVED` / `...REJECTED`, so the canonical
+    lowercase `- **Status:** approved` (live cloud-mail wrote it in 12 records)
+    and the bridge `| Status | approved |` row both read as "status unknown",
+    while `| QR Status | pass |` — a different field the engine refuses to read
+    as the verdict — was read as a failure. The audit now asks
+    `create-qr-record.py --status`, which delegates to
+    `story_quality.qr_verdict_kind` (E-278).
+    """
+    section = _section("CHECK 5: Quality Records", "CHECK 6:")
+    assert _patterns(section) == [], _patterns(section)
+    assert "create-qr-record.py" in section and "--status" in section
+
+
+def test_qr_verdict_kind_classifies_every_canonical_form():
+    sys.path.insert(0, str(PLUGIN / "hooks" / "engine"))
+    from modules import story_quality
+
+    assert story_quality.qr_verdict_kind("APPROVED") == "approved"
+    assert story_quality.qr_verdict_kind("approved") == "approved"
+    assert story_quality.qr_verdict_kind(" REJECTED ") == "rejected"
+    assert story_quality.qr_verdict_kind("✗ FAIL") == "rejected"
+    assert story_quality.qr_verdict_kind("in-review") == "pending"
+    assert story_quality.qr_verdict_kind("REVISED") == "pending"
+    # the unfilled template line names several alternatives: no verdict yet
+    assert story_quality.qr_verdict_kind(
+        "in-review | APPROVED | REJECTED | REVISED") == "unknown"
+    assert story_quality.qr_verdict_kind("") == "unknown"
+    # approval and rejection are one classification, not two spellings
+    assert story_quality._verdict_is_approved("approved") is True
+    assert story_quality._verdict_is_approved("REJECTED") is False
+
+
+def test_qr_status_cli_reads_lowercase_and_table_rows(tmp_path):
+    """The audit's reader: bullet lowercase and the `| Status |` row both count."""
+    bullet = tmp_path / "QR-001.md"
+    bullet.write_text("# Quality Record: QR-001\n- **Status:** approved\n",
+                      encoding="utf-8")
+    row = tmp_path / "QR-002.md"
+    row.write_text("# Quality Record: QR-002\n\n| Status | approved |\n",
+                   encoding="utf-8")
+    other_field = tmp_path / "QR-003.md"
+    other_field.write_text("# Quality Record: QR-003\n\n| QR Status | pass |\n",
+                           encoding="utf-8")
+    out = subprocess.run(
+        [sys.executable, str(PLUGIN / "scripts" / "create-qr-record.py"),
+         "--status", "-"],
+        input=f"{bullet}\n{row}\n{other_field}\n", capture_output=True,
+        text=True, encoding="utf-8", errors="replace", timeout=60)
+    assert out.returncode == 0, out.stderr
+    kinds = {line.split("\t")[0].rsplit("/", 1)[1]: line.split("\t")[1]
+             for line in out.stdout.splitlines()}
+    assert kinds == {"QR-001.md": "approved", "QR-002.md": "approved",
+                     "QR-003.md": "unknown"}
+
+
+def test_check5_counts_lowercase_approved_as_passed(tmp_path):
+    """End-to-end: the audit's own CHECK 5 read the 12 live records as unknown.
+
+    The fixtures hold the record body fixed and move only the `Status` form:
+    a lowercase bullet and a `| Status |` row are approvals, `REJECTED` is a
+    failure, `in-review` is pending, and a `| QR Status | pass |` row is a
+    different field — no verdict at all.
+    """
+    quality = tmp_path / "docs" / "quality"
+    quality.mkdir(parents=True)
+    forms = {
+        "QR-001.md": "- **Status:** approved\n",
+        "QR-002.md": "\n| Status | approved |\n",
+        "QR-003.md": "- **Status:** REJECTED\n",
+        "QR-004.md": "- **Status:** in-review\n",
+        "QR-005.md": "\n| QR Status | pass |\n",
+    }
+    for name, body in forms.items():
+        (quality / name).write_text(f"# Quality Record: {name[:-3]}\n{body}",
+                                    encoding="utf-8")
+    section = _run_check(tmp_path, "5", "CHECK 5: Quality Records")
+    assert "Passed: 2" in section and "Failed: 1" in section
+    assert "Pending: 1" in section and "Unknown: 1" in section
+    # the different field is never read as a verdict: it is the unknown one
+    assert "QR-005.md status unknown" in section
+    assert "QR-001.md" not in section and "QR-002.md" not in section
 
 
 def test_templates_carry_the_fields_the_patterns_expect():
@@ -663,6 +738,128 @@ def test_check6_board_keys_must_resolve_to_a_story_record(tmp_path):
     # drives the audit script against the phantom fixture).
     assert guard.board_story_keys_without_records(str(PLUGIN)) == []
     assert bench._check_board_story_keys_resolve() is None
+
+
+# ─── CHECK 9: the deferred-work ledger ───
+
+def _run_ledger_check(project_root: Path):
+    env = dict(os.environ)
+    env["OPENHANDS_PROJECT_DIR"] = str(project_root)
+    env.pop("CLAUDE_PLUGIN_ROOT", None)
+    env.pop("METODOLOJI_PLUGIN_ROOT", None)
+    r = subprocess.run(["sh", str(SCRIPT), "--only", "9"],
+                       capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=300, env=env,
+                       cwd=str(PLUGIN), stdin=subprocess.DEVNULL)
+    out = (r.stdout or "") + (r.stderr or "")
+    i = out.find("CHECK 9: Deferred-Work Ledger")
+    assert i != -1, out
+    return out[i:out.find("SUMMARY", i)]
+
+
+def _write_ledger(root: Path, body: str) -> None:
+    native = root / "docs" / "development" / "native"
+    native.mkdir(parents=True, exist_ok=True)
+    (native / "deferred-work.md").write_text(body, encoding="utf-8")
+
+
+def test_check9_names_open_entries_without_severity(tmp_path):
+    """The audit reports the number `--check` acts on, not a stored one.
+
+    `severity_unspecified` counted every entry and no surface read it, so a
+    live ledger with 16 terminal entries carrying no severity read "canonical
+    and sound" (E-276). Severity orders triage over OPEN work only.
+    """
+    _write_ledger(tmp_path,
+                  "# Deferred Work\n\n"
+                  "### DW-1: open, none\norigin: review, 2026-12-01\n"
+                  "location: src/a.py:1\nreason: later\nstatus: open\n\n"
+                  "### DW-2: closed, none\norigin: review, 2026-11-01\n"
+                  "location: src/b.py:2\nreason: later\n"
+                  "status: done 2026-11-02\n")
+    section = _run_ledger_check(tmp_path)
+    assert "DW-1" in section and "without severity" in section
+    assert "DW-2" not in section
+
+
+def test_check9_stays_quiet_when_open_entries_carry_severity(tmp_path):
+    _write_ledger(tmp_path,
+                  "# Deferred Work\n\n"
+                  "### DW-1: open, severe\norigin: review, 2026-12-01\n"
+                  "location: src/a.py:1\nseverity: high\nreason: later\n"
+                  "status: open\n")
+    section = _run_ledger_check(tmp_path)
+    assert "without severity" not in section
+    assert "deferred-work: 1 open / 1 total (0 done)" in section
+
+
+# ─── CHECK 10: schema attestation state ───
+
+def _run_check(project_root: Path, only: str, title: str) -> str:
+    """The named CHECK's slice of a real scoped audit run against `project_root`."""
+    env = dict(os.environ)
+    env["OPENHANDS_PROJECT_DIR"] = str(project_root)
+    env.pop("CLAUDE_PLUGIN_ROOT", None)
+    env.pop("METODOLOJI_PLUGIN_ROOT", None)
+    r = subprocess.run(["sh", str(SCRIPT), "--only", only],
+                       capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=300, env=env,
+                       cwd=str(PLUGIN), stdin=subprocess.DEVNULL)
+    out = (r.stdout or "") + (r.stderr or "")
+    i = out.find(title)
+    assert i != -1, out
+    return out[i:out.find("SUMMARY", i)]
+
+
+def _run_schema_check(project_root: Path):
+    return _run_check(project_root, "10", "CHECK 10: Schema-Attested Records")
+
+
+def _write(tmp_path: Path, rel: str, body: str) -> None:
+    path = tmp_path / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+
+
+def test_check10_reads_the_sprint_date_dialect_instead_of_skipping_it(tmp_path):
+    """A whole record kind used to escape the check without a word.
+
+    The shell regex only read `- **Date:** YYYY-MM-DD`; the sprint template
+    writes `Start: X — End: Y`, so every SP record was skipped as undated.
+    A post-cut-off unattested SP therefore has to be named (E-277).
+    """
+    _write(tmp_path, "docs/development/SP-001.md",
+           "# Sprint: SP-001 — x\n"
+           "- **Date:** Start: 2026-12-08 — End: 2026-12-09\n"
+           "- **Status:** completed\n")
+    section = _run_schema_check(tmp_path)
+    assert "SP-001.md" in section and "no schema attestation" in section
+
+
+def test_check10_treats_a_retired_tombstone_as_deliberate(tmp_path):
+    """The warning's remedy cannot reproduce a tombstone; re-signing is forgery."""
+    _write(tmp_path, "docs/experiments/E-054.md",
+           "## Experiment: E-054 — x (retired)\n"
+           "- **Date:** 2026-12-04\n- **Status:** retired\n"
+           "- **Retired-By:** E-253 (2026-12-04)\n")
+    section = _run_schema_check(tmp_path)
+    assert "E-054.md" not in section
+    assert "retired tombstones: 1" in section
+
+
+def test_check10_names_an_undated_record(tmp_path):
+    _write(tmp_path, "docs/development/IR-001.md",
+           "# Implementation Readiness: IR-001 — x\n- **Status:** READY\n")
+    section = _run_schema_check(tmp_path)
+    assert "no readable Date" in section and "IR-001.md" in section
+
+
+def test_check10_still_reports_an_attested_record_that_fails_its_schema(tmp_path):
+    _write(tmp_path, "docs/experiments/E-003.md",
+           "## Experiment: E-003 — broken\n- **Date:** 2026-12-09\n"
+           "- **Record Schema:** metodoloji.record/v1\n")
+    section = _run_schema_check(tmp_path)
+    assert "failed validation" in section and "ISSUE" in section
 
 
 # ─── Dispatch: the --only selector and the one full scan ───

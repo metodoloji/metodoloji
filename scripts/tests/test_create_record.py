@@ -6,6 +6,7 @@ exit code, not a shell process.
 """
 
 import importlib.util
+import io
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -190,3 +191,94 @@ def test_check_skips_a_legacy_record_without_the_marker(tmp_path, monkeypatch, c
                       encoding="utf-8")
     assert _run(monkeypatch, "--check", str(legacy)) == 0
     assert "SKIP" in capsys.readouterr().out
+
+
+# --- attestation state: one classifier for "does this record owe a marker?" ---
+# CHECK 10 used to answer this in bash with a date regex, so the sprint
+# template's own `Start: X — End: Y` dialect was unreadable and every SP record
+# was skipped without a word, while retired tombstones were warned about with a
+# remedy that cannot reproduce them (E-277).
+
+def _state(text):
+    return create_record.attest_state(text)
+
+
+def test_attest_state_reads_the_sprint_date_dialect():
+    """`Start: … — End: …` was unreadable; the record then vanished silently."""
+    text = ("# Sprint: SP-016 — x\n"
+            "- **Date:** Start: 2026-12-08 — End: 2026-12-09\n"
+            "- **Status:** completed\n")
+    assert _state(text) == ("unattested", "2026-12-09")
+    old = text.replace("2026-12-08 — End: 2026-12-09", "2026-10-01 — End: 2026-10-02")
+    assert _state(old) == ("legacy", "2026-10-02")
+
+
+def test_attest_state_uses_the_end_of_a_span_as_the_bound():
+    """A sprint spanning the cut-off does not escape on its start date."""
+    text = ("# Sprint: SP-001 — x\n"
+            "- **Date:** Start: 2026-11-01 — End: 2026-11-20\n"
+            "- **Status:** completed\n")
+    assert _state(text) == ("unattested", "2026-11-20")
+
+
+def test_attest_state_reads_the_dotted_date_dialect():
+    text = ("## Experiment: E-001 — x\n- **Date:** 09.12.2026\n"
+            "- **Status:** completed\n")
+    assert _state(text) == ("unattested", "2026-12-09")
+
+
+def test_attest_state_treats_a_retired_tombstone_as_deliberately_unattested():
+    """Re-signing a withdrawn approval is forgery; the check must not ask."""
+    text = ("## Experiment: E-054 — x (retired)\n- **Date:** 2026-12-04\n"
+            "- **Status:** retired\n- **Retired-By:** E-253 (2026-12-04)\n")
+    assert _state(text)[0] == "retired"
+    marked = text + "- **Record Schema:** metodoloji.record/v1\n"
+    assert _state(marked)[0] == "retired"      # marker changes nothing
+
+
+def test_attest_state_names_an_undated_record_instead_of_skipping_it():
+    text = "# Implementation Readiness: IR-001 — x\n- **Status:** READY\n"
+    assert _state(text) == ("undated", "no readable Date")
+    assert _state("- **Date:** soon\n- **Status:** READY\n")[0] == "undated"
+
+
+def test_attest_state_leaves_a_marked_record_to_the_schema_check():
+    text = ("## Experiment: E-001 — x\n- **Date:** 2026-12-09\n"
+            "- **Record Schema:** metodoloji.record/v1\n")
+    assert _state(text) == ("attested", "metodoloji.record/v1")
+
+
+def test_attest_state_batch_mode_reads_paths_from_stdin(tmp_path, monkeypatch, capsys):
+    a = tmp_path / "E-001.md"
+    b = tmp_path / "SP-001.md"
+    a.write_text("## Experiment: E-001 — x\n- **Date:** 2026-12-09\n", encoding="utf-8")
+    b.write_text("# Sprint: SP-001 — x\n- **Date:** Start: 2026-10-01 — End: 2026-10-02\n",
+                 encoding="utf-8")
+    monkeypatch.setattr("sys.stdin", io.StringIO(f"{a}\n{b}\n"))
+    assert _run(monkeypatch, "--attest-state", "-") == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines == [f"{a}\tunattested\t2026-12-09", f"{b}\tlegacy\t2026-10-02"]
+
+
+def test_batch_check_answers_exactly_what_single_checks_answer(tmp_path, monkeypatch, capsys):
+    """The audit validates in one start; a verdict may never move for speed."""
+    good = tmp_path / "IR-001.md"
+    good.write_text("# Implementation Readiness: IR-001 — x\n"
+                    "- **Date:** 2026-12-09\n- **Status:** READY\n"
+                    "- **Research inputs:** E-001\n"
+                    "- **Success criteria:** c\n- **Decision:** READY\n"
+                    "- **Next step:** go\n"
+                    "- **Record Schema:** metodoloji.record/v1\n", encoding="utf-8")
+    bad = tmp_path / "E-002.md"
+    bad.write_text("## Experiment: E-002 — x\n- **Date:** 2026-12-09\n"
+                   "- **Record Schema:** metodoloji.record/v1\n", encoding="utf-8")
+    plain = tmp_path / "E-003.md"
+    plain.write_text("## Experiment: E-003 — x\n- **Date:** 2026-12-09\n",
+                     encoding="utf-8")
+    singles = [_run(monkeypatch, "--check", str(p)) for p in (good, bad, plain)]
+    capsys.readouterr()
+    monkeypatch.setattr("sys.stdin", io.StringIO(f"{good}\n{bad}\n{plain}\n"))
+    assert _run(monkeypatch, "--check", "-") == 1
+    lines = capsys.readouterr().out.strip().splitlines()
+    batch = [int(line.split("\t")[1]) for line in lines]
+    assert batch == singles == [0, 1, 0]

@@ -33,6 +33,10 @@ Usage (IR/SP/PR):
 
 Usage (validate an existing attested record):
     python scripts/create-record.py --check docs/experiments/E-119.md
+
+Usage (the audit's two batch questions, one interpreter start each):
+    printf '%s\n' docs/experiments/*.md | python scripts/create-record.py --check -
+    printf '%s\n' docs/development/*.md | python scripts/create-record.py --attest-state -
 """
 from __future__ import annotations
 
@@ -323,38 +327,153 @@ def _next_id(kind: str, root: pathlib.Path) -> str:
     return f"{spec['prefix']}-{number:03d}"
 
 
+def _check_kind(path: pathlib.Path, text: str) -> tuple[int, str]:
+    """``(rc, detail)`` for one record whose text is already in hand."""
+    fields = _parse_fields(text)
+    if _one(fields, SCHEMA_FIELD) != SCHEMA_MARKER:
+        return 0, "SKIP"
+    kind = _record_kind(text)
+    if not kind:
+        return 1, "cannot determine record kind from its heading"
+    issues = validate_text(kind, text)
+    if issues:
+        return 1, f"FAIL ({kind}): " + "; ".join(issues)
+    return 0, f"OK ({kind})"
+
+
 def _check(path: pathlib.Path) -> int:
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         print(f"ERROR: cannot read {path}: {exc}", file=sys.stderr)
         return 2
-    fields = _parse_fields(text)
-    if _one(fields, SCHEMA_FIELD) != SCHEMA_MARKER:
+    if _one(_parse_fields(text), SCHEMA_FIELD) != SCHEMA_MARKER:
         print(f"SKIP: {path} has no '{SCHEMA_FIELD}: {SCHEMA_MARKER}' attestation "
               f"(hand-written legacy record)")
         return 0
-    if "## Experiment:" in text:
-        kind = "contract" if (_one(fields, "Record Kind").lower() == "contract") \
-            else "experiment"
-    elif "# Implementation Readiness:" in text:
-        kind = "ir"
-    elif "# Sprint:" in text:
-        kind = "sp"
-    elif "# Production Readiness:" in text:
-        kind = "pr"
-    else:
-        print(f"ERROR: {path}: cannot determine record kind from its heading",
-              file=sys.stderr)
-        return 1
-    issues = validate_text(kind, text)
-    if issues:
+    rc, detail = _check_kind(path, text)
+    if rc:
+        kind = _record_kind(text) or "unknown"
         print(f"FAIL: {path} ({kind})")
-        for issue in issues:
+        for issue in validate_text(kind, text):
             print(f"  - {issue}")
-        return 1
-    print(f"OK: {path} ({kind}) satisfies {SCHEMA_MARKER}")
+        return rc
+    print(f"OK: {path} {detail}")
     return 0
+
+
+def _check_batch(paths: list[str]) -> int:
+    """Validate many records in ONE interpreter start (the audit's cost).
+
+    CHECK 10 spent ~0.15s of interpreter start per attested record — 153 of
+    them in this tree, 23s of a 25s check. Prints ``path<TAB>rc<TAB>detail`` so
+    the audit keeps per-record verdicts while paying for one process.
+    """
+    worst = 0
+    for raw in paths:
+        path = pathlib.Path(raw)
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            print(f"{raw}\t2\tcannot read: {exc.__class__.__name__}")
+            worst = max(worst, 2)
+            continue
+        rc, detail = _check_kind(path, text)
+        print(f"{raw}\t{rc}\t{detail}")
+        worst = max(worst, rc)
+    return 1 if worst == 1 else worst
+
+
+def _record_kind(text: str) -> str:
+    """The schema `kind` a record's own heading declares, or ""."""
+    if "## Experiment:" in text:
+        return ("contract"
+                if _one(_parse_fields(text), "Record Kind").lower() == "contract"
+                else "experiment")
+    if "# Implementation Readiness:" in text:
+        return "ir"
+    if "# Sprint:" in text:
+        return "sp"
+    if "# Production Readiness:" in text:
+        return "pr"
+    return ""
+
+
+# --- attestation state: who produced this record, and does that matter? -------
+# CHECK 10 asks three questions per record and used to answer all three with
+# bash: is it attested, what date is it, and is that date past the cut-off. The
+# date question was answered by a shell regex that only read
+# `- **Date:** YYYY-MM-DD`, so the sprint template's own dialect
+# (`- **Date:** Start: X — End: Y`) was unreadable and every SP record was
+# SKIPPED without a word — the check had no reach over a whole record kind
+# (E-277). And the third question treated every post-cut-off record as a
+# hand-written draft, so five RETIRED tombstones were warned about with a
+# remedy (`create-record.py`) that cannot reproduce a tombstone and whose
+# rewriting the retirement policy forbids as forging an approval.
+#
+# The answers live here now, beside the schema that defines them, and the audit
+# formats them. One classifier, one vocabulary, no second date grammar.
+
+#: Records dated before this were written before the CLI was the sanctioned
+#: producer; they stay readable and are never warned about.
+SCHEMA_CUTOFF = "2026-11-10"
+
+_ANY_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4})\b")
+
+
+def _iso(value: str) -> str:
+    """`2026-11-06` / `06.11.2026` -> ISO, or "" when the value carries none."""
+    m = _ANY_DATE_RE.search(value or "")
+    if not m:
+        return ""
+    token = m.group(1)
+    if "." in token:
+        day, month, year = token.split(".")
+        return f"{year}-{month}-{day}"
+    return token
+
+
+def record_date(fields: dict[str, list[str]]) -> str:
+    """The LAST date a record's own `Date` field names, as ISO.
+
+    The sprint template writes `Start: 2026-11-06 — End: 2026-11-06`; the end is
+    the bound that decides whether the record is new enough to owe an
+    attestation. Taking the first date would let a sprint that spans the cut-off
+    escape on its start date.
+    """
+    values = _ANY_DATE_RE.findall(_one(fields, "Date"))
+    return _iso(values[-1]) if values else ""
+
+
+def attest_state(text: str) -> tuple[str, str]:
+    """``(state, detail)`` for one record text.
+
+    States, in the order they are decided:
+
+    - ``retired``    — the record declares itself retired (`Status: retired…`,
+      or a `Retired-By:` field). A tombstone is deliberately NOT produced by the
+      CLI: re-signing the approval it withdrew is forgery, and its fields were
+      intentionally not rewritten. It owes no attestation, and the check must
+      not ask for one.
+    - ``attested``   — carries the marker; the caller runs `--check` on it.
+    - ``undated``    — no readable `Date` at all. The schema requires the field,
+      so this is a draft that also skipped the writer — never a silent skip.
+    - ``legacy``     — a readable date before the cut-off; readable, not warned.
+    - ``unattested`` — dated at/after the cut-off with no marker: a hand-written
+      draft, which is what the warning exists for.
+    """
+    fields = _parse_fields(text)
+    status = _one(fields, "Status").strip().lower()
+    if status.startswith("retired") or _one(fields, "Retired-By"):
+        return "retired", (status or "retired-by")
+    if _one(fields, SCHEMA_FIELD) == SCHEMA_MARKER:
+        return "attested", SCHEMA_MARKER
+    iso = record_date(fields)
+    if not iso:
+        return "undated", "no readable Date"
+    if iso < SCHEMA_CUTOFF:
+        return "legacy", iso
+    return "unattested", iso
 
 
 def main() -> int:
@@ -363,6 +482,11 @@ def main() -> int:
     ap.add_argument("--status-regex", metavar="KIND", choices=sorted(_SCHEMAS),
                     help="print the pending-status ERE for KIND (the audit's "
                          "single source for that vocabulary)")
+    ap.add_argument("--attest-state", metavar="PATH_OR_DASH",
+                    help="print 'PATH<TAB>STATE<TAB>DETAIL' for PATH (or for "
+                         "each path read from stdin with '-') — attested / "
+                         "retired / legacy / undated / unattested (the audit's "
+                         "single source for whether a record owes attestation)")
     ap.add_argument("--kind", choices=sorted(_SCHEMAS), default="experiment")
     ap.add_argument("--id", default="", help="record id (default: next free)")
     ap.add_argument("--title", default="", help="record title")
@@ -379,7 +503,30 @@ def main() -> int:
     if args.status_regex:
         print(status_regex(args.status_regex))
         return 0
+    if args.attest_state:
+        # Batch mode (`-`) exists so the audit pays ONE interpreter start for a
+        # few hundred records instead of one per record; stdin is used rather
+        # than argv so a path with a space stays one path.
+        if args.attest_state == "-":
+            paths = [line.strip() for line in sys.stdin if line.strip()]
+        else:
+            paths = [args.attest_state]
+        rc = 0
+        for raw in paths:
+            path = pathlib.Path(raw)
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError as exc:
+                print(f"ERROR: cannot read {path}: {exc}", file=sys.stderr)
+                rc = 2
+                continue
+            state, detail = attest_state(text)
+            print(f"{raw}\t{state}\t{detail}")
+        return rc
     if args.check:
+        if args.check == "-":
+            return _check_batch([line.strip() for line in sys.stdin
+                                 if line.strip()])
         return _check(pathlib.Path(args.check))
 
     root = pathlib.Path(args.project_root).resolve()

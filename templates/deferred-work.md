@@ -6,7 +6,8 @@ loop. The ledger is append-only and lives at
 `docs/development/native/deferred-work.md`).
 
 - One entry per deferred item, numbered `DW-1`, `DW-2`, … — never renumber.
-- `status: open` until closed, then `status: done <date>` — never delete an entry.
+- `status: open` until closed, then `status: done <date>` (or `status: closed`
+  when the outcome is "not fixing") — never delete an entry.
 - Before appending, scan for the same issue (same location and substance). If it
   exists, add a `seen-again: <date> (<origin>)` line instead of a duplicate.
 - Canonical format and severity vocabulary:

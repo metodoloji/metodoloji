@@ -1,0 +1,12 @@
+{"probe": "a lowercase `- **Status:** approved` bullet is an approval", "ok": true, "impl": "product"}
+{"probe": "an uppercase `- **Status:** APPROVED` bullet is an approval", "ok": true, "impl": "product"}
+{"probe": "the bridge `| Status | approved |` row is an approval", "ok": true, "impl": "product"}
+{"probe": "`| QR Status | pass |` is a different field, not the verdict", "ok": true, "impl": "product"}
+{"probe": "`- **Status:** REJECTED` is a rejection", "ok": true, "impl": "product"}
+{"probe": "a `✗ FAIL` verdict is a rejection", "ok": true, "impl": "product"}
+{"probe": "`in-review` is pending, never unknown", "ok": true, "impl": "product"}
+{"probe": "`REVISED` is pending (a re-review still owes a verdict)", "ok": true, "impl": "product"}
+{"probe": "an empty Status bullet does not capture the next line", "ok": true, "impl": "product"}
+{"probe": "the unfilled template line is unknown, not a verdict", "ok": true, "impl": "product"}
+{"probe": "one batch `--status -` answers exactly what per-file reads answer", "ok": true, "impl": "product"}
+{"probe": "the live audit's counts agree with the owner on every record", "ok": true, "impl": "product"}

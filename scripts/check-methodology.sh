@@ -319,28 +319,64 @@ echo "════════════════════════�
 QR_COUNT=0
 QR_PASSED=0
 QR_FAILED=0
+QR_PENDING=0
+QR_UNKNOWN=0
 
+# WHO DECIDES a QR's verdict: `hooks/engine/modules/story_quality.py`, through
+# `scripts/create-qr-record.py --status` (E-278). This block used to grep two
+# UPPERCASE forms in bash, so the canonical lowercase `- **Status:** approved`
+# and the bridge `| Status | approved |` row (both read by the engine) fell
+# through as "status unknown" — live cloud-mail had 12 approved records read
+# that way — while `| QR Status | pass |`, a DIFFERENT field the engine
+# explicitly refuses to read as the verdict, was read as a failure. One owner,
+# one vocabulary, one answer.
+_qr_records=""
 for qr_file in "$PROJECT_ROOT"/docs/quality/QR-*.md; do
     [ -f "$qr_file" ] || continue
+    _qr_records="$_qr_records$qr_file
+"
     QR_COUNT=$((QR_COUNT + 1))
-    basename_qr=$(basename "$qr_file")
-
-    # Canonical QR status field (templates/_template_QR.md):
-    #   - **Status:** in-review | APPROVED | REJECTED | REVISED
-    # The old grep expected a "QR Status: pass" line the template never had,
-    # so every QR record read as "status unknown".
-    if grep -qE "Status:[* ]*APPROVED" "$qr_file" 2>/dev/null; then
-        QR_PASSED=$((QR_PASSED + 1))
-        log_ok "$basename_qr PASSED"
-    elif grep -qE "Status:[* ]*REJECTED|QR Status: (fail|failed)" "$qr_file" 2>/dev/null; then
-        QR_FAILED=$((QR_FAILED + 1))
-        log_warn "$basename_qr FAILED"
-    else
-        # an in-review QR carries no verdict yet: the loop's honest nag until
-        # the review lands (same class as an E record still PENDING)
-        log_warn "$basename_qr status unknown"
-    fi
 done
+
+if [ "$QR_COUNT" -gt 0 ]; then
+    _qr_reader="$METODOLOJI_ROOT/scripts/create-qr-record.py"
+    if [ -z "$PY" ] || [ ! -f "$_qr_reader" ]; then
+        # Named, never silent: an empty PY degrades to a warning (the file's
+        # standing contract), and the remedy names the module that owns the read.
+        log_warn "QR status classification skipped: no python interpreter or $_qr_reader (the reader is hooks/engine/modules/story_quality.py)"
+        QR_UNKNOWN=$QR_COUNT
+    else
+        printf '%s' "$_qr_records" | \
+            "$PY" "$_qr_reader" --status - \
+            > "${TMPDIR:-/tmp}/methodology-qr-status.$$" 2>/dev/null || true
+        _qr_tab=$(printf '\t')
+        while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            qr_path="${line%%"$_qr_tab"*}"
+            rest="${line#*"$_qr_tab"}"
+            kind="${rest%%"$_qr_tab"*}"
+            value="${rest#*"$_qr_tab"}"
+            basename_qr=$(basename "$qr_path")
+            case "$kind" in
+                approved)
+                    QR_PASSED=$((QR_PASSED + 1))
+                    log_ok "$basename_qr PASSED" ;;
+                rejected)
+                    QR_FAILED=$((QR_FAILED + 1))
+                    log_warn "$basename_qr FAILED" ;;
+                pending)
+                    # An in-review / revised QR carries no verdict yet: the
+                    # loop's honest nag until the review lands.
+                    QR_PENDING=$((QR_PENDING + 1))
+                    log_warn "$basename_qr is PENDING${value:+ (status: $value)}" ;;
+                *)
+                    QR_UNKNOWN=$((QR_UNKNOWN + 1))
+                    log_warn "$basename_qr status unknown${value:+ (status: $value)}" ;;
+            esac
+        done < "${TMPDIR:-/tmp}/methodology-qr-status.$$"
+        rm -f "${TMPDIR:-/tmp}/methodology-qr-status.$$"
+    fi
+fi
 
 if [ "$QR_COUNT" -eq 0 ]; then
     log_warn "No QR records found in docs/quality/"
@@ -348,6 +384,8 @@ else
     echo "  Total QR records: $QR_COUNT"
     echo "  Passed: $QR_PASSED"
     echo "  Failed: $QR_FAILED"
+    echo "  Pending: $QR_PENDING"
+    echo "  Unknown: $QR_UNKNOWN"
 fi
 fi
 
@@ -783,16 +821,17 @@ else:
             pathlib.Path(sys.argv[1])).as_posix()
     except ValueError:
         rel = str(info["path"])
-    print("data|%s|%d|%d|%d|%d|%d|%d|%d" % (
+    print("data|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s" % (
         rel, info["open"], info["total"], info["done"],
         info["malformed"], info["legacy_items"], 1 if info["legacy"] else 0,
-        info["open_total"]))
+        info["open_total"], info["severity_unspecified"],
+        ",".join("DW-%d" % s for s in info["severity_unspecified_seqs"][:8])))
 PY
 ) || DW_LINE="error|the ledger could not be read"
     # A here-document, not a `<<<` herestring: this script is invoked as `sh`
     # (dash on Debian/Ubuntu), where a herestring is a syntax error that kills
     # CHECKs 9-10 and the summary after CHECK 8 (E-125).
-    IFS='|' read -r DW_KIND DW_REL DW_OPEN DW_TOTAL DW_DONE DW_BAD DW_LEGACY_ITEMS DW_LEGACY DW_OPEN_ALL <<EOF
+    IFS='|' read -r DW_KIND DW_REL DW_OPEN DW_TOTAL DW_DONE DW_BAD DW_LEGACY_ITEMS DW_LEGACY DW_OPEN_ALL DW_SEV DW_SEV_IDS <<EOF
 $DW_LINE
 EOF
     case "$DW_KIND" in
@@ -805,6 +844,9 @@ EOF
                 log_warn "deferred-work: ${DW_OPEN_ALL:-0} open (${DW_LEGACY_ITEMS:-0} un-migrated legacy item(s)) — migrate: python3 $METODOLOJI_ROOT/skills/code-review/scripts/deferred-work.py --migrate --write ($DW_REL)"
             elif [ "${DW_BAD:-0}" -gt 0 ]; then
                 log_warn "deferred-work: ${DW_OPEN_ALL:-0} open / ${DW_TOTAL:-0} total — ${DW_BAD} malformed entries (missing or unrecognized status) ($DW_REL)"
+            elif [ "${DW_SEV:-0}" -gt 0 ]; then
+                # Severity orders triage over OPEN entries; `--check` names them.
+                log_warn "deferred-work: ${DW_SEV:-0} open entr(y/ies) without severity (${DW_SEV_IDS:-?}) — severity orders triage, add \`severity: <critical|high|medium|low>\` (${DW_REL})"
             else
                 echo "  deferred-work: ${DW_OPEN_ALL:-0} open / ${DW_TOTAL:-0} total (${DW_DONE:-0} done) — $DW_REL"
             fi ;;
@@ -829,44 +871,128 @@ echo "════════════════════════�
 # `docs/...` relative to the CALLER'S CWD, so a run against another project (or
 # a test's throwaway root) validated whichever checkout happened to be current
 # — a silent wrong-target read (E-124).
+#
+# WHO DECIDES whether a record owes attestation: `create-record.py
+# --attest-state` (E-277). This block used to answer it in bash with a date
+# regex that only read `- **Date:** YYYY-MM-DD`, so the sprint template's own
+# dialect (`Start: X — End: Y`) was unreadable and every SP record was skipped
+# without a word — the check had no reach over a whole record kind. It also
+# treated every post-cut-off record as a draft, so five RETIRED tombstones were
+# warned about with a remedy that cannot reproduce a tombstone and whose
+# rewriting the retirement policy forbids as forging an approval.
 SCHEMA_CHECKED=0
 SCHEMA_FAILED=0
 SCHEMA_MISSING=0
-SCHEMA_CUTOFF="2026-11-10"
+SCHEMA_SKIPPED=0
+SCHEMA_RETIRED=0
+SCHEMA_UNDATED=0
+SCHEMA_CUTOFF=$("$PY" - "$SCRIPT_DIR/create-record.py" <<'PY' 2>/dev/null || echo 2026-11-10
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("cr", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+print(mod.SCHEMA_CUTOFF)
+PY
+)
+_schema_records=""
 for rec in "$PROJECT_ROOT"/docs/experiments/E-*.md \
            "$PROJECT_ROOT"/docs/development/IR-*.md \
            "$PROJECT_ROOT"/docs/development/SP-*.md \
            "$PROJECT_ROOT"/docs/development/PR-*.md; do
     [ -f "$rec" ] || continue
     case "$(basename "$rec")" in _template.md) continue ;; esac
-    rec_rel="${rec#"$PROJECT_ROOT"/}"
-    if grep -q -- '- \*\*Record Schema:\*\* metodoloji.record/v1' "$rec"; then
-        SCHEMA_CHECKED=$((SCHEMA_CHECKED + 1))
-        if [ -n "$PY" ] && ! "$PY" "$SCRIPT_DIR/create-record.py" --check "$rec" >/dev/null 2>&1; then
+    _schema_records="$_schema_records$rec
+"
+done
+if [ -n "$_schema_records" ] && [ -n "$PY" ]; then
+    # One interpreter start for the whole corpus: `--attest-state -` reads the
+    # paths from stdin, so a path is never re-split on a space.
+    _schema_states=$(printf '%s' "$_schema_records" | \
+        "$PY" "$SCRIPT_DIR/create-record.py" --attest-state - 2>/dev/null) || _schema_states=""
+    # A tab, not a space: the detail column is prose.
+    _schema_tab=$(printf '\t')
+    printf '%s\n' "$_schema_states" | while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        rec="${line%%"$_schema_tab"*}"
+        rest="${line#*"$_schema_tab"}"
+        state="${rest%%"$_schema_tab"*}"
+        detail="${rest#*"$_schema_tab"}"
+        rec_rel="${rec#"$PROJECT_ROOT"/}"
+        case "$state" in
+            attested)
+                echo "attested|$rec_rel|"
+                ;;
+            retired)
+                echo "retired|$rec_rel|$detail"
+                ;;
+            legacy)
+                echo "legacy|$rec_rel|$detail"
+                ;;
+            undated)
+                echo "undated|$rec_rel|$detail"
+                ;;
+            unattested)
+                echo "unattested|$rec_rel|$detail"
+                ;;
+            *)
+                echo "unknown|$rec_rel|"
+                ;;
+        esac
+    done > "${TMPDIR:-/tmp}/methodology-schema-states.$$"
+    while IFS='|' read -r state rec_rel detail; do
+        case "$state" in
+            attested)
+                SCHEMA_CHECKED=$((SCHEMA_CHECKED + 1)) ;;
+            retired)
+                # A tombstone withdraws a claim; it is deliberately not produced
+                # by the CLI (re-signing would forge the withdrawn approval), so
+                # it owes no attestation and gets no warning.
+                SCHEMA_RETIRED=$((SCHEMA_RETIRED + 1)) ;;
+            legacy)
+                SCHEMA_SKIPPED=$((SCHEMA_SKIPPED + 1)) ;;
+            undated)
+                # The schema requires Date, so an undated record also skipped
+                # the writer. Skipping it silently was the whole gap.
+                log_warn "record has no readable Date: $rec_rel — the schema requires it; regenerate with $PY $SCRIPT_DIR/create-record.py, or add the field"
+                SCHEMA_UNDATED=$((SCHEMA_UNDATED + 1)) ;;
+            unattested)
+                log_warn "record dated $detail has no schema attestation: $rec_rel (generate with $PY $SCRIPT_DIR/create-record.py)"
+                SCHEMA_MISSING=$((SCHEMA_MISSING + 1)) ;;
+            *)
+                log_warn "record could not be classified: $rec_rel" ;;
+        esac
+    done < "${TMPDIR:-/tmp}/methodology-schema-states.$$"
+    # Validation, in ONE interpreter start: a per-record `--check` cost 0.15s of
+    # interpreter startup, and this tree has 153 attested records (23s of a 25s
+    # CHECK 10 — duration is a diagnosis here, never the claim).
+    if [ "$SCHEMA_CHECKED" -gt 0 ]; then
+        while IFS='|' read -r state rec_rel _detail; do
+            if [ "$state" = "attested" ]; then
+                printf '%s/%s\n' "$PROJECT_ROOT" "$rec_rel"
+            fi
+        done < "${TMPDIR:-/tmp}/methodology-schema-states.$$" > "${TMPDIR:-/tmp}/methodology-schema-attested.$$"
+        "$PY" "$SCRIPT_DIR/create-record.py" --check - \
+            < "${TMPDIR:-/tmp}/methodology-schema-attested.$$" \
+            > "${TMPDIR:-/tmp}/methodology-schema-verdicts.$$" 2>/dev/null || true
+        _schema_tab=$(printf '\t')
+        while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            rec="${line%%"$_schema_tab"*}"
+            rest="${line#*"$_schema_tab"}"
+            rc="${rest%%"$_schema_tab"*}"
+            [ "$rc" = "0" ] && continue
+            rec_rel="${rec#"$PROJECT_ROOT"/}"
             log_issue "schema-attested record failed validation: $rec_rel (run: $PY $SCRIPT_DIR/create-record.py --check $rec_rel)"
             SCHEMA_FAILED=$((SCHEMA_FAILED + 1))
-        fi
-        continue
+        done < "${TMPDIR:-/tmp}/methodology-schema-verdicts.$$"
+        rm -f "${TMPDIR:-/tmp}/methodology-schema-attested.$$" \
+              "${TMPDIR:-/tmp}/methodology-schema-verdicts.$$"
     fi
-    # A record dated at/after the cut-off with no attestation is a hand-edited
-    # draft: the CLI is the sanctioned producer. Older records stay readable.
-    rec_date=$(grep -m1 -oE -- '- \*\*Date:\*\*[[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}\.[0-9]{2}\.[0-9]{4})' "$rec" 2>/dev/null | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}\.[0-9]{2}\.[0-9]{4}' | head -1)
-    [ -z "$rec_date" ] && continue
-    if echo "$rec_date" | grep -q '\.'; then
-        # DD.MM.YYYY -> YYYY-MM-DD (portable, no `date -d`).
-        _d="${rec_date%%.*}"; _rest="${rec_date#*.}"; _m="${_rest%%.*}"; _y="${_rest##*.}"
-        iso_date="$_y-$_m-$_d"
-    else
-        iso_date="$rec_date"
-    fi
-    if [ "$iso_date" \> "$SCHEMA_CUTOFF" ] || [ "$iso_date" = "$SCHEMA_CUTOFF" ]; then
-        log_warn "record dated $iso_date has no schema attestation: $rec_rel (generate with $PY $SCRIPT_DIR/create-record.py)"
-        SCHEMA_MISSING=$((SCHEMA_MISSING + 1))
-    fi
-done
+    rm -f "${TMPDIR:-/tmp}/methodology-schema-states.$$"
+fi
 if [ "$SCHEMA_FAILED" -eq 0 ]; then
     log_ok "$SCHEMA_CHECKED schema-attested record(s) satisfy metodoloji.record/v1"
-    echo "  schema-attested records: $SCHEMA_CHECKED (new unattested: $SCHEMA_MISSING; legacy records before $SCHEMA_CUTOFF skipped)"
+    echo "  schema-attested records: $SCHEMA_CHECKED (new unattested: $SCHEMA_MISSING; retired tombstones: $SCHEMA_RETIRED; legacy before $SCHEMA_CUTOFF: $SCHEMA_SKIPPED; undated: $SCHEMA_UNDATED)"
 fi
 fi
 

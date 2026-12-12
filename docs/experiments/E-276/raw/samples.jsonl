@@ -1,0 +1,9 @@
+{"probe": "`--check` names an open entry that carries no severity", "ok": true, "impl": "product"}
+{"probe": "an unrecognized severity on an open entry is named", "ok": true, "impl": "product"}
+{"probe": "a terminal entry with no severity is not counted", "ok": true, "impl": "product"}
+{"probe": "a hand-closed (`closed`) entry with no severity is not counted", "ok": true, "impl": "product"}
+{"probe": "every word `--add --severity` accepts, the reader counts", "ok": true, "impl": "product"}
+{"probe": "`--add` refuses a severity outside the vocabulary, writing nothing", "ok": true, "impl": "product"}
+{"probe": "the count equals the ids it names", "ok": true, "impl": "product"}
+{"probe": "a ledger whose open entries all carry severity is quiet", "ok": true, "impl": "product"}
+{"probe": "the shipped ledger's count agrees with its own ids", "ok": true, "impl": "product"}

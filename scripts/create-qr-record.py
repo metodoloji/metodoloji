@@ -446,16 +446,57 @@ def _mirror_heartbeat(project_root: Path, run_key: str, value: str,
         print(f"blackboard mirror skipped ({exc})", file=sys.stderr)
 
 
+def qr_status_rows(paths: list[str]):
+    """``(path, kind, value)`` per QR record, read by the engine owner.
+
+    The verdict reader and its vocabulary live in
+    `hooks/engine/modules/story_quality.py` (`_qr_status` + `qr_verdict_kind`);
+    this CLI only formats them for a shell caller, so the audit cannot grow a
+    second spelling list that disagrees (E-278: the audit read 12 lowercase
+    `approved` records as "status unknown").
+    """
+    if str(_ENGINE_DIR) not in sys.path:
+        sys.path.insert(0, str(_ENGINE_DIR))
+    from modules import story_quality
+    for raw in paths:
+        try:
+            text = Path(raw).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            yield raw, "unknown", ""
+            continue
+        value = story_quality._qr_status(text)
+        yield raw, story_quality.qr_verdict_kind(value), value
+
+
 def main():
     parser = argparse.ArgumentParser(description="Create QR record from story DoD")
-    parser.add_argument("--story", required=True, help="Path to native story file")
+    parser.add_argument("--story", help="Path to native story file")
     parser.add_argument("--sira", type=int, default=0, help="QR number (auto if 0)")
     parser.add_argument("--project-root", default=".", help="Project root directory")
     parser.add_argument("--force", action="store_true",
                         help="replace this exact QR file (never a second file for the id)")
     parser.add_argument("--no-blackboard", action="store_true",
                         help="skip the blackboard heartbeat (record is still created)")
+    parser.add_argument("--status", metavar="PATH_OR_DASH",
+                        help="print 'PATH<TAB>KIND<TAB>VALUE' for a QR record (or "
+                             "for each path read from stdin with '-'); KIND is "
+                             "approved / rejected / pending / unknown, the engine "
+                             "owner's single verdict vocabulary")
     args = parser.parse_args()
+
+    if args.status is not None:
+        if args.status == "-":
+            # Batch mode: the audit pays ONE interpreter start for the corpus,
+            # and stdin keeps a path with a space one path.
+            paths = [line.strip() for line in sys.stdin if line.strip()]
+        else:
+            paths = [args.status]
+        for raw, kind, value in qr_status_rows(paths):
+            print(f"{raw}\t{kind}\t{value}")
+        return
+
+    if not args.story:
+        parser.error("--story is required unless --status is given")
 
     _proj = os.environ.get("OPENHANDS_PROJECT_DIR") or args.project_root
     project_root = Path(_proj).resolve()

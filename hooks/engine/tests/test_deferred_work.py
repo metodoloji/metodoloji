@@ -204,7 +204,46 @@ def test_severity_is_optional_but_counted(tmp_path):
             "### DW-3: good\nseverity: HIGH\nstatus: open\n")
     info = state.deferred_work_inventory(_ledger(tmp_path, text))
     assert info["severity_unspecified"] == 2
+    assert info["severity_unspecified_seqs"] == [1, 2]
     assert info["open"] == 3
+
+
+def test_severity_is_counted_only_where_triage_can_act_on_it(tmp_path):
+    """A closed entry's missing severity is history, not a triage signal.
+
+    The counter covered every entry, so a live ledger reported 16 unspecified
+    severities of which all 16 were terminal — a number about triage that could
+    not guide any triage (cloud-mail 2026-12-10, 36 entries; E-276).
+    """
+    text = ("# Deferred Work\n\n"
+            "### DW-1: open, no severity\nreason: later\nstatus: open\n\n"
+            "### DW-2: closed, no severity\nreason: legacy\n"
+            "status: done 2026-11-02\n\n"
+            "### DW-3: hand-closed, no severity\nreason: not fixing\n"
+            "status: closed 2026-11-04\n\n"
+            "### DW-4: open, severe\nseverity: high\nstatus: open\n")
+    info = state.deferred_work_inventory(_ledger(tmp_path, text))
+    assert (info["total"], info["open"], info["done"]) == (4, 2, 2)
+    assert info["severity_unspecified"] == 1
+    assert info["severity_unspecified_seqs"] == [1]
+
+
+def test_the_severity_vocabulary_has_one_owner(tmp_path):
+    """The writer's `--severity` choices come from `DW_SEVERITIES`."""
+    import importlib.util
+    script = (pathlib.Path(__file__).resolve().parents[3]
+              / "skills" / "code-review" / "scripts" / "deferred-work.py")
+    spec = importlib.util.spec_from_file_location("dw_owner", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    # Every word the owner accepts is a word the reader recognises, and the
+    # writer cannot emit one the reader would count as unspecified.
+    for word in state.DW_SEVERITIES:
+        text = (f"# Deferred Work\n\n### DW-1: x\nseverity: {word}\n"
+                "status: open\n")
+        info = state.deferred_work_inventory(_ledger(tmp_path, text))
+        assert info["severity_unspecified"] == 0, word
+    assert module.state.DW_SEVERITIES is state.DW_SEVERITIES
 
 
 def test_record_inventory_exposes_the_open_work_number(tmp_path):

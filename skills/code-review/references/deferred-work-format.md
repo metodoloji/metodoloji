@@ -44,7 +44,10 @@ status: open
 and that is fine; readers must treat a missing or unrecognized value as
 "unspecified". Use `critical` for correctness/security issues, `high` for
 likely user-visible problems, `medium` for quality and robustness gaps, `low`
-for polish and nice-to-haves.
+for polish and nice-to-haves. Because severity is what orders triage over
+outstanding work, `--check` names the **open** entries that carry none (and the
+audit's ledger check repeats the count); terminal entries stay silent, since
+their severity can no longer guide anything.
 
 When a deferred item is later completed, set its `status:` to `done` with the
 date (e.g. `status: done 2026-06-20`) — do not delete the entry. `--close` does

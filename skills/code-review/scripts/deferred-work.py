@@ -202,6 +202,19 @@ def check(project_root: pathlib.Path, as_json: bool) -> int:
     if info["legacy_items"]:
         warnings.append(f"{info['legacy_items']} un-migrated legacy item(s) — "
                         "run `--migrate --write`")
+    # Severity orders triage over the OPEN entries; reporting it is what makes
+    # the count a signal instead of a stored number. The ids are named because
+    # a count alone cannot be acted on (E-204's rule, one surface over).
+    if info["severity_unspecified"]:
+        seqs = info["severity_unspecified_seqs"]
+        named = ", ".join(f"DW-{seq}" for seq in seqs[:8])
+        more = f", +{len(seqs) - 8} more" if len(seqs) > 8 else ""
+        count = info["severity_unspecified"]
+        subject = ("1 open entry has" if count == 1
+                   else f"{count} open entries have")
+        warnings.append(
+            f"{subject} no severity ({named}{more}) — severity orders triage; "
+            f"add `severity: <critical|high|medium|low>`")
     if as_json:
         print(json.dumps({"inventory": info, "problems": problems,
                           "warnings": warnings}, indent=2, sort_keys=True))
@@ -413,7 +426,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--origin", help="--add: workflow + artifact + date")
     ap.add_argument("--location", default="n/a",
                     help="--add: file:line, component, or n/a")
-    ap.add_argument("--severity", choices=("critical", "high", "medium", "low"),
+    ap.add_argument("--severity", choices=tuple(sorted(state.DW_SEVERITIES)),
                     help="--add: severity (optional)")
     ap.add_argument("--reason", default="",
                     help="--add: why it was deferred")

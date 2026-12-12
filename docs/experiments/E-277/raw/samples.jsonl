@@ -1,0 +1,12 @@
+{"probe": "a marked record is `attested`", "ok": true, "impl": "product"}
+{"probe": "an unmarked post-cut-off draft is `unattested` and warned about", "ok": true, "impl": "product"}
+{"probe": "a retired tombstone owes no attestation and is not warned about", "ok": true, "impl": "product"}
+{"probe": "`Retired-By` alone marks a tombstone", "ok": true, "impl": "product"}
+{"probe": "the sprint `Start: … — End: …` date dialect is readable", "ok": true, "impl": "product"}
+{"probe": "a sprint spanning the cut-off is judged by its end date", "ok": true, "impl": "product"}
+{"probe": "a legacy record stays silent", "ok": true, "impl": "product"}
+{"probe": "an undated record is named instead of skipped", "ok": true, "impl": "product"}
+{"probe": "the dotted `DD.MM.YYYY` dialect agrees", "ok": true, "impl": "product"}
+{"probe": "an attested record that fails its schema is still an ISSUE", "ok": true, "impl": "product"}
+{"probe": "one batch `--check -` answers exactly what per-record checks answer", "ok": true, "impl": "product"}
+{"probe": "every live record lands in exactly one attested state", "ok": true, "impl": "product"}

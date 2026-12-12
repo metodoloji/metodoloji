@@ -89,6 +89,37 @@ def test_check_legacy_is_a_warning_not_an_error(tmp_path, capsys):
     assert "un-migrated" in out and "open work: 2" in out
 
 
+def test_check_names_open_entries_without_severity(tmp_path, capsys):
+    """The count has a reader, and the reader names what it counts.
+
+    `severity_unspecified` was computed over every entry and read by no
+    surface: a live ledger reported 16, all terminal, and `--check` still said
+    "canonical and sound" (E-276).
+    """
+    _ledger(tmp_path, "# Deferred work\n\n"
+                      "### DW-1: open, no severity\nreason: later\n"
+                      "status: open\n\n"
+                      "### DW-2: open, severe\nseverity: high\nreason: later\n"
+                      "status: open\n\n"
+                      "### DW-3: closed long ago, no severity\nreason: y\n"
+                      "status: done 2026-11-02\n")
+    assert dw.main(["--check", "--project-root", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    warn_lines = [l for l in out.splitlines() if l.startswith("[WARN]")]
+    assert len(warn_lines) == 1
+    assert "1 open entry has no severity (DW-1)" in warn_lines[0]
+    assert "DW-3" not in warn_lines[0]   # terminal entries stay silent
+    assert "canonical and sound" not in out
+
+
+def test_check_is_quiet_when_every_open_entry_has_a_severity(tmp_path, capsys):
+    _ledger(tmp_path, "# Deferred work\n\n"
+                      "### DW-1: open, severe\nseverity: low\nreason: later\n"
+                      "status: open\n")
+    assert dw.main(["--check", "--project-root", str(tmp_path)]) == 0
+    assert "severity" not in capsys.readouterr().out
+
+
 def test_check_json_is_machine_readable(tmp_path, capsys):
     import json
     _ledger(tmp_path, LEGACY)

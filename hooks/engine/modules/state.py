@@ -329,7 +329,11 @@ _LEGACY_SECTION_RE = re.compile(r"^##\s+Deferred", re.MULTILINE)
 # sub-list, were charged as un-migrated legacy work).
 _SECTION_END_RE = re.compile(r"^#{1,2}\s", re.MULTILINE)
 _LEGACY_BULLET_RE = re.compile(r"^\s*-\s+\S", re.MULTILINE)
-_DW_SEVERITIES = frozenset({"critical", "high", "medium", "low"})
+#: The ledger's severity vocabulary — the ONE owner. `deferred-work.py
+#: --add --severity` builds its `choices` from this set, so the writer cannot
+#: emit a word the reader counts as unspecified (a hardcoded tuple in the CLI
+#: was the mirror that could drift).
+DW_SEVERITIES = frozenset({"critical", "high", "medium", "low"})
 #: The terminal spellings the ledger's own vocabulary produces. `done <date>` is
 #: what `--close` writes; `closed` is what a hand edit writes when the outcome is
 #: "decided not to fix", and the format doc uses that word for exactly that
@@ -419,16 +423,23 @@ def deferred_work_inventory(project_root: str | pathlib.Path) -> dict:
     `duplicate_seq` counts reused DW numbers (two `### DW-3:` blocks): the
     format says entries are never renumbered, so a duplicate means two
     different findings share one id and every cross-reference is ambiguous.
-    `severity_unspecified` counts entries with no severity or an unrecognized
-    one; the format makes the field optional, so this is a signal for writers,
-    never a malformation.
+    `severity_unspecified` counts **open** entries with no severity or an
+    unrecognized one, and `severity_unspecified_seqs` names them: severity is
+    what orders triage over outstanding work, so a closed entry's missing
+    severity cannot guide anything. The count used to cover every entry — a
+    live ledger reported 16 while all 16 were terminal, and no surface read the
+    number at all (`--check` said "canonical and sound"), so a signal about
+    triage was both wrong-scoped and unheard (E-276). The format still makes
+    the field optional, so this is a warning for the operator, never a
+    malformation.
 
     A missing ledger is zeros, never an error.
     """
     info = {"path": "", "total": 0, "open": 0, "done": 0,
             "malformed": 0, "legacy": False, "legacy_items": 0,
             "open_total": 0, "newest_seq": 0, "duplicate_seq": 0,
-            "severity_unspecified": 0, "error": ""}
+            "severity_unspecified": 0, "severity_unspecified_seqs": [],
+            "error": ""}
     path = deferred_work_path(project_root)
     if path is None:
         return info
@@ -464,24 +475,28 @@ def deferred_work_inventory(project_root: str | pathlib.Path) -> dict:
         end = starts[index + 1].start() if index + 1 < len(starts) else len(body)
         block = body[match.end():end]
         status = _DW_STATUS_RE.search(block)
+        kind = deferred_status_kind(status.group(1)) if status else ""
         if not status:
             info["malformed"] += 1
+        elif kind == "closed":
+            info["done"] += 1
+        elif kind == "open":
+            info["open"] += 1
         else:
-            kind = deferred_status_kind(status.group(1))
-            if kind == "closed":
-                info["done"] += 1
-            elif kind == "open":
-                info["open"] += 1
-            else:
-                info["malformed"] += 1
-        severity = _DW_SEVERITY_RE.search(block)
-        if not severity or severity.group(1).lower() not in _DW_SEVERITIES:
-            info["severity_unspecified"] += 1
+            info["malformed"] += 1
         try:
             sequence = int(match.group(1))
         except ValueError:  # >4300 digits: Python's int-string limit
             info["malformed"] += 1
             continue
+        # Severity orders triage over OUTSTANDING work; a closed entry's missing
+        # severity is history, not a signal. Counting it made a live ledger
+        # report 16 unspecified severities of which 16 were terminal (E-276).
+        if kind == "open":
+            severity = _DW_SEVERITY_RE.search(block)
+            if not severity or severity.group(1).lower() not in DW_SEVERITIES:
+                info["severity_unspecified"] += 1
+                info["severity_unspecified_seqs"].append(sequence)
         if sequence in seen:
             info["duplicate_seq"] += 1
         seen.add(sequence)
