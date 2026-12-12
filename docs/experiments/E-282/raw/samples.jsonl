@@ -1,0 +1,7 @@
+{"check": "one parse per record file in one read operation", "ok": true, "detail": "10 parse(s) for 10 record file(s)", "impl": "product"}
+{"check": "the cached fields equal a direct parse, field by field", "ok": true, "detail": "10 record(s) agree on Decision, Code Scope, Status", "impl": "product"}
+{"check": "every annotation is byte-identical with and without the cache", "ok": true, "detail": "10 record(s) identical over verdict, reason, commit, anchor, changed", "impl": "product"}
+{"check": "a record rewritten inside the batch is re-read", "ok": true, "detail": "before='APPROVED — H' after='REJECTED — H'", "impl": "product"}
+{"check": "the cache is empty once the batch closes", "ok": true, "detail": "0 entr(y/ies) survived", "impl": "product"}
+{"check": "outside a batch a rewrite is always seen", "ok": true, "detail": "before='completed' after='retired'", "impl": "product"}
+{"check": "a second scan re-parses (the counter counts parses)", "ok": true, "detail": "scan1=10 scan2=10 files=10", "impl": "product"}

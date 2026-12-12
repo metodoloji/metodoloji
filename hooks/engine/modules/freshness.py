@@ -92,6 +92,16 @@ _RECORD_PATH_CACHE: dict[tuple[str, str], pathlib.Path | None] = {}
 #: `git log` — see `_last_touch_map`. Same batch lifetime as the git reads it
 #: replaces.
 _LAST_TOUCH_CACHE: dict[tuple[str, str], dict[str, str]] = {}
+#: A record's parsed `- **Field:**` set, once per batch. One `annotate` asks for
+#: the same file's fields up to five times (the witness' scope, its digest, the
+#: ask's scope, the annotate's scope, and the supersede marker), and the commit
+#: row adds a sixth for the decision — 2,137 parses of 275 records in one scan
+#: (E-282). Same contract as the record walk and the id index: inside one batch
+#: the record tree is FROZEN, and outside a batch every read is a parse. The key
+#: also carries size/mtime/ctime so a rewrite the filesystem reports is re-read;
+#: a same-size rewrite inside one timestamp tick is not, which is exactly why
+#: writers never batch (see `record_walk_cache`).
+_FIELDS_CACHE: dict[tuple[str, int, int, int, int], dict] = {}
 
 #: The `.md` walk shared by every record lookup in one batch. A project with 29
 #: records walked its documentation tree 29 times per call (166k scandir calls,
@@ -191,6 +201,7 @@ def _batch_cm(expect: int | None = None):
             # reads above: a record written after this batch must be visible to
             # the next one, so the snapshot never outlives the operation.
             _WALK_CACHE.clear()
+            _FIELDS_CACHE.clear()
 
 
 def _cached(cache: dict, key, producer):
@@ -499,19 +510,45 @@ def record_path(root: str, run_key: str) -> pathlib.Path | None:
 
 
 def read_fields(record_file: pathlib.Path) -> dict:
-    """`- **Field:** value` fields of a record (fail-open: {} when unreadable)."""
+    """`- **Field:** value` fields of a record (fail-open: {} when unreadable).
+
+    ONE parse per record per read operation (E-282). A single `annotate` asks
+    this function five times for the same file — the witness' scope, that scope's
+    digest, the prefetch ask's scope, the annotation's own scope and the supersede
+    marker — so a 253-record commit row parsed 275 records 2,137 times.
+
+    The cache follows the module's batch contract, which the record walk and the
+    id index already state: inside one read operation the tree is frozen, and
+    outside one every read is a parse. Writers therefore never hold a batch, and
+    the key carries size/mtime/ctime/inode so a rewrite the filesystem reports is
+    re-read even mid-batch (a same-size rewrite inside one timestamp tick is not
+    detectable — the same limit the walk has).
+
+    The returned dict is the caller's to read, never to mutate: it is shared
+    inside one operation.
+    """
     try:
-        text = record_file.read_text(encoding="utf-8", errors="replace")
+        stat = record_file.stat()
+        key = (str(record_file), stat.st_size, stat.st_mtime_ns,
+               stat.st_ctime_ns, stat.st_ino)
     except OSError:
         return {}
-    out = {}
-    for line in text.splitlines():
-        if len(line) > 40_000:
-            break
-        m = _FIELD_RE.match(line)
-        if m:
-            out[m.group(1).strip()] = m.group(2).strip()
-    return out
+
+    def parse() -> dict:
+        try:
+            text = record_file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return {}
+        out = {}
+        for line in text.splitlines():
+            if len(line) > 40_000:
+                break
+            m = _FIELD_RE.match(line)
+            if m:
+                out[m.group(1).strip()] = m.group(2).strip()
+        return out
+
+    return _cached(_FIELDS_CACHE, key, parse)
 
 
 def record_scope(root: str, run_key: str) -> str:
