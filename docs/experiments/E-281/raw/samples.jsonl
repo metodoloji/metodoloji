@@ -1,0 +1,7 @@
+{"check": "the parallel reader returns the sequential reader's answers", "ok": true, "detail": "12 record(s) identical over verdict, reason, commit, anchor, superseded_by", "impl": "product"}
+{"check": "the row asks each diff question exactly once", "ok": true, "detail": "12 diff(s), repeated=[], unexpected=[], expected=12", "impl": "product"}
+{"check": "the independent asks run concurrently", "ok": true, "detail": "peak in-flight git asks = 8", "impl": "product"}
+{"check": "batch(expect=N) keeps N answers; the default cap does not", "ok": true, "detail": "expect=200 kept 200; default kept 64", "impl": "product"}
+{"check": "outside a batch it is the sequential reader, pool-free", "ok": true, "detail": "verdicts agree=True, threads 1->1", "impl": "product"}
+{"check": "the row names the reader once and re-derives no ask", "ok": true, "detail": "annotate_many=True re-derives=False", "impl": "product"}
+{"check": "the fixture exercises both verdict branches", "ok": true, "detail": "verdicts={'CURRENT': 10, 'STALE': 2}", "impl": "product"}

@@ -1006,18 +1006,27 @@ def _freshness_chain_row(root: str, blocked_action: str) -> dict:
         # STALE, just unvisited, and the row read as complete. Count what the
         # scan did not reach and say so on both branches.
         total_records = len(e_records)
-        e_records = e_records[:_FRESHNESS_ROW_MAX_RECORDS]
-        with fr.batch():
-            for rec in sorted(e_records)[:_FRESHNESS_ROW_MAX_RECORDS]:
-                if rec.name == "_template.md":
-                    continue
-                try:
-                    text = rec.read_text(encoding="utf-8", errors="replace")
-                    decision = str(record_fields(text).get("Decision", ""))
-                except Exception:
-                    continue
-                if not decision.startswith("APPROVED"):
-                    continue
+        e_records = sorted(e_records)[:_FRESHNESS_ROW_MAX_RECORDS]
+        approved = []
+        for rec in e_records:
+            if rec.name == "_template.md":
+                continue
+            try:
+                text = rec.read_text(encoding="utf-8", errors="replace")
+                decision = str(record_fields(text).get("Decision", ""))
+            except Exception:
+                continue
+            if decision.startswith("APPROVED"):
+                approved.append(rec)
+        # E-281: the row asks each approved record its own git question, and one
+        # process per question is 12ms of start-up. `annotate_many` WARMS the
+        # batch with those asks run concurrently, and `expect` sizes the cache to
+        # the visit so no answer is evicted before it is read. The verdicts are
+        # still read one record at a time through `_record_freshness` — the same
+        # reader every other surface uses (and the same seam tests drive).
+        with fr.batch(expect=len(approved)):
+            fr.annotate_many(root, [rec.stem for rec in approved])
+            for rec in approved:
                 info = _record_freshness(root, str(rec))
                 if not info:
                     continue

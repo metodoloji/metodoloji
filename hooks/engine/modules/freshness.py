@@ -44,6 +44,7 @@ import hashlib
 import pathlib
 import re
 import subprocess
+import threading
 import time
 from contextlib import contextmanager
 
@@ -67,8 +68,18 @@ GIT_TIMEOUT_SECONDS = 5
 # bench_freshness). Freshness must answer with the code state as it is NOW, so
 # outside a batch every call re-reads git, and a batch (one board scan) folds
 # its repeated reads into one. The cache is dropped when the batch closes.
+#
+# The cap is a DEFAULT, not a law: an operation tells the cache how many answers
+# it will need with `batch(expect=N)`. The commit row visits up to 500 records
+# and asks each one its own question, so a fixed 64-entry cap evicted answers it
+# was about to read and paid for the same diff twice (E-281).
 _CACHE_MAX = 64
-_BATCH = {"depth": 0}
+_BATCH = {"depth": 0, "cap": _CACHE_MAX}
+_CACHE_LOCK = threading.Lock()
+#: Concurrent git asks. Each readiness question is its own read-only git
+#: process, and 12ms of one is start-up, so the row's answers are fetched in
+#: parallel rather than one at a time (E-281: 214 asks, 3.55s -> 0.69s).
+_GIT_WORKERS = 8
 _HEAD_CACHE: dict[str, str | None] = {}
 _CHANGED_CACHE: dict[tuple[str, str], list[str] | None] = {}
 _DIRTY_CACHE: dict[str, list[str] | None] = {}
@@ -145,24 +156,31 @@ def _git(root: str, *args: str) -> str | None:
     return out.stdout
 
 
-def batch():
+def batch(expect: int | None = None):
     """Fold the repeated git reads of ONE read operation into one each.
 
     Usage: `with fr.batch(): …` around a board scan. Nested batches are safe;
     the caches are cleared when the outermost closes, so nothing outlives the
     operation that produced it.
+
+    `expect` is how many answers the operation will need. The cache cap grows to
+    that size for the batch, because a cap smaller than the operation evicts
+    answers it is about to read and pays for the same git read twice (E-281).
     """
-    return _batch_cm()
+    return _batch_cm(expect)
 
 
 @contextmanager
-def _batch_cm():
+def _batch_cm(expect: int | None = None):
     _BATCH["depth"] += 1
+    if expect and int(expect) > _BATCH["cap"]:
+        _BATCH["cap"] = int(expect)
     try:
         yield
     finally:
         _BATCH["depth"] = max(0, _BATCH["depth"] - 1)
         if _BATCH["depth"] == 0:
+            _BATCH["cap"] = _CACHE_MAX
             _HEAD_CACHE.clear()
             _CHANGED_CACHE.clear()
             _DIRTY_CACHE.clear()
@@ -176,15 +194,23 @@ def _batch_cm():
 
 
 def _cached(cache: dict, key, producer):
-    """Memoized producer WITHIN a batch; uncached outside one (see _BATCH)."""
+    """Memoized producer WITHIN a batch; uncached outside one (see _BATCH).
+
+    The producer runs OUTSIDE the lock: it is usually a git process, and holding
+    the lock across it would serialize exactly the reads `annotate_many` runs in
+    parallel. Two threads asking the same key may both pay once; the ask list is
+    deduplicated before the pool, so that costs nothing in the row.
+    """
     if _BATCH["depth"] == 0:
         return producer()
-    if key in cache:
-        return cache[key]
+    with _CACHE_LOCK:
+        if key in cache:
+            return cache[key]
     value = producer()
-    if len(cache) >= _CACHE_MAX:
-        cache.pop(next(iter(cache)))
-    cache[key] = value
+    with _CACHE_LOCK:
+        if len(cache) >= _BATCH["cap"]:
+            cache.pop(next(iter(cache)))
+        cache[key] = value
     return value
 
 
@@ -751,6 +777,53 @@ def classify(root: str, *, commit: str = "", scope: str = "",
         return STALE, {**detail, "changed": scoped,
                        "reason": f"{len(scoped)} file(s) in the claim's scope changed since it was recorded"}
     return CURRENT, {**detail, "reason": "commits moved, none inside the claim's scope"}
+
+
+def _ask_for(root: str, run_key: str) -> tuple[str, str] | None:
+    """The (commit, scope) question `annotate` will put to git for one key.
+
+    None when the key has no witness to compare against. The anchor itself is
+    `derived_witness`'s answer — the owner of what dates a claim (E-160) — so
+    this never re-derives it, it only names the question.
+    """
+    derived = derived_witness(root, run_key)
+    commit = str((derived or {}).get("commit") or "")
+    if not commit or commit == "none":
+        return None
+    return (commit, record_scope(root, run_key))
+
+
+def annotate_many(root: str, run_keys) -> dict[str, dict]:
+    """`annotate` for many run keys, with the independent git asks run in parallel.
+
+    Each record asks a question of its own — the net diff between its witness
+    commit and HEAD — so a 500-record row is 500 git processes, and 12ms of every
+    one of them is start-up. The asks touch no shared state (read-only git), so
+    they run concurrently. Measured on this tree, 2026-12-12: 214 asks cost 3.55s
+    one at a time and 0.69s at 8 workers, with every annotation byte-identical.
+
+    The ask is derived HERE because this module owns what dates a claim (E-160).
+    A caller that re-derived (commit, scope) to prefetch would be a second reader
+    of that rule, which is how the 41-of-155 disagreement happened in the first
+    place. The caller only says how many answers it will need: `batch(expect=N)`.
+
+    Outside a batch there is nothing to share, so this is `annotate` in a loop —
+    a single lookup pays no pool. The answers are the same either way: the pool
+    only WARMS the batch cache, and every annotation is still produced by
+    `annotate`, the one reader of the verdict.
+    """
+    keys = list(dict.fromkeys(run_keys))
+    if _BATCH["depth"] == 0 or len(keys) < 2 or not scope_digest_enabled():
+        return {key: annotate(root, key) for key in keys}
+    asks = list(dict.fromkeys(
+        ask for ask in (_ask_for(root, key) for key in keys) if ask))
+    if len(asks) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(_GIT_WORKERS, len(asks))) as pool:
+            # A prefetch failure is not a verdict: `annotate` below answers
+            # UNKNOWN/STALE on its own, and a cache miss only costs a repeat.
+            list(pool.map(lambda ask: changed_since(root, ask[0], ask[1]), asks))
+    return {key: annotate(root, key) for key in keys}
 
 
 def annotate(root: str, run_key: str, *, stored: dict | None = None,
