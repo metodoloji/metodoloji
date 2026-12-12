@@ -1,0 +1,7 @@
+{"check": "a target that declares the suite skip is spawned with it", "ok": true, "detail": "args=['--skip-suite']", "impl": "product"}
+{"check": "a target that does not declare it is never handed the flag", "ok": true, "detail": "args=[]", "impl": "product"}
+{"check": "every shipped bench agrees with its own declaration", "ok": true, "detail": "139 bench(es) agree with their own declaration", "impl": "product"}
+{"check": "the retirement spawner consults the rule end to end", "ok": true, "detail": "spawned with ['--skip-suite']", "impl": "product"}
+{"check": "a delegated consistency run executes no whole-suite pytest", "ok": true, "detail": "rule=yes whole_suite_runs=0 measured=True", "impl": "product"}
+{"check": "the sealed retirement baseline still names the same five claims", "ok": true, "detail": "5 probes, names and verdicts unchanged", "impl": "product"}
+{"check": "the benches job still runs the retirement instrument", "ok": true, "detail": "listed=True exit=0", "impl": "product"}

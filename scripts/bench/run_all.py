@@ -206,6 +206,24 @@ def _accepts_suite_skip(path: pathlib.Path) -> bool:
     return SUITE_SKIP_FLAG in path.read_text(encoding="utf-8", errors="replace")
 
 
+def delegation_args(path: pathlib.Path) -> list[str]:
+    """The arguments a SPAWNER adds so a nested run measures what the runner does.
+
+    The runner leaves the whole pytest suite to the dedicated test job: a bench
+    that declares `--skip-suite` is run with it (`run_one`). A bench that SPAWNS
+    another bench must inherit that rule, or the nested call re-runs the suite
+    the runner itself skipped — and one `run_all` pays for the suite twice. That
+    was live 2026-12-12: `bench_rename_retirement.py` spawned
+    `bench_consistency.py` with no flag, so 689s of its 816s was one redundant
+    suite run, and a run under load crossed the runner's 900s budget and
+    reported RED while every claim was green.
+
+    The answer is the TARGET's own declaration (`--skip-suite` in its argparse),
+    so a spawner keeps no hand list (E-039) and the runner keeps one owner.
+    """
+    return [SUITE_SKIP_FLAG] if _accepts_suite_skip(path) else []
+
+
 def _reruns_other_surfaces(path: pathlib.Path) -> bool:
     """Whether this bench's measurement is another surface's work.
 

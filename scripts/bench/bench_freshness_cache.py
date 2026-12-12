@@ -22,9 +22,27 @@ A cell parses the corpus twice — once with the memo unused (the pre-fix work, 
 the source of the distinct-pattern count) and once shipped — then requires the
 shipped scan to reach the parser exactly as many times as there are DISTINCT
 patterns. That is deterministic: 94,014 lookups over 780 patterns must compile 780
-regexes, no matter how long git takes. The wall time is still measured and printed
-(a shipped scan may not be slower than the pre-fix scan; a cell that regresses in
-time fails), but it is a guard on the result, not the unit of the claim.
+regexes, no matter how long git takes.
+
+E-280: the first version of that sentence had a second half — "a shipped scan may not
+be slower than the pre-fix scan" — implemented as `after_s <= base_s` on the two whole
+scans. That is the SAME mistake E-133 made, one level down: 5-7 s of a scan is git
+subprocesses the memo cannot touch, and a single comparison of two scans carries
+~12 % noise against the memo's ~8 % share. Measured 2026-12-12 on a quiet host, three
+consecutive runs read 1.00, 0.67, 1.00 while EVERY cell compiled exactly `distinct`
+regexes — the claim held and the verdict flipped. An alarm that fires on noise cannot
+be told apart from a real regression, so it is not a guard.
+
+The guard is now measured where the memo acts, with the margin the question deserves:
+
+    a memo hit vs a parse, median per-call cost over 5 x 200 in-process calls
+
+Measured 30-60x (a hit 0.09-0.16 us, a parse 4.7-9.9 us), against the ~12 % coin flip
+the scan clock offered. A cell passes only if the memo (1) compiles exactly one regex
+per distinct pattern, (2) actually removes work (`lookups > parses` — a corpus with no
+repeats makes the memo pointless even when the equality is trivially true), and (3) a
+hit is cheaper than a parse. Whole-scan wall times are still printed, as diagnostics:
+they describe the host, not the parser.
 
 `--no-cache` is the control: both arms run with the memo unused, so the second arm
 reaches the parser once per LOOKUP, the equality fails by construction and the rate
@@ -39,6 +57,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import statistics
 import sys
 import time
 
@@ -117,6 +136,59 @@ def _memo_scan(guard, fr, decorated) -> tuple[float, int, int]:
     return elapsed, info.hits + info.misses, info.misses
 
 
+#: Patterns for the micro-cost probe. Distinct strings so the parse arm really
+#: compiles; the memo arm is the same list, already warm.
+_MICRO_PATTERNS = [f"docs/**/*probe-{i}.md" for i in range(200)]
+_MICRO_BATCHES = 5
+
+
+def _per_call_us(fn, patterns: list[str]) -> float:
+    """Median microseconds per call over `_MICRO_BATCHES` passes."""
+    samples = []
+    for _ in range(_MICRO_BATCHES):
+        started = time.perf_counter()
+        for pattern in patterns:
+            fn(pattern)
+        samples.append((time.perf_counter() - started) / len(patterns) * 1e6)
+    return statistics.median(samples)
+
+
+def _unit_costs(decorated) -> tuple[float, float]:
+    """(parse_us, hit_us) — the memo's contribution, measured in-process.
+
+    E-280: the whole scan is 5-7 s of git subprocesses, so two scans cannot
+    resolve a parser (a single scan's noise is wider than the memo's entire
+    share). Here the same work is run 1,000 times with nothing else on the
+    clock: measured 30-60x apart, so a flipped comparison needs a 30x noise
+    event rather than the 12 % that flipped the scan clock.
+    """
+    inner = decorated.__wrapped__  # type: ignore[attr-defined]
+    for pattern in _MICRO_PATTERNS:  # warm: measure the hit, not a cold miss
+        decorated(pattern)
+    parse_us = _per_call_us(inner, _MICRO_PATTERNS)
+    hit_us = _per_call_us(decorated, _MICRO_PATTERNS)
+    return parse_us, hit_us
+
+
+def _cell_verdict(parses: int, distinct: int, lookups: int,
+                  parse_us: float, hit_us: float) -> tuple[bool, str]:
+    """The cell's verdict from COUNTS and unit costs — never from a scan's clock.
+
+    Deterministic on the counts; the one clock left (`hit_us < parse_us`) is a
+    micro-probe with a 30-60x margin, not a comparison of two whole scans.
+    """
+    if parses != distinct:
+        return False, f"{parses} parses for {distinct} distinct patterns"
+    removed = lookups - parses
+    if removed <= 0:
+        return False, f"the memo removes no work ({lookups} lookups, no repeats)"
+    if not hit_us < parse_us:
+        return False, (f"a memo hit costs {hit_us:.2f}us, a parse {parse_us:.2f}us "
+                       f"— the memo is a net loss")
+    return True, (f"{parses} parses for {distinct} distinct patterns; "
+                  f"{removed} calls removed, {parse_us - hit_us:.2f}us each")
+
+
 def _profile() -> None:
     import cProfile
     import io
@@ -136,6 +208,36 @@ def _profile() -> None:
             print(" ", line.strip()[:150])
 
 
+def _measure_cells(guard, fr, decorated, no_cache: bool,
+                   parse_us: float, hit_us: float) -> list[dict]:
+    """One dict per cell. The verdict comes from `_cell_verdict` alone (E-280)."""
+    cells = []
+    for label in CELLS:
+        base_s, base_lookups, distinct = _counted_scan(guard, fr, decorated)
+        if no_cache:
+            # Control: the pre-fix scan against itself. It reaches the parser once
+            # per lookup, so parses != distinct and the cell cannot pass.
+            after_s, after_lookups, _ = _counted_scan(guard, fr, decorated)
+            parses, lookups = after_lookups, after_lookups
+        else:
+            after_s, lookups, parses = _memo_scan(guard, fr, decorated)
+        ok, note = _cell_verdict(parses, distinct, lookups, parse_us, hit_us)
+        ratio = (base_s / after_s) if after_s else 0.0
+        cells.append({
+            "route": label,
+            "ok": bool(ok),
+            "detail": note,
+            "parses": parses,
+            "distinct": distinct,
+            "lookups": lookups,
+            "uncached_s": round(base_s, 3),
+            "cached_s": round(after_s, 3),
+            "ratio": round(ratio, 2),
+            "uncached_lookups": base_lookups,
+        })
+    return cells
+
+
 def main() -> int:
     if "--profile" in sys.argv:
         _profile()
@@ -148,31 +250,9 @@ def main() -> int:
     # Warm both paths once so import and git-cache costs are not attributed to a cell.
     _counted_scan(guard, fr, decorated)
     _memo_scan(guard, fr, decorated)
+    parse_us, hit_us = _unit_costs(decorated)
 
-    cells = []
-    for label in CELLS:
-        base_s, base_lookups, distinct = _counted_scan(guard, fr, decorated)
-        if no_cache:
-            # Control: the pre-fix scan against itself. It reaches the parser once
-            # per lookup, so parses != distinct and the cell cannot pass.
-            after_s, after_lookups, _ = _counted_scan(guard, fr, decorated)
-            parses, lookups = after_lookups, after_lookups
-        else:
-            after_s, lookups, parses = _memo_scan(guard, fr, decorated)
-        once = parses == distinct
-        not_slower = after_s <= base_s
-        ratio = (base_s / after_s) if after_s else 0.0
-        cells.append({
-            "route": label,
-            "ok": bool(once and not_slower),
-            "parses": parses,
-            "distinct": distinct,
-            "lookups": lookups,
-            "uncached_s": round(base_s, 3),
-            "cached_s": round(after_s, 3),
-            "ratio": round(ratio, 2),
-            "uncached_lookups": base_lookups,
-        })
+    cells = _measure_cells(guard, fr, decorated, no_cache, parse_us, hit_us)
 
     reached = sum(1 for c in cells if c["ok"])
     n = len(cells)
@@ -191,10 +271,15 @@ def main() -> int:
 
     print(f"freshness_parse_once_rate={rate:.4f} ({reached}/{n})")
     print(f"mode={'no-cache-control' if no_cache else 'shipped'}")
+    # Diagnostics: the host, not the parser. They carry no verdict (E-280).
+    print(f"unit_costs parse={parse_us:.2f}us hit={hit_us:.2f}us "
+          f"({parse_us / hit_us:.0f}x)" if hit_us else
+          f"unit_costs parse={parse_us:.2f}us hit={hit_us:.2f}us")
     for c in cells:
         print(f"  {'ok    ' if c['ok'] else 'MISS  '} {c['route']} — "
               f"{c['lookups']} lookups / {c['distinct']} distinct → {c['parses']} parses; "
-              f"{c['uncached_s']:.2f}s -> {c['cached_s']:.2f}s ({c['ratio']:.2f}x)")
+              f"scan {c['uncached_s']:.2f}s -> {c['cached_s']:.2f}s ({c['ratio']:.2f}x)"
+              + ("" if c['ok'] else f" — {c['detail']}"))
     return 0
 
 

@@ -9,7 +9,8 @@ distinct patterns). These tests pin the shape that makes that true, so a later
 "small tweak" cannot quietly reintroduce a threshold-on-noise:
 
   * the shipped aggregate is a share of cells, and a cell's verdict is the parse
-    equality (plus a no-regression time guard), not a ratio against a constant;
+    equality plus a unit-cost guard measured in-process, not a ratio against a
+    constant and not a comparison of two whole scans (E-280);
   * the pre-fix arm really reaches the parser once per lookup — if instrumenting
     got wrong, the equality would pass trivially and prove nothing;
   * samples carry each cell's measured numbers, so the gate's recount is
@@ -39,8 +40,13 @@ def test_the_claim_is_the_parse_equality_not_a_ratio_threshold():
     assert "freshness_parse_once_rate" in source
     assert "TARGET_RATIO" not in source, (
         "a fixed wall-ratio threshold scores the git-call noise, not the parser")
-    main = inspect.getsource(bench.main)
-    assert "parses == distinct" in main
+    verdict = inspect.getsource(bench._cell_verdict)
+    assert "parses != distinct" in verdict, (
+        "the parse equality is the cell's verdict, in one reader")
+    # E-280: the no-regression guard is a unit cost measured in-process, never a
+    # comparison of two whole scans (~12% noise against a ~8% memo share).
+    assert "hit_us" in verdict and "parse_us" in verdict
+    assert "after_s" not in verdict and "base_s" not in verdict
 
 
 def test_the_counted_arm_sees_every_lookup_and_the_real_distinct_set():
@@ -111,6 +117,6 @@ def test_a_mid_scan_cache_clear_would_be_caught():
 
 
 def test_samples_record_each_cells_own_numbers():
-    source = inspect.getsource(_load().main)
+    source = inspect.getsource(_load()._measure_cells)
     assert '"parses"' in source and '"distinct"' in source, (
         "a sample that only carries ok=True makes the gate's recount unfalsifiable")

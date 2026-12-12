@@ -1,0 +1,7 @@
+{"check": "an adverse scan clock changes no verdict", "ok": true, "detail": "rate=1.00 with a 10x slower memo arm", "impl": "product"}
+{"check": "a favourable scan clock buys no verdict", "ok": true, "detail": "rate=1.00 with a 10x faster memo arm", "impl": "product"}
+{"check": "a wrong parse count fails", "ok": true, "detail": "ok=False note='792 parses for 791 distinct patterns'", "impl": "product"}
+{"check": "a corpus with no repeats fails", "ok": true, "detail": "ok=False note='the memo removes no work (791 lookups, no repeats)'", "impl": "product"}
+{"check": "a hit more expensive than a parse fails", "ok": true, "detail": "ok=False note='a memo hit costs 13.00us, a parse 0.19us — the memo is a net loss'", "impl": "product"}
+{"check": "the shipped corpus measures 1.00 live", "ok": true, "detail": "rate=1.00 on the real corpus", "impl": "product"}
+{"check": "the control reads 0.00 live", "ok": true, "detail": "rate=0.00 without the memo", "impl": "product"}

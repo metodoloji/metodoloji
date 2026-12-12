@@ -71,8 +71,22 @@ def _timeout() -> int:
 
 
 def _run(root: pathlib.Path, script: str, *args: str) -> subprocess.CompletedProcess:
+    """Spawn a member bench, delegating the suite exactly as the runner does.
+
+    The runner (`run_all.py`) runs a bench that declares `--skip-suite` with it,
+    leaving the whole pytest suite to the dedicated test job. A nested spawn
+    used to pass NO flag: 689s of this bench's 816s was a suite run the runner
+    itself skips, and one `run_all` under load crossed the 900s budget and went
+    RED with every claim green (E-279). `run_all.delegation_args` owns the rule
+    (the target's own `--skip-suite` declaration), so this file does not keep a
+    second copy of it.
+    """
+    target = root / "scripts" / "bench" / script
+    if str(BENCH_DIR) not in sys.path:
+        sys.path.insert(0, str(BENCH_DIR))
+    from run_all import delegation_args  # noqa: PLC0415 — sibling, same tree
     return subprocess.run(
-        [sys.executable, str(root / "scripts" / "bench" / script), *args],
+        [sys.executable, str(target), *delegation_args(target), *args],
         cwd=str(root), capture_output=True, text=True, encoding="utf-8",
         errors="replace", timeout=_timeout(), stdin=subprocess.DEVNULL)
 
@@ -176,6 +190,10 @@ def main() -> int:
                     help="write one JSON object per line here (the gate recomputes x/n)")
     ap.add_argument("--broken", action="store_true",
                     help="rule-7 control: measure HEAD's pre-retirement tree")
+    ap.add_argument("--skip-suite", action="store_true",
+                    help="accepted for the runner; this bench always delegates "
+                         "the suite to the dedicated test job, so the flag "
+                         "changes nothing")
     args = ap.parse_args()
 
     with tempfile.TemporaryDirectory(prefix="retire-tree-") as td:
