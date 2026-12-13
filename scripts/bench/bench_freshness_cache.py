@@ -57,6 +57,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import statistics
 import sys
 import time
@@ -105,6 +106,10 @@ def _counted_scan(guard, fr, decorated) -> tuple[float, int, int]:
     `reset_cache()` runs BEFORE the patch — it reaches through the module global
     (`glob_to_regex.cache_clear()`), so replacing that name first raises
     AttributeError instead of measuring.
+
+    The compile memo sits IN FRONT of the parser (E-287), so this arm must not
+    consume it either: "every lookup parses" means both layers are bypassed,
+    which is exactly the pre-E-287 work — a parse and a compile per comparison.
     """
     fr.reset_cache()
     inner = decorated.__wrapped__  # type: ignore[attr-defined]
@@ -116,24 +121,39 @@ def _counted_scan(guard, fr, decorated) -> tuple[float, int, int]:
         seen.add(pattern)
         return inner(pattern)
 
+    original_compiled = getattr(fr, "compiled_glob", None)
     fr.glob_to_regex = counting  # type: ignore[assignment]
+    if original_compiled is not None:
+        fr.compiled_glob = lambda p: re.compile(counting(p), re.IGNORECASE)  # type: ignore[assignment]
     try:
         started = time.monotonic()
         guard._freshness_chain_row(str(ROOT), "commit")
         elapsed = time.monotonic() - started
     finally:
         fr.glob_to_regex = decorated  # type: ignore[assignment]
+        if original_compiled is not None:
+            fr.compiled_glob = original_compiled  # type: ignore[assignment]
     return elapsed, calls["n"], len(seen)
 
 
 def _memo_scan(guard, fr, decorated) -> tuple[float, int, int]:
-    """One shipped scan. Returns (seconds, lookups, parses)."""
+    """One shipped scan. Returns (seconds, lookups, parses).
+
+    Lookups are counted at the matcher's per-comparison seam — the compile memo
+    when the tree has one (E-287), the parse memo otherwise — and parses at the
+    parser itself. Both must describe the same corpus, and parses must equal the
+    distinct patterns the counted arm saw.
+    """
     fr.reset_cache()
     started = time.monotonic()
     guard._freshness_chain_row(str(ROOT), "commit")
     elapsed = time.monotonic() - started
     info = decorated.cache_info()  # type: ignore[attr-defined]
-    return elapsed, info.hits + info.misses, info.misses
+    seam = getattr(fr, "compiled_glob", None)
+    lookups = (seam.cache_info().hits + seam.cache_info().misses
+               if seam is not None and hasattr(seam, "cache_info")
+               else info.hits + info.misses)
+    return elapsed, lookups, info.misses
 
 
 #: Patterns for the micro-cost probe. Distinct strings so the parse arm really

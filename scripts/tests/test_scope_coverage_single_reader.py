@@ -175,6 +175,10 @@ def test_the_mirror_reuses_a_verification_within_one_call(tmp_path, monkeypatch)
 
 def test_an_edited_record_is_verified_again(tmp_path, monkeypatch):
     root = _project(tmp_path, monkeypatch)
+    # An edit inside E-001's own scope: the mirror asks a record's token only
+    # when its scope could cover an edited path (E-287), so a record nothing
+    # touches is legitimately never verified and cannot witness invalidation.
+    (root / "src" / "app.py").write_text("# probe\n", encoding="utf-8")
     _reset()
     guard._check_scope_coverage(str(root))
     rec = root / "docs" / "experiments" / "E-001.md"

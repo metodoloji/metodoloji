@@ -1665,6 +1665,22 @@ def _check_qr_approval(*args, **kwargs):
     from . import story_quality as service
     return service._check_qr_approval(*args, **kwargs)
 
+def _needs_scope(norm: str) -> bool:
+    """True if an edited path is CODE the write gate would ask a scope for.
+
+    ONE reader of that question for this mirror: the pre-filter below and the
+    miss loop must agree, or the filter would drop a file the loop would have
+    reported. Mirrors the write path exactly — `is_code_target` decides, the
+    `.md`-under-docs branch predates the classifier, and `is_free` exempts the
+    same surfaces the guard exempts.
+    """
+    if not is_code_target(norm):
+        return False
+    if norm.endswith((".md",)) and norm.startswith(("docs/",)):
+        return False
+    return not is_free(norm)
+
+
 def _check_scope_coverage(root: str) -> tuple[list[str], bool]:
     """Edited files (work-tree + untracked) sitting outside every approved scope.
 
@@ -1675,6 +1691,17 @@ def _check_scope_coverage(root: str) -> tuple[list[str], bool]:
     free surfaces utils.is_free exempts. The gate module resolves from the
     ENGINE's own plugin root (never from the project — user projects don't
     carry skills/ at their root).
+
+    Verifies only the approvals that COULD cover an edited file (E-287). The
+    answer is a union — "does some genuine approval cover this path?" — so a
+    record whose scope matches none of the edited paths cannot change it, and
+    its token is not read. The mirror used to verify every record with a scope
+    on every commit: 264 verifications and 0.60s on this tree to answer a
+    question about zero files, because in the dogfood repo the plugin's own
+    trees are the free zone. The narrowing cannot hide a miss: the surviving
+    set is filtered by the same `scope_matches` the union is built with, so
+    every record that could cover a reported file is still verified, and a
+    record that covers nothing covers nothing.
     """
     plugin_root = pathlib.Path(__file__).resolve().parents[3]
     gate_scripts = plugin_root / "skills" / "research-experiment" / "scripts"
@@ -1724,6 +1751,14 @@ def _check_scope_coverage(root: str) -> tuple[list[str], bool]:
                     return [], False  # git unavailable/timed out — fail-open, not ran
         edited += [l.strip() for l in out.stdout.splitlines() if l.strip()]
 
+    # Only CODE paths reach the union: a sprint-status.yaml or a docs page never
+    # needed a scope, so it is not a reason to read any record's token. An edit
+    # set with no such path is answered by the git call alone (E-287).
+    wanted = [norm for norm in (f.replace("\\", "/") for f in edited)
+              if _needs_scope(norm)]
+    if not wanted:
+        return [], ran
+
     scopes = []
     exp_dir = pathlib.Path(root) / "docs" / "experiments"
     try:
@@ -1740,10 +1775,23 @@ def _check_scope_coverage(root: str) -> tuple[list[str], bool]:
     # this mirror was a second reader of the very rule `verify_record` owns.
     # rc 0/2 is exactly "APPROVED and genuine" — the Decision filter it replaces
     # — so the set of scopes is unchanged; the reads and parses are not (E-286).
+    #
+    # The scope pre-filter is the union's own algebra, not a heuristic: the
+    # answer asks whether SOME genuine approval covers each `wanted` path, so a
+    # record matching none of them cannot contribute. Its scope comes from the
+    # engine's cached reader — the same field, one parse, no token read (E-287).
     if not _load_gate() or gate is None:
         return [], False  # gate unreachable — fail-open, never a false miss
     for rec in records:
         if rec.name == "_template.md":
+            continue
+        try:
+            own = record_scope_cached(str(rec))
+        except Exception:
+            continue
+        if not own or own.strip().lower() == "none":
+            continue
+        if not any(gate_mod.scope_matches(own, path) for path in wanted):
             continue
         try:
             rc, sv = _cached_verify(str(rec))
@@ -1754,23 +1802,8 @@ def _check_scope_coverage(root: str) -> tuple[list[str], bool]:
         if sv and sv.strip().lower() != "none":
             scopes.append(sv)
 
-    misses = []
-    for f in edited:
-        norm = f.replace("\\", "/")
-        if any(gate_mod.scope_matches(sv, norm) for sv in scopes):
-            continue
-        # The mirror must report what the WRITE gate gates. A non-code artifact
-        # (sprint-status.yaml, a JSON fixture, an image) never needed an
-        # experiment scope, so flagging it here invented a gap the operator
-        # could only silence by widening a record's Code Scope. The .md branch
-        # below predates this classifier and stays for docs/ spelling.
-        if not is_code_target(norm):
-            continue
-        if norm.endswith((".md",)) and norm.startswith(("docs/",)):
-            continue
-        if is_free(norm):
-            continue
-        misses.append(norm)
+    misses = [norm for norm in wanted
+              if not any(gate_mod.scope_matches(sv, norm) for sv in scopes)]
     return misses, ran
 
 def quality(json_in: dict) -> dict:

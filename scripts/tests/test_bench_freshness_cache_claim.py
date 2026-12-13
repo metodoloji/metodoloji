@@ -106,10 +106,20 @@ def test_a_mid_scan_cache_clear_would_be_caught():
         return memo(pattern)
 
     fr.glob_to_regex = clearing  # type: ignore[assignment]
+    # The compile memo sits in front of the parser (E-287): a mid-scan parser
+    # clear can only be observed if every comparison reaches the parser, so this
+    # arm bypasses that layer too. Without it the probe would read
+    # `parses == distinct` no matter how often the memo was cleared.
+    import re as _re
+    _original_compiled = getattr(fr, "compiled_glob", None)
+    if _original_compiled is not None:
+        fr.compiled_glob = lambda p: _re.compile(clearing(p), _re.IGNORECASE)  # type: ignore[assignment]
     try:
         guard._freshness_chain_row(str(ROOT), "commit")
     finally:
         fr.glob_to_regex = decorated  # type: ignore[assignment]
+        if _original_compiled is not None:
+            fr.compiled_glob = _original_compiled  # type: ignore[assignment]
         fr.reset_cache = _real_reset  # type: ignore[assignment]
     assert parses["n"] > distinct, (
         "a mid-scan cache clear must show up as extra parses, or the equality "

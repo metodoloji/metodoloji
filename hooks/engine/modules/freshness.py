@@ -513,12 +513,25 @@ def glob_to_regex(pattern: str) -> str:
     return "".join(out)
 
 
+@functools.lru_cache(maxsize=GLOB_CACHE_SIZE)
+def compiled_glob(pattern: str) -> "re.Pattern[str]":
+    """The COMPILED form of one scope glob, memoised (E-287).
+
+    `glob_to_regex` memoised the parse; every comparison then called
+    `re.fullmatch(<string>, …)`, i.e. asked the interpreter's own 512-entry
+    pattern cache to compile. A corpus with more distinct globs than that cache
+    holds recompiles on every match, which is what the coverage mirror measured
+    (868 compiles in one check). Same purity, same bound, one compile.
+    """
+    return re.compile(glob_to_regex(pattern), re.IGNORECASE)
+
+
 def scope_matches(scope: str, target: str) -> bool:
     """True when the scope value covers a project-relative path."""
     if not scope or not target:
         return False
     target = _strip_dot_prefix(target)
-    return any(re.fullmatch(glob_to_regex(pat), target, re.IGNORECASE)
+    return any(compiled_glob(pat).fullmatch(target)
                for pat in parse_scope(scope))
 
 
@@ -1080,3 +1093,6 @@ def reset_cache() -> None:
     # the code state — it is cleared here only so this function remains what its name says
     # (every per-process cache), which is what tests rely on to count hits.
     glob_to_regex.cache_clear()
+    # ...and the compiled form it feeds (E-287), so a test counting compiles
+    # starts from the same place a test counting parses does.
+    compiled_glob.cache_clear()

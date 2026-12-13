@@ -1,0 +1,8 @@
+{"check": "no gated edit path -> zero verifications, zero misses", "ok": true, "detail": "ran=True misses=[] verifications=0", "impl": "product"}
+{"check": "a gated path no scope covers -> zero verifications, the miss reported", "ok": true, "detail": "misses=['zz/loose.py'] verifications=0", "impl": "product"}
+{"check": "a gated path one record covers -> that record only is verified", "ok": true, "detail": "misses=[] verified=['E-001'] (expected ['E-001'])", "impl": "product"}
+{"check": "a forged record whose scope covers -> excluded, still a miss", "ok": true, "detail": "misses=['lib/x.py'] verified=['E-002']", "impl": "product"}
+{"check": "each distinct glob compiles once across repeated matches", "ok": true, "detail": "4 compile(s) for 4 distinct glob(s), 76 hit(s)", "impl": "product"}
+{"check": "the gate and the engine matchers answer the same table", "ok": true, "detail": "0 disagreement(s)", "impl": "product"}
+{"check": "the miss set equals the pre-fix rule's on a mixed set", "ok": true, "detail": "misses=['lib/x.py', 'zz/loose.py'] expected=['lib/x.py', 'zz/loose.py']", "impl": "product"}
+{"check": "an unreadable tree -> ([], False)", "ok": true, "detail": "a tree without a repo answers ([], False)", "impl": "product"}
