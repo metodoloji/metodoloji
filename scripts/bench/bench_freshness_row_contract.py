@@ -78,11 +78,18 @@ def _consumer_bindings(path: pathlib.Path) -> dict[str, set[str]]:
     return found
 
 
+#: The function that BUILDS the annotation row. `annotate` is the public entry;
+#: since E-289 it delegates the derivation to `_annotate` (so the per-operation
+#: memo can wrap it), and the return dict lives there. The probe follows the
+#: reader rather than a name: the entry point, then the body it delegates to.
+ANNOTATE_NAMES = ("annotate", "_annotate")
+
+
 def _annotate_keys() -> set[str]:
     """The keys `freshness.annotate` returns, read from its return statement."""
     tree = ast.parse(FRESHNESS.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef) or node.name != "annotate":
+        if not isinstance(node, ast.FunctionDef) or node.name not in ANNOTATE_NAMES:
             continue
         for inner in ast.walk(node):
             if not isinstance(inner, ast.Return) or not isinstance(inner.value, ast.Dict):

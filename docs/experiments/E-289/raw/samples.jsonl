@@ -1,0 +1,8 @@
+{"check": "one read operation derives each distinct key exactly once", "ok": true, "detail": "3 derivation(s) for 3 distinct key(s)", "impl": "product"}
+{"check": "repeating a key in one operation derives nothing new", "ok": true, "detail": "3 derivation(s) for 15 calls over 3 key(s)", "impl": "product"}
+{"check": "the memoised answer equals the derived answer, field by field", "ok": true, "detail": "every field agrees", "impl": "product"}
+{"check": "`stored=` is a different question and is not answered from the memo", "ok": true, "detail": "2 derivation(s): a supplied witness must be derived, not reused", "impl": "product"}
+{"check": "`now=` is a different question and is not answered from the memo", "ok": true, "detail": "2 derivation(s): a fixed clock must be derived, not reused", "impl": "product"}
+{"check": "outside a batch every call derives", "ok": true, "detail": "3 derivation(s) for 3 calls outside a batch", "impl": "product"}
+{"check": "the next read operation derives again", "ok": true, "detail": "1 derivation(s) in the next operation (the memo must not outlive it)", "impl": "product"}
+{"check": "reset_cache drops the memo", "ok": true, "detail": "1 derivation(s) after reset_cache (a counter must start at zero)", "impl": "product"}

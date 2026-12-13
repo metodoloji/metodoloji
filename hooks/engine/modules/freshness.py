@@ -92,6 +92,13 @@ _RECORD_PATH_CACHE: dict[tuple[str, str], pathlib.Path | None] = {}
 #: `git log` — see `_last_touch_map`. Same batch lifetime as the git reads it
 #: replaces.
 _LAST_TOUCH_CACHE: dict[tuple[str, str], dict[str, str]] = {}
+#: One annotation per (record, read operation). `annotate_many` computes an
+#: answer for every record it warms and the commit row then asks `annotate` the
+#: SAME question again through `_record_freshness`, so the warming pass paid for
+#: 260 verdicts twice (E-289). The batch contract is what licenses the reuse:
+#: inside one read operation the tree is frozen, and outside one every call is a
+#: fresh derivation.
+_ANNOTATION_CACHE: dict[tuple, dict] = {}
 #: A record's parsed `- **Field:**` set, once per batch. One `annotate` asks for
 #: the same file's fields up to five times (the witness' scope, its digest, the
 #: ask's scope, the annotate's scope, and the supersede marker), and the commit
@@ -224,6 +231,7 @@ def _batch_cm(expect: int | None = None):
             # the next one, so the snapshot never outlives the operation.
             _WALK_CACHE.clear()
             _FIELDS_CACHE.clear()
+            _ANNOTATION_CACHE.clear()
             _EXTRA_CACHES.clear()
 
 
@@ -1001,6 +1009,22 @@ def annotate_many(root: str, run_keys) -> dict[str, dict]:
 
 def annotate(root: str, run_key: str, *, stored: dict | None = None,
              retired: bool = False, now: float | None = None) -> dict:
+    """One claim's freshness annotation, once per read operation.
+
+    A caller holding a batch gets the batch's answer for the same question; a
+    caller outside one always derives afresh (the tree may have moved). The
+    canonical form (`stored=None`, no clock override) is the one a scan repeats,
+    so it is the one memoised — a caller that supplies its own witness or clock
+    is asking a DIFFERENT question and must not be answered from this one (E-289).
+    """
+    if _BATCH["depth"] == 0 or stored is not None or now is not None:
+        return _annotate(root, run_key, stored=stored, retired=retired, now=now)
+    return _cached(_ANNOTATION_CACHE, (str(root), str(run_key), bool(retired)),
+                   lambda: _annotate(root, run_key, retired=retired))
+
+
+def _annotate(root: str, run_key: str, *, stored: dict | None = None,
+              retired: bool = False, now: float | None = None) -> dict:
     """Freshness annotation for one claim, keyed to its own record.
 
     The anchor is the DECISION's code state, not the moment the signal was
@@ -1088,6 +1112,7 @@ def reset_cache() -> None:
     # Every per-process cache, as the name says: a walk taken before a record
     # was written must not answer a lookup taken after it.
     _WALK_CACHE.clear()
+    _ANNOTATION_CACHE.clear()
     _EXTRA_CACHES.clear()
     # The glob memo is keyed on the pattern alone, so it never holds a stale answer about
     # the code state — it is cleared here only so this function remains what its name says
