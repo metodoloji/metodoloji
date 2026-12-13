@@ -1,0 +1,7 @@
+{"check": "the row asks one diff per witness commit, not per record", "ok": true, "detail": "3 diff(s) for 9 ask(s) over 3 commit(s); repeats=[]", "impl": "product"}
+{"check": "every grouped answer equals the ungrouped per-record diff", "ok": true, "detail": "9 ask(s) agree path for path", "impl": "product"}
+{"check": "a file restored after the witness commit is not reported moved", "ok": true, "detail": "E-009 verdict=CURRENT changed=[]", "impl": "product"}
+{"check": "the grouped reader returns the per-record reader's answers", "ok": true, "detail": "9 record(s) identical over verdict, reason, commit, anchor, changed", "impl": "product"}
+{"check": "an empty-scope ask widens the group's diff without leaking paths", "ok": true, "detail": "E-007 changed=[] E-008 sees b4=True", "impl": "product"}
+{"check": "an unreadable witness commit stores None, never an empty diff", "ok": true, "detail": "grouped=None ungrouped=None", "impl": "product"}
+{"check": "the fixture exercises both verdicts and a shared commit", "ok": true, "detail": "verdicts={'STALE': 4, 'CURRENT': 5} records on the busiest commit=4", "impl": "product"}

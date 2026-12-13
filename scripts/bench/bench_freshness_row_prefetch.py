@@ -198,13 +198,19 @@ def _probe_tree(root: pathlib.Path) -> list[dict]:
                        else f"{len(keys)} record(s) identical over {', '.join(fields)}"),
             "impl": "product"})
 
-        # 2. once each
+        # 2. once each — one diff per witness commit since E-283 grouped them
+        # (`git diff C..HEAD -- p1 p2 …` is the union of the per-record asks).
         repeated = sorted({d for d in many_diffs if many_diffs.count(d) > 1})
-        expected = set()
+        grouped: dict[str, list[tuple[str, ...]]] = {}
         for key in keys:
             for ask in (fr._ask_for(str(repo), key),) if hasattr(fr, "_ask_for") else ():
                 if ask:
-                    expected.add((ask[0], tuple(fr._scope_pathspec(ask[1]))))
+                    grouped.setdefault(ask[0], []).append(tuple(fr._scope_pathspec(ask[1])))
+        expected = set()
+        for commit, specs in grouped.items():
+            union = (() if any(not spec for spec in specs)
+                     else tuple(sorted({p for spec in specs for p in spec})))
+            expected.add((commit, union))
         extra = sorted(set(many_diffs) - expected)
         results.append({
             "check": "the row asks each diff question exactly once",

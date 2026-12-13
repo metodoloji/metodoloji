@@ -258,6 +258,20 @@ def dirty_files(root: str) -> list[str] | None:
     return _cached(_DIRTY_CACHE, str(root), produce)
 
 
+def _pathspec_covers(path: str, pathspec) -> bool:
+    """True when a literal git pathspec (from `_scope_pathspec`) selects `path`.
+
+    Git matches a literal pathspec on a path-component boundary: `docs/x`
+    selects `docs/x/a.md` but not `docs/xy.md`, and an exact file selects
+    itself. `bench_freshness_commit_grouping` pins this matcher against git
+    itself, because the grouped prefetch splits one commit-wide diff into
+    per-record answers with it.
+    """
+    if not pathspec:
+        return True
+    return any(path == p or path.startswith(p + "/") for p in pathspec)
+
+
 def _scope_pathspec(scope: str) -> list[str]:
     """Literal directory prefixes of a Code Scope — a pathspec for the version-control ask.
 
@@ -318,6 +332,78 @@ def changed_since(root: str, commit: str, scope: str = "") -> list[str] | None:
                     paths.append(p)
         return paths
     return _cached(_CHANGED_CACHE, key, produce)
+
+
+def _remember(cache: dict, key, value) -> None:
+    """Store a prefetched answer in a batch cache, honouring the batch's cap."""
+    if _BATCH["depth"] == 0:
+        return
+    with _CACHE_LOCK:
+        if key not in cache and len(cache) >= _BATCH["cap"]:
+            cache.pop(next(iter(cache)))
+        cache[key] = value
+
+
+def prefetch_changes(root: str, asks) -> None:
+    """Answer one operation's freshness asks with ONE `git diff` per COMMIT.
+
+    Every ask is `(witness commit, Code Scope)` — the net tree difference
+    between that commit and HEAD. The diffs are independent, so E-281 ran them
+    in parallel; but they are also largely REDUNDANT. A single commit dates many
+    records (the 2026-12-12 board: 276 asks over 79 distinct witness commits,
+    one commit dating 105 of them), and `git diff C..HEAD -- p1 p2 …` answers
+    the union of the per-record asks exactly: a path appears when it differs
+    between C and HEAD AND matches any of the pathspecs. So one process per
+    commit, split back to records by `_pathspec_covers`, is the same answer for
+    a third of the processes (measured 2026-12-13: 255 asks 1.07s at 8 workers;
+    the same asks grouped into 79 commit-wide diffs cost 0.38s).
+
+    This is a PREFETCH, not a second reader: it only warms `_CHANGED_CACHE`,
+    keyed exactly as `changed_since` looks, and every verdict is still produced
+    by `annotate`. A group whose diff fails stores None for its records, which
+    is the same UNKNOWN `changed_since` would have answered.
+    """
+    if _BATCH["depth"] == 0:
+        return
+    grouped: dict[str, list[tuple[str, ...]]] = {}
+    for commit, scope in dict.fromkeys(asks):
+        grouped.setdefault(commit, []).append(tuple(_scope_pathspec(scope)))
+    if not grouped:
+        return
+    # One dirty read for the whole prefetch: inside a batch the tree is frozen,
+    # and every ask appends the same dirty set (E-282's contract).
+    dirty = dirty_files(root)
+
+    def ask(item: tuple[str, list[tuple[str, ...]]]) -> None:
+        commit, specs = item
+        # An ask with no literal prefix (`**/*.py`) means "the whole tree", so
+        # the union is the whole tree too, and only that ask gets everything.
+        union = ([] if any(not spec for spec in specs)
+                 else sorted({p for spec in specs for p in spec}))
+        args = ["diff", "--name-only", f"{commit}..HEAD"]
+        if union:
+            args += ["--", *union]
+        out = _git(root, *args)
+        paths = None if out is None else [
+            line.strip().replace("\\", "/") for line in out.splitlines() if line.strip()]
+        for spec in dict.fromkeys(specs):
+            if paths is None:
+                value = None
+            else:
+                value = [p for p in paths if _pathspec_covers(p, spec)]
+                for p in (dirty or []):
+                    if p not in value:
+                        value.append(p)
+            _remember(_CHANGED_CACHE, (str(root), commit, spec), value)
+
+    if len(grouped) < 2:
+        for item in grouped.items():
+            ask(item)
+        return
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(_GIT_WORKERS, len(grouped))) as pool:
+        list(pool.map(ask, grouped.items()))
+
 
 
 def tree_digest(root: str) -> str:
@@ -835,9 +921,12 @@ def annotate_many(root: str, run_keys) -> dict[str, dict]:
 
     Each record asks a question of its own — the net diff between its witness
     commit and HEAD — so a 500-record row is 500 git processes, and 12ms of every
-    one of them is start-up. The asks touch no shared state (read-only git), so
-    they run concurrently. Measured on this tree, 2026-12-12: 214 asks cost 3.55s
-    one at a time and 0.69s at 8 workers, with every annotation byte-identical.
+    one of them is start-up. The answers are shared as far as the questions are:
+    one `git diff` per witness COMMIT answers every record dated to it
+    (`prefetch_changes`, E-283), and the groups run concurrently because 12ms of
+    each process is start-up. Measured on this tree, 2026-12-12: 214 asks cost
+    3.55s one at a time and 0.69s at 8 workers; grouped by witness commit the
+    board's 276 asks became 79 diffs and the prefetch fell to 0.38s.
 
     The ask is derived HERE because this module owns what dates a claim (E-160).
     A caller that re-derived (commit, scope) to prefetch would be a second reader
@@ -854,12 +943,8 @@ def annotate_many(root: str, run_keys) -> dict[str, dict]:
         return {key: annotate(root, key) for key in keys}
     asks = list(dict.fromkeys(
         ask for ask in (_ask_for(root, key) for key in keys) if ask))
-    if len(asks) > 1:
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=min(_GIT_WORKERS, len(asks))) as pool:
-            # A prefetch failure is not a verdict: `annotate` below answers
-            # UNKNOWN/STALE on its own, and a cache miss only costs a repeat.
-            list(pool.map(lambda ask: changed_since(root, ask[0], ask[1]), asks))
+    if asks:
+        prefetch_changes(root, asks)
     return {key: annotate(root, key) for key in keys}
 
 
@@ -948,6 +1033,7 @@ def reset_cache() -> None:
     _SUPERSEDE_CACHE.clear()
     _RECORD_PATH_CACHE.clear()
     _LAST_TOUCH_CACHE.clear()
+    _FIELDS_CACHE.clear()
     # Every per-process cache, as the name says: a walk taken before a record
     # was written must not answer a lookup taken after it.
     _WALK_CACHE.clear()
