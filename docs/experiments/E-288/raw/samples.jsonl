@@ -1,0 +1,8 @@
+{"check": "a rename commit after approval is named as the plan line's writer", "ok": true, "detail": "rc=1 names 2910618=True", "impl": "product"}
+{"check": "the named commit is the line's writer, not the file's last commit", "ok": true, "detail": "named rename=True named newer-file-commit=False", "impl": "product"}
+{"check": "diagnose=False prints the fact-only refusal with the same rc", "ok": true, "detail": "rc=1 clause_absent=True", "impl": "product"}
+{"check": "the verdict is identical with and without diagnosis", "ok": true, "detail": "rc 1/1 same_core=True", "impl": "product"}
+{"check": "a genuine, untouched record still verifies", "ok": true, "detail": "rc=0 VERIFIED: /tmp/plan-drift-12nbaclq/project/docs/experiments/", "impl": "product"}
+{"check": "a non-repository answers with the fact-only refusal", "ok": true, "detail": "rc=1 clause_absent=True", "impl": "product"}
+{"check": "plan_divergence_reason accepts its old three arguments", "ok": true, "detail": " test(s). Compare those lines against the approved revision.", "impl": "product"}
+{"check": "the writer lookup never raises on an unreadable path", "ok": true, "detail": "answer=''", "impl": "product"}

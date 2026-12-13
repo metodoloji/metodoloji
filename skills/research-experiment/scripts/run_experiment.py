@@ -1047,6 +1047,50 @@ def gate_token(claim: str, measured: float, did: str, secret: bytes,
     return f"GATE-OK-{did}-{mac[:32]}"
 
 
+def plan_line_rewriter(record_path: str) -> str:
+    """The commit that wrote this record's CURRENT `Planned Files` line, or ''.
+
+    A plan-hash mismatch says the plan-bound text moved; it cannot say WHEN or
+    in which commit, so the refusal used to send the operator hunting for an
+    amendment that never existed (E-288). This asks the repository the same
+    question the operator would: `git log -S<line>` over the record, which
+    returns the ONE commit whose change altered the count of that exact line —
+    the edit that wrote it.
+
+    Empty when the record declares no `Planned Files` line, when the directory
+    is not a repository, when git is missing, or when the line is older than the
+    available history. Every one of those is "no answer", never a guess: the
+    refusal keeps its fact-only text.
+    """
+    try:
+        text = pathlib.Path(record_path).read_text(encoding="utf-8",
+                                                   errors="replace")
+    except OSError:
+        return ""
+    match = _plan._PLANNED_FILES_RE.search(_plan.plan_section(text))
+    if not match:
+        return ""
+    line = match.group(0).strip()
+    if not line:
+        return ""
+    directory = str(pathlib.Path(record_path).resolve().parent)
+    try:
+        out = subprocess.run(
+            ["git", "-C", directory, "log", "-1", "--format=%h|%ad|%s",
+             "--date=short", "-S", line, "--", pathlib.Path(record_path).name],
+            capture_output=True, text=True, timeout=10,
+            stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    if out.returncode != 0:
+        return ""
+    value = out.stdout.strip().splitlines()[0].strip() if out.stdout.strip() else ""
+    if not value or value.count("|") < 2:
+        return ""
+    short, date, subject = value.split("|", 2)
+    return f"{short} ({date}, {subject.strip()})"
+
+
 def wilson_lower(x: int, n: int, z: float = 1.96) -> float:
     """95% Wilson score lower bound for observed x/n successes. 0.0 when n <= 0."""
     if n <= 0:
@@ -2198,7 +2242,7 @@ def main() -> int:
             ap.error("--verify requires --record")
         if args.strict_evidence:
             os.environ["METODOLOJI_STRICT_EVIDENCE"] = "1"
-        return verify(args.record)
+        return verify(args.record, diagnose=True)
     if args.verify_corpus is not None:
         return verify_corpus(args.verify_corpus, args.verify_corpus_format)
     if args.reproduce:
@@ -2830,7 +2874,7 @@ def corpus_report(records_dir: str) -> int:
     return 0
 
 
-def verify(path: str) -> int:
+def verify(path: str, *, diagnose: bool = False) -> int:
     """Return 0 if the record's APPROVED is backed by a genuine gate token, else:
     1 = FORGED / undecided / rejected, 2 = ADVISORY-BLOCK (genuine but no code),
     3 = gate key missing (cannot verify).
@@ -2838,6 +2882,13 @@ def verify(path: str) -> int:
     Multi-machine: the token is checked against the developer's trust ring —
     this machine's own key plus every peer key in ~/.metodoloji/gate-keys/. Signing
     still uses the machine's own key only.
+
+    `diagnose` buys ONE extra explanation, never a different verdict: when a
+    plan-hash mismatch is reported, `git log` names the commit that wrote the
+    record's current `Planned Files` line (E-288). It costs a subprocess per
+    failing record, so it is off by default — the write path and the corpus pass
+    read the verdict and never this clause — and the CLI's `--verify`, where a
+    human reads the message, turns it on.
     """
     try:
         secrets = require_any_secret()
@@ -2939,7 +2990,8 @@ def verify(path: str) -> int:
             # on twelve live records whose amendment chain is genesis and whose
             # failure was an edited planned set.
             print("FORGED: " + _plan.plan_divergence_reason(
-                text, recorded_plan_hash, plan_hash_now))
+                text, recorded_plan_hash, plan_hash_now,
+                plan_line_rewriter(path) if diagnose else ""))
             return 1
         # Trust ring: the token is genuine if it re-derives under ANY key the
         # developer trusts (own machine + imported peers). Signing stays

@@ -429,7 +429,7 @@ def plan_binding(text: str) -> dict:
 
 
 def plan_divergence_reason(text: str, recorded_hash: str,
-                           current_hash: str) -> str:
+                           current_hash: str, rewritten_by: str = "") -> str:
     """Why a recorded Final Plan Hash and the re-derived one disagree.
 
     The old message asserted "the plan (amendments) changed after approval",
@@ -444,6 +444,12 @@ def plan_divergence_reason(text: str, recorded_hash: str,
     facts, not a guessed cause. A refusal that states what it verified is
     actionable; one that states a cause it never tested is a wrong answer with
     a confident voice.
+
+    `rewritten_by` is the caller's version-control answer to the question this
+    message used to leave to the reader ("which edit did it?"): the commit that
+    wrote the record's CURRENT `Planned Files` line (E-288). It is optional —
+    the engine's callers that have no repository still get the fact-only text —
+    and it names a commit, not an intent.
     """
     binding = plan_binding(text)
     amends = binding["amendments"]
@@ -453,12 +459,17 @@ def plan_divergence_reason(text: str, recorded_hash: str,
                   if amends else
                   "the record now declares no amendment (a chain REMOVED after "
                   "approval looks the same as one that never existed)")
+    cause = (f" Version control names {rewritten_by} as the commit that wrote "
+             f"this record's current `Planned Files` line, so the plan-bound text "
+             f"moved after the approval — not a phantom amendment."
+             if rewritten_by else
+             " Compare those lines against the approved revision.")
     return (f"recorded Final Plan Hash {recorded_hash[:16]}… != re-derived "
             f"{current_hash[:16]}… — the plan a token binds differs from the "
             f"plan in this record now. The hash covers the record id, the "
             f"planned file set, the planned test set and the amendment chain "
             f"hash; {chain_note}, {files} planned file(s) and {tests} planned "
-            f"test(s). Compare those lines against the approved revision.")
+            f"test(s)." + cause)
 
 
 def amendment_chain_issue(text: str, secret=None) -> str | None:
