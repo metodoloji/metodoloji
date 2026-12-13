@@ -280,6 +280,15 @@ def _scope_pathspec(scope: str) -> list[str]:
     filter still runs afterwards. A glob with no literal prefix (a bare `**/*.py`) yields
     nothing, and the caller then asks for the whole tree as before.
 
+    The prefix must END ON A PATH-COMPONENT BOUNDARY. Git matches a literal pathspec by
+    components: `src/mod` selects a file `src/mod` or a directory `src/mod/`, never
+    `src/modA.py`. Cutting straight at the wildcard therefore asked git a question that
+    could not see the files the scope matches — `src/mod*.py` became `src/mod`, the diff
+    came back empty, and the claim read CURRENT with a real in-scope change on disk
+    (E-284, the false CURRENT E-052 exists to prevent). So a wildcard cuts back to the
+    last `/` before it, and a pattern with no directory part (`*.py`, `*/x`) has no
+    component-bounded prefix at all: the tree-wide ask is the only safe one.
+
     Why this exists at all (E-134): the diff price was set by repository size rather than
     by the claim under test. One record scoping `hooks/engine` paid 0.90s for 1,794 paths
     to learn about 44, against 0.019s for the same question restricted to that directory.
@@ -292,7 +301,13 @@ def _scope_pathspec(scope: str) -> list[str]:
             index = cleaned.find(wildcard)
             if index != -1:
                 stop = min(stop, index)
-        prefix = cleaned[:stop].rstrip("/")
+        prefix = cleaned[:stop]
+        if stop < len(cleaned):
+            # A wildcard follows: only the complete directory components before it
+            # are a valid literal pathspec (component-boundary rule above).
+            cut = prefix.rfind("/")
+            prefix = prefix[:cut] if cut != -1 else ""
+        prefix = prefix.rstrip("/")
         if prefix and prefix not in (".", "./"):
             prefixes.append(prefix)
     return sorted(set(prefixes))

@@ -1,0 +1,7 @@
+{"check": "the literal prefix ends on a path-component boundary", "ok": true, "detail": "8 pattern(s) map to the expected pathspec", "impl": "product"}
+{"check": "a wildcard mid-name sees its own changed files (STALE, not CURRENT)", "ok": true, "detail": "ask=['src/modA.py', 'src/modB.py', 'src/module/deep.py'] verdict=STALE reported=['src/modA.py', 'src/modB.py']", "impl": "product"}
+{"check": "an exact file scope asks git only for that file", "ok": true, "detail": "changed=['src/other.py']", "impl": "product"}
+{"check": "a directory scope still narrows to that directory", "ok": true, "detail": "changed=['hooks/engine/a.py', 'hooks/engine/mod/deep.py']", "impl": "product"}
+{"check": "a glob with no directory part still asks for the whole tree", "ok": true, "detail": "ask=('diff', '--name-only', '38ee24c5a965f6d0b1cd29abb833d08f1b096849..HEAD')", "impl": "product"}
+{"check": "every moved file the scope matches appears in the narrowed answer", "ok": true, "detail": "8 pattern(s) x 8 file(s): no omission", "impl": "product"}
+{"check": "a pattern with a literal directory still sends a pathspec", "ok": true, "detail": "pathspecs={'src/mod*.py': ['src'], 'hooks/engine/**': ['hooks/engine'], 'src/*.py': ['src']}", "impl": "product"}
