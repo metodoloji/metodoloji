@@ -1730,27 +1730,27 @@ def _check_scope_coverage(root: str) -> tuple[list[str], bool]:
         records = sorted(exp_dir.glob("E-*.md"))
     except OSError:
         records = []
+    # The engine's ONE reader of "is this approval genuine, and what does it
+    # cover?" — `_cached_verify` runs the gate's verify and the gate's scope
+    # read, memoized for this call. This loop used to re-implement both: it read
+    # and parsed each record itself (`record_fields(rec.read_text())`), then ran
+    # an UNCACHED `verify()` that read and parsed the same file four more times.
+    # So one commit parsed every approved record five times and verified some of
+    # them twice (find_approved had already verified whatever it touched), and
+    # this mirror was a second reader of the very rule `verify_record` owns.
+    # rc 0/2 is exactly "APPROVED and genuine" — the Decision filter it replaces
+    # — so the set of scopes is unchanged; the reads and parses are not (E-286).
+    if not _load_gate() or gate is None:
+        return [], False  # gate unreachable — fail-open, never a false miss
     for rec in records:
         if rec.name == "_template.md":
             continue
         try:
-            fields = gate_mod.record_fields(
-                rec.read_text(encoding="utf-8", errors="replace"))
-        except Exception:
-            continue
-        if "APPROVED" not in fields.get("Decision", ""):
-            continue
-        # In-process verify (HMAC is milliseconds; a subprocess per record —
-        # 40+ cold interpreters — would tax every real commit). verify() also
-        # prints; keep the hook output clean.
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                rc = gate_mod.verify(str(rec))
+            rc, sv = _cached_verify(str(rec))
         except Exception:
             continue
         if rc not in (0, 2):
             continue
-        sv = fields.get("Code Scope", "")
         if sv and sv.strip().lower() != "none":
             scopes.append(sv)
 

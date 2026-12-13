@@ -1,0 +1,8 @@
+{"check": "a genuine approval's scope covers its file", "ok": true, "detail": "ran=True covered=False", "impl": "product"}
+{"check": "a forged approval covers nothing", "ok": true, "detail": "missed=True", "impl": "product"}
+{"check": "a non-APPROVED record covers nothing", "ok": true, "detail": "missed=True", "impl": "product"}
+{"check": "an ADVISORY approval covers its file (parity with the audit)", "ok": true, "detail": "covered=True", "impl": "product"}
+{"check": "the mirror parses each record at most twice", "ok": true, "detail": "8 parse(s) for 4 record(s) (2.00/record)", "impl": "product"}
+{"check": "a verification find_approved already did is not repeated", "ok": true, "detail": "3 verification(s) in the mirror, 0 of them re-doing E-001", "impl": "product"}
+{"check": "an edited record is verified again", "ok": true, "detail": "1 re-verification(s) after the edit", "impl": "product"}
+{"check": "the mirror's miss set is the pre-fix rule's miss set", "ok": true, "detail": "misses=['app/main.py', 'lib/x.py'] expected=['app/main.py', 'lib/x.py']", "impl": "product"}

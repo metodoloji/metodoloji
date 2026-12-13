@@ -552,13 +552,19 @@ def experiment_id_issue(text: str) -> str | None:
     return None
 
 
-def record_kind(text: str) -> str:
-    """The record's kind: 'experiment' (default) or 'contract' (lowercased)."""
-    value = record_fields(text).get(RECORD_KIND_FIELD, "").strip().lower()
+def record_kind(text: str, fields: dict | None = None) -> str:
+    """The record's kind: 'experiment' (default) or 'contract' (lowercased).
+
+    `fields` lets a caller that already parsed the record pass its parse in
+    instead of paying for a second one (E-286). The parser stays `record_fields`
+    — this is the same reader, given the answer it would have produced.
+    """
+    parse = record_fields(text) if fields is None else fields
+    value = parse.get(RECORD_KIND_FIELD, "").strip().lower()
     return value or KIND_EXPERIMENT
 
 
-def record_kind_issue(text: str) -> str | None:
+def record_kind_issue(text: str, fields: dict | None = None) -> str | None:
     """Why the 'Record Kind' value cannot be used (None = fine).
 
     An absent field is the legacy experiment record and stays valid. Anything
@@ -566,7 +572,8 @@ def record_kind_issue(text: str) -> str | None:
     silently fall back to experiment semantics, which is exactly the ambiguity
     this field exists to remove.
     """
-    raw = record_fields(text).get(RECORD_KIND_FIELD, "").strip().lower()
+    parse = record_fields(text) if fields is None else fields
+    raw = parse.get(RECORD_KIND_FIELD, "").strip().lower()
     if not raw:
         return None
     if raw not in VALID_RECORD_KINDS:
@@ -946,9 +953,14 @@ def _freshness_module():
         return None
 
 
-def witness_commit(record_text: str) -> str:
-    """The commit the record's Witness line names ('' when it carries none)."""
-    value = record_fields(record_text).get(WITNESS_FIELD, "")
+def witness_commit(record_text: str, fields: dict | None = None) -> str:
+    """The commit the record's Witness line names ('' when it carries none).
+
+    `fields` is the caller's existing parse (E-286) — the same reader,
+    `record_fields`, asked once instead of per helper.
+    """
+    parse = record_fields(record_text) if fields is None else fields
+    value = parse.get(WITNESS_FIELD, "")
     m = WITNESS_COMMIT_RE.search(value)
     if not m:
         return ""
@@ -2863,8 +2875,8 @@ def verify(path: str) -> int:
         # Record kind: a contract record asserts 100% over a closed set. An
         # APPROVED contract whose evidence shows anything less is structurally
         # impossible under the gate — the same class as a claim mismatch.
-        kind = record_kind(text)
-        kind_problem = record_kind_issue(text)
+        kind = record_kind(text, fields)
+        kind_problem = record_kind_issue(text, fields)
         if kind_problem:
             print(f"FORGED: {path} has an unusable Record Kind ({kind_problem}).")
             return 1
@@ -2930,7 +2942,7 @@ def verify(path: str) -> int:
         # WITH a witness verifies only when the Witness line still names it,
         # while a pre-witness token keeps verifying without one. A Witness line
         # whose token only matches WITHOUT it was added after approval.
-        recorded_witness = witness_commit(text)
+        recorded_witness = witness_commit(text, fields)
         witness_arg = recorded_witness or None
         planned = plan_hash_now if _plan is not None else None
 
