@@ -142,7 +142,28 @@ def _story_units(root: str) -> dict:
       unit_of: `{alias: run_id}` for every id AND stem, lowercase
       unit_ids: `{run_id: {every alias naming it}}` (native draft aliases too)
       unit_entry: `{run_id: (path, text, key, is_record)}` — the lifecycle file
+
+    ONE build per read operation. The map is a whole-corpus index — it reads
+    every story file — and the commit gate asked it once per story: 16 stories
+    built it 19 times inside one hook, ~14.5ms each, because each caller needs
+    the same snapshot (E-285). It now joins the `freshness` batch contract the
+    rest of the engine already follows (the record walk, the id index, the git
+    reads): inside one read operation the story tree is frozen and the map is
+    built once; outside one every call rebuilds, so a writer that edits a story
+    never reads an index of the tree as it was before the edit.
     """
+    from . import freshness as _freshness
+    cache = _freshness.batch_cache("story_units")
+    key = str(root)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    built = _build_story_units(root)
+    cache[key] = built
+    return built
+
+
+def _build_story_units(root: str) -> dict:
     from . import guard as _guard
     from . import state as _state
 
@@ -982,15 +1003,16 @@ def _check_all_stories_quality(root: str, blocked_action: str,
     # lifecycle. Counting the record separately denied a live cloud-mail commit
     # (`S-048` mirrored `S-047`) because the record's copied ACs carry no
     # `Experiment:` link — the native's do get checked, as its own file.
-    units = _story_units(root)
-    mirror_stems: set[str] = set()
-    for unit_id, lifecycle in units["unit_entry"].items():
-        own = {lifecycle[0].stem.lower(), lifecycle[2].lower()}
-        mirror_stems |= units["unit_ids"].get(unit_id, set()) - own
     # One read operation: the tree cannot change while this loop runs, so the
-    # record walk and its id index are built once and every story's chain
-    # validation reads from that snapshot (see `freshness.record_walk_cache`).
+    # record walk, its id index AND the story-unit map are built once and every
+    # story's chain validation reads from that snapshot (see
+    # `freshness.record_walk_cache`; the unit map joined it in E-285).
     with _freshness.batch():
+        units = _story_units(root)
+        mirror_stems: set[str] = set()
+        for unit_id, lifecycle in units["unit_entry"].items():
+            own = {lifecycle[0].stem.lower(), lifecycle[2].lower()}
+            mirror_stems |= units["unit_ids"].get(unit_id, set()) - own
         for s_file in sorted(stories_dir.glob("S-*.md")):
             if s_file.name.startswith("_"):
                 continue

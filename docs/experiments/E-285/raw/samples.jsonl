@@ -1,0 +1,7 @@
+{"check": "the unit map is built once for 12 calls in one operation", "ok": true, "detail": "1 build(s) for 12 call(s)", "impl": "product"}
+{"check": "the QR ownership index is built once for 12 calls", "ok": true, "detail": "1 build(s) for 12 call(s)", "impl": "product"}
+{"check": "both cached indexes equal the uncached build, key for key", "ok": true, "detail": "units_equal=True qr_equal=True units=2 qr_owners=5", "impl": "product"}
+{"check": "outside a batch every call rebuilds (3 calls, 3 builds)", "ok": true, "detail": "3 build(s) for 3 call(s)", "impl": "product"}
+{"check": "a story written outside a batch appears on the next call", "ok": true, "detail": "units 2 -> 3; s-903 seen=True", "impl": "product"}
+{"check": "a QR record filed outside a batch appears on the next call", "ok": true, "detail": "owners 5 -> 10; QR-903 seen=True", "impl": "product"}
+{"check": "both caches are empty once the batch closes", "ok": true, "detail": "inside=(1, 1) after=(0, 0)", "impl": "product"}

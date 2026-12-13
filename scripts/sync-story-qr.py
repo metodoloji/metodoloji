@@ -353,7 +353,36 @@ def qr_ownership(project_root: Path) -> tuple[dict[str, str], dict[str, set[str]
     its previous review while reviewing OTHER stories, and reading that as a
     global replacement made S-001's own approved review look superseded. A
     record is replaced only by another record that covers the same story.
+
+    ONE build per read operation. The index reads every story file and every QR
+    file, and its callers ask it once per story: the commit gate resolved each
+    done story's operative QR through it, so a 16-story tree read the whole QR
+    corpus 16 times (~60ms each here; more on a larger corpus). It joins the
+    engine's `freshness` batch contract like every other derived index: inside
+    one read operation the story and QR trees are frozen and the index is built
+    once; outside one every call rebuilds, so a writer that files a new QR never
+    reads an index of the tree before that record existed.
     """
+    key = str(project_root)
+    cache = _operation_cache("qr_ownership")
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    built = _build_qr_ownership(project_root)
+    cache[key] = built
+    return built
+
+
+def _operation_cache(name: str) -> dict:
+    """The engine's batch-scoped dict, or a throwaway one when unavailable."""
+    try:
+        from modules import freshness as _freshness
+    except Exception:  # noqa: BLE001 — a syncer without the engine still works
+        return {}
+    return _freshness.batch_cache(name)
+
+
+def _build_qr_ownership(project_root: Path) -> tuple[dict[str, str], dict[str, set[str]]]:
     aliases = story_aliases(project_root)
     aliases_by_file: dict[str, set[str]] = {}
     for alias, file_name in aliases.items():

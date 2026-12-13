@@ -115,6 +115,28 @@ _FIELDS_CACHE: dict[tuple[str, int, int, int, int], dict] = {}
 #: index, built from the same walk, answers every lookup in the batch.
 _WALK_CACHE: dict[tuple, object] = {}
 
+#: Derived indexes a read path registers by name (`batch_cache`). Same lifetime
+#: and same clearing as the caches above: built once per read operation, gone
+#: when it closes. The story-unit map (`story_quality._story_units`) joins this
+#: contract because it is a whole-corpus index rebuilt once per story — 19 times
+#: in one quality hook, ~14.5ms each (E-285).
+_EXTRA_CACHES: dict[str, dict] = {}
+
+
+def batch_cache(name: str) -> dict:
+    """A dict for a derived index, valid for THIS read operation only.
+
+    Inside a batch every call returns the SAME dict, cleared when the outermost
+    batch closes — so a writer that never batches can never read a stale index,
+    the rule this module's every other cache follows. Outside a batch every call
+    returns a FRESH empty dict: a caller that stores into it pays for a rebuild
+    on its next call, which is exactly right when the tree may have changed.
+    """
+    if _BATCH["depth"] == 0:
+        return {}
+    with _CACHE_LOCK:
+        return _EXTRA_CACHES.setdefault(name, {})
+
 
 def record_walk_cache() -> dict | None:
     """The record-walk cache of the CURRENT read operation, or None.
@@ -202,6 +224,7 @@ def _batch_cm(expect: int | None = None):
             # the next one, so the snapshot never outlives the operation.
             _WALK_CACHE.clear()
             _FIELDS_CACHE.clear()
+            _EXTRA_CACHES.clear()
 
 
 def _cached(cache: dict, key, producer):
@@ -1052,6 +1075,7 @@ def reset_cache() -> None:
     # Every per-process cache, as the name says: a walk taken before a record
     # was written must not answer a lookup taken after it.
     _WALK_CACHE.clear()
+    _EXTRA_CACHES.clear()
     # The glob memo is keyed on the pattern alone, so it never holds a stale answer about
     # the code state — it is cleared here only so this function remains what its name says
     # (every per-process cache), which is what tests rely on to count hits.
