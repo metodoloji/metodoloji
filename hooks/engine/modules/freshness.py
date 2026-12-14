@@ -674,7 +674,22 @@ def read_fields(record_file: pathlib.Path) -> dict:
 
 
 def record_scope(root: str, run_key: str) -> str:
-    """The claim's own Code Scope ('' when the key names no readable record)."""
+    """The claim's own Code Scope ('' when the key names no readable record).
+
+    Memoised inside a batch: `annotate` asks it once for the derived witness and
+    once for the matcher, and `annotate_many` asks it again to name the git
+    question, so one claim was answered 3-4 times per row (E-292). The value is
+    a function of `read_fields`, which the batch already freezes (E-282), so the
+    second answer is the first answer by construction — and outside a batch the
+    tree may have moved, so nothing is remembered.
+    """
+    if _BATCH["depth"] == 0:
+        return _record_scope(root, run_key)
+    return _cached(batch_cache("record_scope"), (str(root), str(run_key)),
+                   lambda: _record_scope(root, run_key))
+
+
+def _record_scope(root: str, run_key: str) -> str:
     rec = record_path(root, run_key)
     if rec is None:
         return ""
@@ -806,7 +821,22 @@ def derived_witness(root: str, run_key: str) -> dict | None:
     The record that carries the claim is dated to the commit that last touched
     it — the retrospective form of "date every recorded decision to a commit".
     None when the key resolves to no record (no anchor exists at all).
+
+    Memoised inside a batch (E-292). The row derives the SAME anchor twice per
+    claim — once to name the git question (`_ask_for`) and once to decide the
+    verdict (`_annotate`) — and 528 derivations for 264 claims was 315ms of a
+    1,014ms row. Both call this owner rather than one of them re-deriving, which
+    is the rule (E-160); sharing its answer does not make either a second reader.
+    The returned dict is read-only for the caller: it is the same object inside
+    one operation.
     """
+    if _BATCH["depth"] == 0:
+        return _derived_witness(root, run_key)
+    return _cached(batch_cache("derived_witness"), (str(root), str(run_key)),
+                   lambda: _derived_witness(root, run_key))
+
+
+def _derived_witness(root: str, run_key: str) -> dict | None:
     rec = record_path(root, run_key)
     if rec is None:
         return None
