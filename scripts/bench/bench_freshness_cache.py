@@ -24,6 +24,15 @@ shipped scan to reach the parser exactly as many times as there are DISTINCT
 patterns. That is deterministic: 94,014 lookups over 780 patterns must compile 780
 regexes, no matter how long git takes.
 
+E-290 narrowed the population, not the invariant: `freshness.scope_matches` now
+answers a literal scope entry (no `*`, no `?`) by comparison, so the parser only
+ever sees GLOB entries — 483 lookups over 15 glob patterns on 2026-12-13 instead
+of 13,121 over 860. `distinct` is still read from the parser itself, so the
+equality is over exactly the set that can reach it, and the pre-fix arm still
+parses once per lookup (483 vs 15). The literal entries carry their own
+"looked up once per distinct pattern" claim, measured in
+`bench_literal_scope_match`.
+
 E-280: the first version of that sentence had a second half — "a shipped scan may not
 be slower than the pre-fix scan" — implemented as `after_s <= base_s` on the two whole
 scans. That is the SAME mistake E-133 made, one level down: 5-7 s of a scan is git

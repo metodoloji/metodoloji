@@ -534,13 +534,62 @@ def compiled_glob(pattern: str) -> "re.Pattern[str]":
     return re.compile(glob_to_regex(pattern), re.IGNORECASE)
 
 
+@functools.lru_cache(maxsize=GLOB_CACHE_SIZE)
+def is_literal_pattern(pattern: str) -> bool:
+    """True when a scope entry names exactly ONE path — no `*`, no `?`.
+
+    `[` is NOT a metacharacter here: `glob_to_regex` escapes it, so a filename
+    with brackets is a literal path and this must agree with the owner that
+    decides what a pattern means (E-290).
+
+    The corpus speaks mostly literal file paths — 845 of 860 distinct scope
+    entries on 2026-12-13 — so a matcher that compiles every entry paid 845
+    regex compilations (65ms, measured) to answer exact string comparisons.
+    """
+    return "*" not in pattern and "?" not in pattern
+
+
+def _literal_matches(pattern: str, target: str) -> bool | None:
+    """The regex owner's answer for a literal pattern, without the regex.
+
+    None means "this pair is not safely answerable by comparison": any
+    non-ASCII character on either side defers to `compiled_glob`. That is not
+    caution for its own sake — `re.IGNORECASE` folds `İ`/`i` and `ı`/`I` pairs
+    that `str.lower()` does not, so a comparison there would FORK the matcher's
+    semantics. ASCII-only pairs agree with `re.IGNORECASE` on every one of 60k
+    random pairs (the bench pins this), so those are answered directly.
+    """
+    if not (pattern.isascii() and target.isascii()):
+        return None
+    # `glob_to_regex` normalizes a pattern's backslashes; the TARGET is compared
+    # raw, exactly as the regex does.
+    return target.lower() == pattern.replace("\\", "/").lower()
+
+
 def scope_matches(scope: str, target: str) -> bool:
-    """True when the scope value covers a project-relative path."""
+    """True when the scope value covers a project-relative path.
+
+    A literal entry is answered by comparison, a glob by its compiled form. The
+    two branches are one matcher: `_literal_matches` returns the regex owner's
+    answer whenever comparison is provably equivalent, and None (defer) when it
+    is not, so no caller can observe a second set of semantics (E-290).
+    """
     if not scope or not target:
         return False
     target = _strip_dot_prefix(target)
-    return any(compiled_glob(pat).fullmatch(target)
-               for pat in parse_scope(scope))
+    for pat in parse_scope(scope):
+        if is_literal_pattern(pat):
+            answer = _literal_matches(pat, target)
+            if answer is None:
+                if compiled_glob(pat).fullmatch(target):
+                    return True
+                continue
+            if answer:
+                return True
+            continue
+        if compiled_glob(pat).fullmatch(target):
+            return True
+    return False
 
 
 def scope_digest(scope: str) -> str:
@@ -1121,3 +1170,4 @@ def reset_cache() -> None:
     # ...and the compiled form it feeds (E-287), so a test counting compiles
     # starts from the same place a test counting parses does.
     compiled_glob.cache_clear()
+    is_literal_pattern.cache_clear()

@@ -1,0 +1,8 @@
+{"check": "a literal-only scope compiles nothing and matches itself", "ok": true, "detail": "compiled=0 matched=True", "impl": "product"}
+{"check": "a mixed scope compiles exactly its glob entries", "ok": true, "detail": "compiled=2 for 3 literal + 2 glob entries", "impl": "product"}
+{"check": "a literal names exactly one path, never a child path", "ok": true, "detail": "child_match=False self_match=True", "impl": "product"}
+{"check": "an ASCII literal matches case-insensitively", "ok": true, "detail": "upper=True lower=True oracle=True", "impl": "product"}
+{"check": "a non-ASCII pair defers to the regex owner", "ok": true, "detail": "İ_match=True oracle=True plain=True", "impl": "product"}
+{"check": "globs keep their meaning for `*`, `**` and `?`", "ok": true, "detail": "*=(True,False) **=True ?=(True,False)", "impl": "product"}
+{"check": "parity with the pre-fix rule over the tree's pattern space", "ok": true, "detail": "863 pattern(s) x 302 target(s) = 260626 pair(s), 0 difference(s)", "impl": "product"}
+{"check": "`is_literal_pattern` follows the pattern language", "ok": true, "detail": "6 case(s), wrong=[]", "impl": "product"}

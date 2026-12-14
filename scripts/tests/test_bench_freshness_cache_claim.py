@@ -55,7 +55,11 @@ def test_the_counted_arm_sees_every_lookup_and_the_real_distinct_set():
     fr, guard = bench._engine()
     elapsed, lookups, distinct = bench._counted_scan(guard, fr, fr.glob_to_regex)
     assert lookups > distinct > 0, (lookups, distinct)
-    assert lookups > 1000, "the corpus must produce real lookup volume to measure"
+    # The population is the GLOB entries only (E-290: a literal scope entry is
+    # matched by comparison, so it never reaches the parser). 483 glob tests over
+    # 15 distinct globs on 2026-12-13 — still 30 repeats per pattern, which is
+    # what makes the memo's equality non-vacuous.
+    assert lookups > distinct * 10, "the corpus must repeat its patterns to measure"
     assert elapsed >= 0
 
 
@@ -98,10 +102,15 @@ def test_a_mid_scan_cache_clear_would_be_caught():
     _real_reset = fr.reset_cache
     fr.reset_cache = lambda: memo.cache_clear()  # type: ignore[assignment]
     lookups = {"n": 0}
+    # The clear interval is derived from the population, not a constant: a fixed
+    # 2000 never fired once the parser's population narrowed to the glob entries
+    # (E-290: 483 lookups, 15 distinct globs), and a probe that never triggers
+    # its own defect passes for the wrong reason.
+    step = max(2, distinct // 4)
 
     def clearing(pattern: str):
         lookups["n"] += 1
-        if lookups["n"] % 2000 == 0:
+        if lookups["n"] % step == 0:
             memo.cache_clear()
         return memo(pattern)
 
