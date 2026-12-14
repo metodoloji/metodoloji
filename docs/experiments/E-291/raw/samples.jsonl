@@ -1,0 +1,8 @@
+{"check": "the three readers delegate to one owner", "ok": true, "detail": "5 delegation(s), not delegating=[]", "impl": "product"}
+{"check": "the shared dialect is byte-identical to the pre-fix reference", "ok": true, "detail": "868 corpus entr(y/ies), 0 source difference(s)", "impl": "product"}
+{"check": "`./` on the entry names the same file for both scope readers", "ok": true, "detail": "4 pair(s), refused by a reader=[]", "impl": "product"}
+{"check": "a literal-only scope in the gate compiles no pattern", "ok": true, "detail": "compiled=0 evaluated=0 matched=True", "impl": "product"}
+{"check": "the gate compiles one pattern per distinct glob", "ok": true, "detail": "compiled=15 distinct_globs=15 evaluations=14383 files=1426 covered=952", "impl": "product"}
+{"check": "the gate answers every tracked file as the pre-fix rule did", "ok": true, "detail": "868 entries x 1426 files = 1237768 pair(s), 0 difference(s)", "impl": "product"}
+{"check": "a non-ASCII pair keeps the compiled owner's answer", "ok": true, "detail": "İ_match=True oracle=True plain=True", "impl": "product"}
+{"check": "case policy is named: a scope is insensitive, a plan literal exact", "ok": true, "detail": "scope_insensitive=True plan_exact=True", "impl": "product"}

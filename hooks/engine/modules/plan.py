@@ -31,6 +31,8 @@ import re
 import sys
 from functools import lru_cache
 
+from . import scopeglob
+
 # --- Record plan section parsing ----------------------------------------------
 #
 #   ## Implementation Plan (GRP)
@@ -88,20 +90,11 @@ FINAL_PLAN_FIELD = "- **Final Plan Hash:**"
 AMEND_TOKEN_PREFIX = "AMEND-OK-"
 
 
-def _strip_dot_prefix(path: str) -> str:
-    """Remove a leading './' REPEATEDLY — and nothing else.
-
-    `str.lstrip("./")` strips any leading run of '.' and '/' characters, so it
-    eats the dot of a dot-directory: '.github/workflows/ci.yml' became
-    'github/workflows/ci.yml' while the pattern kept its dot, and the two could
-    never match. Every dot-directory (.github/, .githooks/, .devcontainer/,
-    .vscode/) was therefore impossible to cover with a scope — including an
-    exact, fully spelled path.
-    """
-    p = (path or "").replace("\\", "/")
-    while p.startswith("./"):
-        p = p[2:]
-    return p
+#: `scopeglob.normalize` is the one owner of "which spellings name the same
+#: file" (E-291). The plan layer used to carry its own copy, and it normalized
+#: the target but not the pattern — so a plan written `./src/a.py` named the file
+#: for one reader and not for the other.
+_strip_dot_prefix = scopeglob.normalize
 
 
 def plan_section(text: str) -> str:
@@ -159,33 +152,14 @@ def parse_plan_fields(text: str) -> dict:
 # underneath; the plan only narrows precedence, it never widens the scope).
 
 def _glob_to_regex(pattern: str) -> str:
-    """Same glob dialect as run_experiment.glob_to_regex (* segment, ** depth,
-    ? char) — kept local so the engine never imports the gate module."""
-    pat = pattern.replace("\\", "/")
-    out = ["^"]
-    i, n = 0, len(pat)
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if i + 1 < n and pat[i + 1] == "*":
-                if i + 2 < n and pat[i + 2] == "/":
-                    out.append("(?:[^/]*/)*")
-                    i += 3
-                else:
-                    out.append(".*")
-                    i += 2
-            else:
-                out.append("[^/]*")
-                i += 1
-            continue
-        if c == "?":
-            out.append("[^/]")
-            i += 1
-            continue
-        out.append(re.escape(c))
-        i += 1
-    out.append("$")
-    return "".join(out)
+    """The plan layer's name for the ONE glob dialect (`scopeglob.glob_to_regex`).
+
+    It used to be a copy — "kept local so the engine never imports the gate
+    module" — and the copies drifted (E-291). The dialect is not the gate's
+    either: it lives in `modules.scopeglob`, which is a leaf (re + functools),
+    so a local copy was never sparing an import, only forking a definition.
+    """
+    return scopeglob.glob_to_regex(pattern)
 
 
 # Guard hot path: the plan is compiled once per (record, mtime, size) and

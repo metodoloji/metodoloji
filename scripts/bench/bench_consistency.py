@@ -97,6 +97,7 @@ ENGINE_MODULES = (
     "hooks/engine/modules/quality_gate.py",
     "hooks/engine/modules/record_chain_gate.py",
     "hooks/engine/modules/scope_gate.py",
+    "hooks/engine/modules/scopeglob.py",
     "hooks/engine/modules/state.py",
     "hooks/engine/modules/stop.py",
     "hooks/engine/modules/story_records.py",

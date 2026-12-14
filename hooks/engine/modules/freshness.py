@@ -48,6 +48,7 @@ import threading
 import time
 from contextlib import contextmanager
 
+from . import scopeglob
 from .state import (RECORD_SCAN_ROOTS, canonical_record_id, record_files,
                     record_id_of_stem, record_scan_files)
 
@@ -165,20 +166,11 @@ _FIELD_RE = re.compile(r"^\s*-\s*\*\*([^*]+):\*\*\s*(.*)$")
 
 
 # --- git access (bounded, fail-open) ------------------------------------------
-def _strip_dot_prefix(path: str) -> str:
-    """Remove a leading './' REPEATEDLY — and nothing else.
-
-    `str.lstrip("./")` strips any leading run of '.' and '/' characters, so it
-    eats the dot of a dot-directory: '.github/workflows/ci.yml' became
-    'github/workflows/ci.yml' while the pattern kept its dot, and the two could
-    never match. Every dot-directory (.github/, .githooks/, .devcontainer/,
-    .vscode/) was therefore impossible to cover with a scope — including an
-    exact, fully spelled path.
-    """
-    p = (path or "").replace("\\", "/")
-    while p.startswith("./"):
-        p = p[2:]
-    return p
+#: Path spelling is not this module's question: `scopeglob.normalize` is the one
+#: owner of "which spellings name the same file", and it normalizes the ENTRY as
+#: well as the target (E-291). This name stays because the read path and its
+#: tests call it.
+_strip_dot_prefix = scopeglob.normalize
 
 
 def _git(root: str, *args: str) -> str | None:
@@ -483,42 +475,14 @@ GLOB_CACHE_SIZE = 4096
 
 @functools.lru_cache(maxsize=GLOB_CACHE_SIZE)
 def glob_to_regex(pattern: str) -> str:
-    """Convert a scope glob to a regex.
+    """The compiled-source of one scope entry — `scopeglob`'s dialect, memoised.
 
-    Semantics mirror the gate's own matcher (``run_experiment.glob_to_regex``,
-    the single source): `*` one path segment, `**` any depth, `?` one char.
-    A parity test pins the two implementations — this copy exists so the read
-    path never pays a gate import, not to define new semantics.
-
-    Memoised on the pattern alone: the function is pure (no state, no I/O), so a cached
-    answer is identical to a recomputed one by construction, and the parity test keeps
-    holding. Callers must not mutate the returned string — it is shared.
+    The dialect itself lives in `modules.scopeglob` (E-291), shared with the gate
+    and the plan layer. This wrapper exists so the read path keeps its own memo
+    and its own cost counter: the benches that measure "one parse per distinct
+    pattern" read THIS cache's misses, not the shared module's.
     """
-    pat = pattern.replace("\\", "/")
-    out = ["^"]
-    i, n = 0, len(pat)
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if i + 1 < n and pat[i + 1] == "*":
-                if i + 2 < n and pat[i + 2] == "/":
-                    out.append("(?:[^/]*/)*")
-                    i += 3
-                else:
-                    out.append(".*")
-                    i += 2
-            else:
-                out.append("[^/]*")
-                i += 1
-            continue
-        if c == "?":
-            out.append("[^/]")
-            i += 1
-            continue
-        out.append(re.escape(c))
-        i += 1
-    out.append("$")
-    return "".join(out)
+    return scopeglob.glob_to_regex(pattern)
 
 
 @functools.lru_cache(maxsize=GLOB_CACHE_SIZE)
@@ -534,62 +498,26 @@ def compiled_glob(pattern: str) -> "re.Pattern[str]":
     return re.compile(glob_to_regex(pattern), re.IGNORECASE)
 
 
-@functools.lru_cache(maxsize=GLOB_CACHE_SIZE)
-def is_literal_pattern(pattern: str) -> bool:
-    """True when a scope entry names exactly ONE path — no `*`, no `?`.
-
-    `[` is NOT a metacharacter here: `glob_to_regex` escapes it, so a filename
-    with brackets is a literal path and this must agree with the owner that
-    decides what a pattern means (E-290).
-
-    The corpus speaks mostly literal file paths — 845 of 860 distinct scope
-    entries on 2026-12-13 — so a matcher that compiles every entry paid 845
-    regex compilations (65ms, measured) to answer exact string comparisons.
-    """
-    return "*" not in pattern and "?" not in pattern
-
-
-def _literal_matches(pattern: str, target: str) -> bool | None:
-    """The regex owner's answer for a literal pattern, without the regex.
-
-    None means "this pair is not safely answerable by comparison": any
-    non-ASCII character on either side defers to `compiled_glob`. That is not
-    caution for its own sake — `re.IGNORECASE` folds `İ`/`i` and `ı`/`I` pairs
-    that `str.lower()` does not, so a comparison there would FORK the matcher's
-    semantics. ASCII-only pairs agree with `re.IGNORECASE` on every one of 60k
-    random pairs (the bench pins this), so those are answered directly.
-    """
-    if not (pattern.isascii() and target.isascii()):
-        return None
-    # `glob_to_regex` normalizes a pattern's backslashes; the TARGET is compared
-    # raw, exactly as the regex does.
-    return target.lower() == pattern.replace("\\", "/").lower()
+#: Literal-vs-glob and the ASCII guard belong to the shared owner (E-290/E-291);
+#: this name stays because the freshness benches count THIS memo's misses.
+is_literal_pattern = scopeglob.is_literal
+_literal_matches = scopeglob.literal_matches
 
 
 def scope_matches(scope: str, target: str) -> bool:
     """True when the scope value covers a project-relative path.
 
-    A literal entry is answered by comparison, a glob by its compiled form. The
-    two branches are one matcher: `_literal_matches` returns the regex owner's
-    answer whenever comparison is provably equivalent, and None (defer) when it
-    is not, so no caller can observe a second set of semantics (E-290).
+    A literal entry is answered by comparison, a glob by its compiled form, and
+    both sides are normalized (E-291: the entry carries `./` as often as the
+    target does). `scopeglob.matches` is the one answer; this function is the
+    freshness plane's call into it, with its own memo supplied so the compile
+    counters keep measuring this surface.
     """
     if not scope or not target:
         return False
-    target = _strip_dot_prefix(target)
-    for pat in parse_scope(scope):
-        if is_literal_pattern(pat):
-            answer = _literal_matches(pat, target)
-            if answer is None:
-                if compiled_glob(pat).fullmatch(target):
-                    return True
-                continue
-            if answer:
-                return True
-            continue
-        if compiled_glob(pat).fullmatch(target):
-            return True
-    return False
+    return scopeglob.scope_matches(
+        scopeglob.normalize_entries(scope, parse_scope), target,
+        compiled_fn=compiled_glob, case_sensitive=False)
 
 
 def scope_digest(scope: str) -> str:
@@ -1171,3 +1099,11 @@ def reset_cache() -> None:
     # starts from the same place a test counting parses does.
     compiled_glob.cache_clear()
     is_literal_pattern.cache_clear()
+    # The shared owner's memos (E-291): normalization, literal classification
+    # and folding are pure, but a test counting compiles must start from the
+    # same place, and a caller that changed a scope mid-process must not be
+    # answered from the old entries.
+    scopeglob.normalize_entries.cache_clear()
+    scopeglob.is_literal.cache_clear()
+    scopeglob.folded.cache_clear()
+    scopeglob.compiled.cache_clear()

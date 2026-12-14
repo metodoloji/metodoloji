@@ -67,6 +67,10 @@ try:
     from modules import plan as _plan  # noqa: E402
 except Exception:  # pragma: no cover - standalone installs without the engine
     _plan = None
+try:
+    from modules import scopeglob as _scopeglob  # noqa: E402
+except Exception:  # pragma: no cover - standalone installs without the engine
+    _scopeglob = None
 
 OPS = {">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b, "==": lambda a, b: a == b,
        ">": lambda a, b: a > b, "<": lambda a, b: a < b}
@@ -325,10 +329,23 @@ def _compiled_glob(pattern: str) -> "re.Pattern[str]":
 def glob_to_regex(pattern: str) -> str:
     """Convert a scope glob to a regex. Semantics:
       '*'  -> one path segment, '**' -> any depth (incl. zero), '?' -> one char.
-    Backslashes are normalized to forward slashes first.
+    Backslashes and a leading './' are normalized first.
 
     Memoised by `_glob_regex` (see GLOB_CACHE_SIZE) — this function stays the
-    uncached reference the parity test compares against.
+    uncached reference the parity test compares against. Since E-291 the dialect
+    itself is `modules.scopeglob.glob_to_regex`, shared with the freshness plane
+    and the plan layer instead of copied by each; this name remains the gate's
+    entry point.
+    """
+    return _scopeglob.glob_to_regex(pattern)
+
+
+def _glob_to_regex_reference(pattern: str) -> str:
+    """The dialect as this module wrote it before E-291 — the parity oracle.
+
+    Kept verbatim (and uncached) so the parity tests can prove the shared owner
+    produces byte-identical regex sources for every pattern in the corpus. It is
+    never on the product path.
     """
     pat = pattern.replace("\\", "/")
     out = ["^"]
@@ -357,31 +374,27 @@ def glob_to_regex(pattern: str) -> str:
     return "".join(out)
 
 
-def _strip_dot_prefix(path: str) -> str:
-    """Remove a leading './' REPEATEDLY — and nothing else.
-
-    `str.lstrip("./")` strips any leading run of '.' and '/' characters, so it
-    eats the dot of a dot-directory: '.github/workflows/ci.yml' became
-    'github/workflows/ci.yml' while the pattern kept its dot, and the two could
-    never match. Every dot-directory (.github/, .githooks/, .devcontainer/,
-    .vscode/) was therefore impossible to cover with a scope — including an
-    exact, fully spelled path.
-    """
-    p = (path or "").replace("\\", "/")
-    while p.startswith("./"):
-        p = p[2:]
-    return p
+#: Path spelling belongs to `scopeglob.normalize` (E-291), which normalizes BOTH
+#: sides of every comparison. This name stays because the gate's readers and its
+#: tests call it.
+_strip_dot_prefix = _scopeglob.normalize
 
 
 def scope_matches(scope: str, target: str) -> bool:
-    """True if the record's 'Code Scope' covers the target file path (project-relative)."""
+    """True if the record's 'Code Scope' covers the target file path (project-relative).
+
+    One answer, from the shared owner (E-291): a literal entry is compared, a glob
+    is compiled, and `./` on either side is the same path. The gate supplies its
+    own memoised compile so its cost counters keep measuring this surface — which
+    is how the literal fast path is visible at all: before it, this function
+    compiled 847 regexes and evaluated 1.81M of them to answer string equality
+    over the live corpus (E-291).
+    """
     if not scope or not target:
         return False
-    target = _strip_dot_prefix(target)
-    for pat in _scope_patterns(scope):
-        if _compiled_glob(_strip_dot_prefix(pat)).fullmatch(target):
-            return True
-    return False
+    return _scopeglob.scope_matches(
+        _scopeglob.normalize_entries(scope, _scope_patterns), target,
+        compiled_fn=_compiled_glob, case_sensitive=False)
 
 
 def record_scope(record_path: str) -> str:

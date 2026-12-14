@@ -62,7 +62,27 @@ def test_leading_dot_slash_still_strips():
 
 
 def test_hook_modules_use_the_same_rule():
-    """plan.py and freshness.py carried the same misuse; they must agree."""
+    """plan.py and freshness.py used to carry their own copies of the strip rule.
+
+    E-291 moved the rule to one owner (`modules.scopeglob`), because the copies
+    had already drifted: both normalized the TARGET and neither normalized the
+    ENTRY, so a plan or a scope written `./src/a.py` named a file for the gate
+    and named nothing for them. The assertion is therefore about delegation and
+    behaviour, not about how many times a name appears:
+
+      * no module re-implements the character-set strip;
+      * every module's strip IS the shared owner's function;
+      * they agree, in practice, that `./x` and `x` are the same path.
+    """
+    import sys
+
+    engine = PLUGIN / "hooks" / "engine"
+    if str(engine) not in sys.path:
+        sys.path.insert(0, str(engine))
+    from modules import freshness as fr
+    from modules import plan as plan_mod
+    from modules import scopeglob
+
     for rel in (("hooks", "engine", "modules", "plan.py"),
                 ("hooks", "engine", "modules", "freshness.py")):
         text = (PLUGIN.joinpath(*rel)).read_text(encoding="utf-8")
@@ -72,8 +92,16 @@ def test_hook_modules_use_the_same_rule():
                        'entry.lstrip("./")',
                        't.lstrip("./")'):
             assert misuse not in text, f"{'/'.join(rel)} still strips a character set"
-        assert text.count("_strip_dot_prefix") >= 2, (
-            f"{'/'.join(rel)} introduces or uses no shared strip rule")
+        assert "scopeglob" in text, (
+            f"{'/'.join(rel)} neither owns nor delegates the shared strip rule")
+
+    assert plan_mod._strip_dot_prefix is scopeglob.normalize
+    assert fr._strip_dot_prefix is scopeglob.normalize
+
+    for target in ("src/a.py", "./src/a.py", "././src/a.py"):
+        assert fr.scope_matches("./src/**", target) is True, target
+        assert fr.scope_matches("src/**", target) is True, target
+
 
 # --- the matcher's memo ------------------------------------------------------
 # The gate's matcher is what `check-plugin.sh` §3b and the guard call: §3b runs
