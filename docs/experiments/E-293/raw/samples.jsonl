@@ -1,0 +1,8 @@
+{"check": "a `./`-spelled scope answers the same both ways", "ok": true, "detail": "warm=STALE cold=STALE changed=['src/a.py']", "impl": "product"}
+{"check": "a healthy claim grouped with a non-repo-relative entry still answers", "ok": true, "detail": "warm=STALE cold=STALE changed=['src/b.py']", "impl": "product"}
+{"check": "the claim with the non-repo-relative entry answers the same both ways", "ok": true, "detail": "warm=CURRENT cold=CURRENT", "impl": "product"}
+{"check": "`_scope_pathspec` emits the owner's spelling", "ok": true, "detail": "'./src/a.py' -> ['src/a.py']; '/src/a.py' -> []", "impl": "product"}
+{"check": "a wildcard scope answers the same both ways", "ok": true, "detail": "warm=STALE cold=STALE pathspec=['src']", "impl": "product"}
+{"check": "a claim with no Code Scope answers the same both ways", "ok": true, "detail": "warm=CURRENT cold=CURRENT", "impl": "product"}
+{"check": "an uncommitted in-scope edit answers the same both ways", "ok": true, "detail": "warm=STALE cold=STALE changed=['src/b.py']", "impl": "product"}
+{"check": "the live corpus: every warm answer equals its cold answer", "ok": true, "detail": "287 claim(s), 0 difference(s)", "impl": "product"}

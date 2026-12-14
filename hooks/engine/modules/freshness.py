@@ -315,10 +315,27 @@ def _scope_pathspec(scope: str) -> list[str]:
     Why this exists at all (E-134): the diff price was set by repository size rather than
     by the claim under test. One record scoping `hooks/engine` paid 0.90s for 1,794 paths
     to learn about 44, against 0.019s for the same question restricted to that directory.
+
+    The spelling is `scopeglob.normalize`'s, not a fourth copy (E-293). This function
+    used to forward-slash the entry and stop there, so `./src/x.py` became the pathspec
+    `./src/x.py`; git answers such a pathspec with the normalized name `src/x.py`, and
+    `_pathspec_covers` then compared that name against the raw entry and refused it. The
+    grouped prefetch threw the changed file away and the claim read CURRENT, while the
+    SAME question asked directly read STALE — the answer depended on whether a prefetch
+    happened (measured on a two-commit fixture, 2026-12-14).
+
+    An entry that is not repo-relative (`/src/x.py`, `../src/x.py`) is skipped rather
+    than handed to git: git refuses such a pathspec with a fatal error, which emptied the
+    WHOLE group's diff and made every claim sharing that witness commit read UNKNOWN.
+    Skipping only WIDENS the question (the exact scope filter still runs afterwards), and
+    the matcher already says such an entry covers nothing, so the answer is the one the
+    scope means. One record's spelling cannot silence its neighbours.
     """
     prefixes = []
     for pattern in parse_scope(scope or ""):
-        cleaned = pattern.replace("\\", "/")
+        cleaned = scopeglob.normalize(pattern)
+        if cleaned.startswith("/") or ".." in cleaned.split("/"):
+            continue
         stop = len(cleaned)
         for wildcard in "*?[":
             index = cleaned.find(wildcard)
@@ -399,7 +416,10 @@ def prefetch_changes(root: str, asks) -> None:
     This is a PREFETCH, not a second reader: it only warms `_CHANGED_CACHE`,
     keyed exactly as `changed_since` looks, and every verdict is still produced
     by `annotate`. A group whose diff fails stores None for its records, which
-    is the same UNKNOWN `changed_since` would have answered.
+    is the same UNKNOWN `changed_since` would have answered — and the derivation
+    now refuses to put an entry git cannot accept into the question at all
+    (E-293), so one record's spelling cannot silence the claims it shares a
+    witness commit with.
     """
     if _BATCH["depth"] == 0:
         return
