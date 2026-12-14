@@ -1,0 +1,8 @@
+{"check": "one row derives each claim's anchor exactly once", "ok": true, "detail": "286 last-touch read(s) for 286 claim(s)", "impl": "product"}
+{"check": "one row digests each anchored claim's scope exactly once", "ok": true, "detail": "285 scope digest(s) for 285 anchored claim(s) of 286", "impl": "product"}
+{"check": "one row parses each record at most twice", "ok": true, "detail": "572 parse(s) for 286 claim(s) = 2.00 per claim", "impl": "product"}
+{"check": "inside one batch, asking the same claim twice derives once", "ok": true, "detail": "1 derivation(s) for the same claim asked twice", "impl": "product"}
+{"check": "outside a batch, two asks derive twice", "ok": true, "detail": "2 derivation(s) outside a batch (expected 2)", "impl": "product"}
+{"check": "the memo does not outlive its batch", "ok": true, "detail": "2 derivation(s): one inside the batch, one after it", "impl": "product"}
+{"check": "one batch asking N distinct claims derives N anchors", "ok": true, "detail": "3 derivation(s) for 3 distinct claim(s)", "impl": "product"}
+{"check": "every verdict inside a batch equals the verdict outside one", "ok": true, "detail": "286 claim(s), 0 verdict difference(s)", "impl": "product"}

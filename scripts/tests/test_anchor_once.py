@@ -59,10 +59,15 @@ def _row(root, keys):
 def test_one_row_derives_each_claim_once(monkeypatch):
     keys = _claims(PLUGIN)
     assert keys, "the corpus must contribute claims"
+    # An uncommitted record is honestly unanchored until it is committed: it has
+    # no commit to date it to, so it contributes no scope digest. The expectation
+    # is derived from what the tree anchors, never from the file count.
+    anchored = [key for key in keys if fr.derived_witness(str(PLUGIN), key)]
+    assert anchored, "the corpus must anchor at least one claim"
     fr.reset_cache()
     with _Spy("scope_digest") as spy:
         _row(PLUGIN, keys)
-    assert spy.calls == len(keys), (spy.calls, len(keys))
+    assert spy.calls == len(anchored), (spy.calls, len(anchored), len(keys))
 
 
 def test_distinct_claims_do_not_share_one_anchor(monkeypatch):
