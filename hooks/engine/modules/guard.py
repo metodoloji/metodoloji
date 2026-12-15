@@ -799,27 +799,43 @@ def _cited_experiment_problem(ref: str, root: str) -> str:
                 f"one file before it can back an acceptance criterion")
     path = matches[0]
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        # The SAME cached read the chain reader uses (E-301): the gate asks this
+        # question once per AC reference — 73 reads over 32 distinct records in
+        # one story check — and every repeat used to hit the disk again for text
+        # that `_chain_text` already holds, keyed by (path, mtime_ns, size).
+        text = _chain_text(path)
     except OSError as exc:
         return f"{ref} is unreadable ({exc.__class__.__name__}), so it backs nothing"
+    label = _inert_experiment_label(text)
+    if not label:
+        return ""
+    return (
+        f"AC cites {ref}, but that record is {label} — an experiment that decided "
+        f"nothing cannot back an acceptance criterion. Cite one that decided, or "
+        f"rewrite the criterion so a test can decide it"
+    )
+
+
+@lru_cache(maxsize=256)
+def _inert_experiment_label(text: str) -> str:
+    """Why a record cannot back an AC: "rejected"/"refused"/"withdrawn"/…, or "".
+
+    The two field reads below are pure in the text, and one story check asks
+    them once per AC reference over a handful of records (E-301): parsed once
+    per text. Name the field that actually made the record inert — a rejected
+    record whose Status still reads "completed" is the common shape, and
+    reporting the benign status would send the reader looking for a problem that
+    is not there.
+    """
     m_status = re.search(r"^-\s*\*\*Status:\*\*\s*([^\n]+)", text, re.M)
     status = ""
     if m_status:
         status = m_status.group(1).strip().split()[0].strip("—-,.:;").lower()
     m_decision = re.search(r"^-\s*\*\*Decision:\*\*\s*([A-Za-z]+)", text, re.M)
     decision = m_decision.group(1).strip().upper() if m_decision else ""
-    inert = status in _INERT_EXPERIMENT_STATUSES or decision in ("REJECTED", "REFUSED")
-    if not inert:
+    if status not in _INERT_EXPERIMENT_STATUSES and decision not in ("REJECTED", "REFUSED"):
         return ""
-    # Name the field that actually made the record inert. A rejected record whose
-    # Status still reads "completed" is the common shape, and reporting the
-    # benign status would send the reader looking for a problem that is not there.
-    label = decision.lower() if decision in ("REJECTED", "REFUSED") else (status or "inert")
-    return (
-        f"AC cites {ref}, but that record is {label} — an experiment that decided "
-        f"nothing cannot back an acceptance criterion. Cite one that decided, or "
-        f"rewrite the criterion so a test can decide it"
-    )
+    return decision.lower() if decision in ("REJECTED", "REFUSED") else (status or "inert")
 
 def _dangling_test_problem(content: str, root: str) -> str:
     """A cited Test must name a test that exists, or it backs nothing.

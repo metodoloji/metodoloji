@@ -1,0 +1,8 @@
+{"check": "an active record answers empty and repeated asks agree", "ok": true, "detail": "answers=''/''", "impl": "product"}
+{"check": "four asks over one active record read the file once", "ok": true, "detail": "1 ask reads the file 1 time(s), 4 asks read it 1", "impl": "product"}
+{"check": "four asks over one active record run the field searches once", "ok": true, "detail": "1 ask runs 2 search(es), 4 asks run 2", "impl": "product"}
+{"check": "a withdrawn Status reads as withdrawn", "ok": true, "detail": "answer='AC cites E-911, but that record is withdrawn — an experiment that decided nothing cannot back an acceptance cr'", "impl": "product"}
+{"check": "a rejected Decision reads as rejected even with a benign Status", "ok": true, "detail": "answer='AC cites E-912, but that record is rejected — an experiment that decided nothing cannot back an acceptance cri'", "impl": "product"}
+{"check": "a refused Decision reads as refused", "ok": true, "detail": "answer='AC cites E-913, but that record is refused — an experiment that decided nothing cannot back an acceptance crit'", "impl": "product"}
+{"check": "an edited record answers with its new verdict", "ok": true, "detail": "before='' after='AC cites E-910, but that record is rejected — an experiment that decided nothing cannot back an acceptance cri'", "impl": "product"}
+{"check": "the live story corpus matches CONTROL_BASE's verdicts", "ok": true, "detail": "16 story verdict(s), 0 difference(s)", "impl": "product"}
