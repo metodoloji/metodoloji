@@ -1,0 +1,8 @@
+{"check": "a scope naming the OLD path reads STALE after a move", "ok": true, "detail": "verdict=STALE changed=['src/old.py'] warm=STALE", "impl": "product"}
+{"check": "a scope naming the NEW path reads STALE after the same move", "ok": true, "detail": "verdict=STALE changed=['src/new.py']", "impl": "product"}
+{"check": "the whole-tree answer names both sides of the move", "ok": true, "detail": "5 path(s); old=True new=True", "impl": "product"}
+{"check": "warm equals cold for a scopeless claim grouped with an old-path claim", "ok": true, "detail": "warm=STALE cold=STALE warm_changed=['src/old.py']", "impl": "product"}
+{"check": "a move the heuristic would not pair answers the same", "ok": true, "detail": "verdict=STALE changed=['src/heavy.py']", "impl": "product"}
+{"check": "a copy leaves the source CURRENT", "ok": true, "detail": "verdict=CURRENT changed=[]", "impl": "product"}
+{"check": "the pathspec ask and the whole-tree ask agree", "ok": true, "detail": "scoped=['src/old.py'] whole∩scope=['src/old.py']", "impl": "product"}
+{"check": "the live corpus: every warm answer equals its cold answer", "ok": true, "detail": "288 claim(s), 0 difference(s)", "impl": "product"}

@@ -54,6 +54,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+from _prefetch_args import diff_key
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 THRESHOLD = "freshness_row_prefetch_rate == 1.0"
@@ -144,10 +145,13 @@ def _instrument(fr):
 
 
 def _diff_key(args: tuple) -> tuple[str, tuple[str, ...]]:
-    """`git diff --name-only <commit>..HEAD -- <pathspec…>` -> (commit, pathspec)."""
-    commit = str(args[2]).split("..", 1)[0]
-    tail = tuple(args[4:]) if len(args) > 3 and args[3] == "--" else ()
-    return (commit, tail)
+    """The (commit, pathspec) a `git diff` argv asks about.
+
+    Derived from the tokens, not from their positions: a flag added to the ask
+    (`--no-renames`, E-294) moved every slot and this probe read the healthy tree
+    as broken. `_prefetch_args` is the one reader of that shape.
+    """
+    return diff_key(args)
 
 
 def _probe_tree(root: pathlib.Path) -> list[dict]:

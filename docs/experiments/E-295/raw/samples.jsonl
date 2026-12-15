@@ -1,0 +1,8 @@
+{"check": "a flag before the range does not change the commit", "ok": true, "detail": "6-token argv -> commit 'abc123' (positional reader says '--name-only')", "impl": "product"}
+{"check": "a flag before the range does not change the pathspec", "ok": true, "detail": "flagged argv -> pathspec ('src',) (positional reader says ())", "impl": "product"}
+{"check": "an argv with no `--` asks the whole tree", "ok": true, "detail": "bare argv -> pathspec () (expected the whole tree)", "impl": "product"}
+{"check": "`--` with several paths returns all of them, in order", "ok": true, "detail": "two paths -> ('src', 'docs')", "impl": "product"}
+{"check": "4-token and 6-token spellings of one question agree", "ok": true, "detail": "bare=('abc123', ()) flagged=('abc123', ())", "impl": "product"}
+{"check": "an argv naming no range answers nothing", "ok": true, "detail": "rangeless argv -> commit ''", "impl": "product"}
+{"check": "both benches read the argv through this one owner", "ok": true, "detail": "bench_freshness_row_prefetch.py: delegates; bench_freshness_commit_grouping.py: delegates", "impl": "product"}
+{"check": "the owner answers the live row's argvs correctly", "ok": true, "detail": "5 diff ask(s), 0 mismatch(es) between the argv's range and the reader's commit", "impl": "product"}

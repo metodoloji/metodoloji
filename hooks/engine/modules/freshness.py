@@ -371,10 +371,24 @@ def changed_since(root: str, commit: str, scope: str = "") -> list[str] | None:
     key = (str(root), commit, tuple(pathspec))
 
     def produce() -> list[str] | None:
+        # `--no-renames`: git's rename detection reports a moved file only under
+        # its DESTINATION, so a claim whose scope names the old path read CURRENT
+        # after the file it covers was moved away — the check E-052 exists to
+        # prevent, and it depended on the rename heuristic's similarity score
+        # (E-294). Without it a move is a deletion plus an addition, which is what
+        # it is from each path's own viewpoint, and both sides of the question
+        # (the pathspec ask and the whole-tree ask) then name the old path too.
+        # It is also cheaper: with no rename detection to run, the grouped
+        # prefetch of this repository's 84-commit row measured 592ms -> 532ms
+        # (three runs each, median). The row's own clock did not move measurably
+        # (1052ms -> 1082ms median), and that is stated rather than claimed
+        # (E-280).
         if pathspec:
-            out = _git(root, "diff", "--name-only", f"{commit}..HEAD", "--", *pathspec)
+            out = _git(root, "diff", "--no-renames", "--name-only",
+                       f"{commit}..HEAD", "--", *pathspec)
         else:
-            out = _git(root, "diff", "--name-only", f"{commit}..HEAD")
+            out = _git(root, "diff", "--no-renames", "--name-only",
+                       f"{commit}..HEAD")
         if out is None:
             # A commit that is not in this repo (a rewritten history, or a
             # different checkout) is not "no change": it is unanswerable.
@@ -438,7 +452,7 @@ def prefetch_changes(root: str, asks) -> None:
         # the union is the whole tree too, and only that ask gets everything.
         union = ([] if any(not spec for spec in specs)
                  else sorted({p for spec in specs for p in spec}))
-        args = ["diff", "--name-only", f"{commit}..HEAD"]
+        args = ["diff", "--no-renames", "--name-only", f"{commit}..HEAD"]
         if union:
             args += ["--", *union]
         out = _git(root, *args)

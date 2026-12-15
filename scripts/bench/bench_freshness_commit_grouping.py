@@ -57,6 +57,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import _prefetch_args as _args
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 THRESHOLD = "commit_grouping_rate == 1.0"
@@ -173,7 +174,12 @@ def _instrument(fr):
 
 
 def _diff_commit(args: tuple) -> str:
-    return str(args[2]).split("..", 1)[0]
+    """The witness commit a `git diff` argv asks about, read from its tokens.
+
+    Positional reading (`args[2]`) broke the moment a flag was added to the ask
+    (E-294): the probe then measured the command's spelling, not its question.
+    """
+    return _args.diff_commit(args)
 
 
 def _ask(fr, root: str, key: str):

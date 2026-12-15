@@ -90,7 +90,9 @@ def test_prefetch_asks_one_diff_per_commit_and_splits_exactly(tmp_path):
         fr.reset_cache()
     assert len(grouped_calls) == 1, \
         f"two records on one commit asked {len(grouped_calls)} diff(s)"
-    assert grouped_calls[0][2] == f"{witness}..HEAD"
+    assert f"{witness}..HEAD" in grouped_calls[0]
+    assert "--no-renames" in grouped_calls[0], \
+        "rename detection hides the old side of a move from a scope that names it"
     assert sorted(grouped["a"] or []) == sorted(ungrouped["a"] or []) == ["src/a.py"]
     assert sorted(grouped["b"] or []) == sorted(ungrouped["b"] or []) == []
 
