@@ -1,0 +1,9 @@
+{"check": "_names_in repeated asks answer the same", "ok": true, "detail": "names=['qr-901', 's-901', 's-902-title', 's-903']", "impl": "product"}
+{"check": "each caller gets a fresh set", "ok": true, "detail": "after mutation: ['qr-901', 's-901', 's-902-title', 's-903']", "impl": "product"}
+{"check": "four asks over one fresh text run the key regex once", "ok": true, "detail": "1 ask runs 1 key scan(s), 4 asks run 1", "impl": "product"}
+{"check": "four asks over one fresh text run the path regex once", "ok": true, "detail": "1 ask runs 1 path scan(s), 4 asks run 1", "impl": "product"}
+{"check": "an edited text answers with the edited names", "ok": true, "detail": "edited names=['qr-999', 's-902-title', 's-903', 's-999']", "impl": "product"}
+{"check": "one batch builds the unit map once for both root spellings", "ok": true, "detail": "builds=1 same object=True entries=2", "impl": "product"}
+{"check": "outside a batch every unit-map call rebuilds", "ok": true, "detail": "2 calls outside a batch built 2 time(s)", "impl": "product"}
+{"check": "the live story check on a relative root builds units once", "ok": true, "detail": "decision=allow builds=1 root=.", "impl": "product"}
+{"check": "the live story corpus matches CONTROL_BASE's verdicts", "ok": true, "detail": "16 story verdict(s), 0 difference(s)", "impl": "product"}

@@ -7,6 +7,7 @@ focused monkeypatch seams keep their behavior.
 
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 from functools import lru_cache
@@ -91,7 +92,21 @@ _DECLARED_KEY_RE = re.compile(
 _DECLARED_PATH_RE = re.compile(r"[\w./\\-]*[A-Za-z0-9_-]+\.md")
 
 def _names_in(text: str) -> set[str]:
-    """Story keys / path stems appearing in a bare text (heading, id line)."""
+    """Story keys / path stems appearing in a bare text (heading, id line).
+
+    Pure in the text, and the chain gate asks it about the SAME heading and
+    filename once per (story, record) pair: 336 asks over 90 distinct strings in
+    one check on this tree (E-302). The regex scan is done once per text and
+    every caller gets its OWN set, because `_declaration_names` unions into the
+    answer (`names |= ...`) and one shared mutable set would let the first
+    caller rewrite every later answer (the copy rule E-297).
+    """
+    return set(_names_in_of(text))
+
+
+@lru_cache(maxsize=512)
+def _names_in_of(text: str) -> frozenset[str]:
+    """The cached scan `_names_in` copies (keyed by the whole text)."""
     from . import guard as _guard
     _DECLARED_KEY_RE = _guard._DECLARED_KEY_RE
     _DECLARED_PATH_RE = _guard._DECLARED_PATH_RE
@@ -99,7 +114,7 @@ def _names_in(text: str) -> set[str]:
     names = {k.lower() for k in _DECLARED_KEY_RE.findall(text)}
     names |= {pathlib.PurePosixPath(p.replace("\\", "/")).stem.lower()
               for p in _DECLARED_PATH_RE.findall(text)}
-    return names
+    return frozenset(names)
 
 def _declared_story_names(text: str) -> set[str]:
     """Story keys/paths a record DECLARES as its subject (never a prose mention).
@@ -173,7 +188,11 @@ def _story_units(root: str) -> dict:
     """
     from . import freshness as _freshness
     cache = _freshness.batch_cache("story_units")
-    key = str(root)
+    # One project, one key: the commit gate asks with the root it was given and
+    # the chain validator with `os.path.abspath(root)`, so `.` and the absolute
+    # path built the same 16-entry map twice inside one frozen read operation
+    # (E-302). Spelling names the filesystem entry, not the tree.
+    key = os.path.abspath(str(root))
     cached = cache.get(key)
     if cached is not None:
         return cached
