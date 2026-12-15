@@ -1,0 +1,8 @@
+{"check": "the same text asked twice answers the same", "ok": true, "detail": "first==second: True; names=['s-901', 's-902-title', 's-903']", "impl": "product"}
+{"check": "each answer is a fresh set", "ok": true, "detail": "after mutating the first answer: ['s-901', 's-902-title', 's-903']… (isolated)", "impl": "product"}
+{"check": "a repeated ask does not re-parse", "ok": true, "detail": "1 ask reads 0 name list(s), 5 asks read 0 (one parse)", "impl": "product"}
+{"check": "a different text is parsed separately", "ok": true, "detail": "other text declares ['s-902-title', 's-903', 's-911']", "impl": "product"}
+{"check": "an edited text answers with the new declaration", "ok": true, "detail": "edited text declares ['s-901', 's-903', 's-912-renamed']", "impl": "product"}
+{"check": "eight asks over one record cost one parse", "ok": true, "detail": "1 ask reads 3 name list(s), 8 asks read 3", "impl": "product"}
+{"check": "the live corpus: every story verdict equals CONTROL_BASE's", "ok": true, "detail": "16 story verdict(s), 0 difference(s)", "impl": "product"}
+{"check": "the verdicts do not depend on ask order", "ok": true, "detail": "16 story verdict(s) equal in both orders", "impl": "product"}

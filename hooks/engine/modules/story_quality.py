@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+from functools import lru_cache
 
 _STORY_READ_ROOTS = (
     ("docs/development/stories", "S-*.md"),
@@ -96,7 +97,20 @@ def _names_in(text: str) -> set[str]:
     return names
 
 def _declared_story_names(text: str) -> set[str]:
-    """Story keys/paths a record DECLARES as its subject (never a prose mention)."""
+    """Story keys/paths a record DECLARES as its subject (never a prose mention).
+
+    The answer is a pure function of the text, and one read operation asks it
+    about the same record once per story it is checked against: 136 asks over 16
+    records in this project's commit gate (E-297). It is parsed once per text
+    here, and each caller still gets its OWN set — a memo that handed back one
+    mutable set would let the first caller's `|=` edit every later answer.
+    """
+    return set(_declaration_names(text))
+
+
+@lru_cache(maxsize=256)
+def _declaration_names(text: str) -> frozenset[str]:
+    """`_declared_story_names`, parsed once per text (the cached form)."""
     from . import guard as _guard
     _SUBJECT_LABEL_RE = _guard._SUBJECT_LABEL_RE
     _names_in = _guard._names_in
@@ -112,7 +126,7 @@ def _declared_story_names(text: str) -> set[str]:
             if not nxt.strip() or len(nxt) - len(nxt.lstrip()) <= indent:
                 break
             names |= _names_in(nxt)
-    return names
+    return frozenset(names)
 
 def _declaration_covers(names: set[str], story_key: str, story_stem: str) -> bool:
     """True when a declaration names this story (its key or its file stem)."""
