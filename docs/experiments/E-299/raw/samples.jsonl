@@ -1,0 +1,6 @@
+{"check": "the bound is read from the module constant", "ok": true, "detail": "PYTEST_TIMEOUT_SECONDS=2400", "impl": "product"}
+{"check": "a run that outlives the bound returns instead of raising", "ok": true, "detail": "raised=None answer='pytest did not finish within 1s (killed at 1s) — this bound exists to catch a hung run, no'", "impl": "product"}
+{"check": "the message says timeout and names the bound", "ok": true, "detail": "answer='pytest did not finish within 1s (killed at 1s) — this bound exists to catch a hung run, not a slow tree, so treat it as a stalled process un'", "impl": "product"}
+{"check": "a failing suite still reports its exit code and tail", "ok": true, "detail": "answer='pytest exited 1: boom | assert 1 == 2'", "impl": "product"}
+{"check": "a green suite still reports None", "ok": true, "detail": "answer=None", "impl": "product"}
+{"check": "a suite that failed only on stderr still reports why", "ok": true, "detail": "answer='pytest exited 2: collect error'", "impl": "product"}

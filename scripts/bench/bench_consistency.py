@@ -43,6 +43,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from collections.abc import Callable
 
@@ -2746,6 +2747,21 @@ def _check_cross_machine_marker_is_anchored() -> str | None:
 # Known Gap).
 _PYTEST_PYTHON: list = []  # one slot: [] unresolved, [None | str] once resolved
 
+#: How long the falsifier's whole-suite run is allowed to take before the check
+#: reports a timeout instead of a verdict.
+#:
+#: The old literal was 900 and this tree's suite needs more than that: measured
+#: 2026-12-15 on an idle machine, `pytest -q` at the plugin root collects 2881
+#: tests and runs in 1057.7s, so the falsifier was reporting RED for the clock
+#: rather than for the suite — one whole bench run was spent classifying a
+#: timeout as drift. The number is a HANG DETECTOR, not a performance budget
+#: (E-280: a clock may bound a run, never judge one): it is set well above the
+#: measured runtime so that hitting it means a stalled process, a hung fixture
+#: or a waiting-on-input subprocess — the failures a bounded subprocess is here
+#: to surface. Deliberately not derived from a live measurement, since measuring
+#: the baseline costs the very 1058s the check is about to spend.
+PYTEST_TIMEOUT_SECONDS = 2400
+
 
 def _pytest_candidates() -> list[str]:
     """Interpreters worth probing, best first: this one, the project venv, PATH.
@@ -2805,21 +2821,42 @@ def _no_pytest(source: str) -> "_SkippedCheck":
         "measured — install the dev extras or set METODOLOJI_PYTEST_PYTHON")
 
 
-def _run_pytest() -> str | _SkippedCheck | None:
+def _run_pytest() -> str | "_SkippedCheck" | None:
     """The falsifier: the whole suite must stay green.
 
     The suite runs under an interpreter that HAS pytest; a bare interpreter is
     reported as a skip, never as a red suite (E-153).
+
+    A run that outlives `PYTEST_TIMEOUT_SECONDS` is reported as exactly that,
+    with the bound and the elapsed time in the message. It used to escape as an
+    uncaught `TimeoutExpired`, which the check runner printed as a raised
+    exception — read as "the suite is red" by everything downstream, and once
+    cost a full bench run spent classifying an instrument bound as drift.
     """
     python = _pytest_interpreter()
     if python is None:
         return _no_pytest("the falsifier needs pytest")
-    proc = subprocess.run([python, "-m", "pytest", "-q"],
-                          cwd=ROOT, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=900,
-                          stdin=subprocess.DEVNULL)
+    started = time.monotonic()
+    try:
+        proc = subprocess.run([python, "-m", "pytest", "-q"],
+                              cwd=ROOT, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace",
+                              timeout=PYTEST_TIMEOUT_SECONDS,
+                              stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        elapsed = time.monotonic() - started
+        return (f"pytest did not finish within {PYTEST_TIMEOUT_SECONDS}s "
+                f"(killed at {elapsed:.0f}s) — this bound exists to catch a hung "
+                f"run, not a slow tree, so treat it as a stalled process until a "
+                f"timed run says otherwise")
     if proc.returncode != 0:
-        tail = (proc.stdout or "").strip().splitlines()[-3:]
+        # `-q` puts the short summary on stdout, but a suite can fail before it
+        # gets there (a collection error, a plugin crash, a killed worker) and
+        # leave only stderr. A refusal that reports an exit code with an empty
+        # tail is a refusal that says nothing about why — so read the stream
+        # that actually spoke.
+        tail = ((proc.stdout or "").strip().splitlines()[-3:]
+                or (proc.stderr or "").strip().splitlines()[-3:])
         return f"pytest exited {proc.returncode}: {' | '.join(tail)}"
     return None
 
@@ -5594,7 +5631,7 @@ def main(argv: list[str] | None = None) -> int:
     # return codes — a hook, a CI step, an experiment's measurement command.
     # The consequence is live: one check has been failing since E-176 (three
     # weeks) and nothing downstream could see it, because the only signal was a
-    # line of stdout at the very end of a 900-second run.
+    # line of stdout at the very end of a long run.
     return 1 if failures else 0
 
 
