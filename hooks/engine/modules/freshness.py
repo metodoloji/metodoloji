@@ -502,17 +502,86 @@ def prefetch_changes(root: str, asks) -> None:
 
 
 
-def tree_digest(root: str) -> str:
-    """Digest of the dirty work-tree state ('' entries included, deterministic).
+#: Scheme marker on `tree_digest`. A digest is only comparable with one computed
+#: the same way, and the old scheme hashed the dirty PATH SET alone — so a value
+#: written before E-298 must be treated as unreadable rather than compared.
+TREE_DIGEST_SCHEME = "t2"
+#: Above this many dirty paths the digest stops reading contents and records the
+#: path set alone under its own marker. The bound is the cost of the answer, not
+#: its meaning: an unbounded read of a pathological dirty tree would stall a read
+#: path, and a value we could not compute exactly is never presented as exact.
+MAX_DIGEST_CONTENT_FILES = 2048
+PATH_ONLY_SCHEME = "t2p"
 
-    Only the porcelain file set is hashed — bounded, no content reads, and
-    exactly as precise as the question "did the tree move" needs.
+
+def _content_ids(root: str, paths: list[str]) -> dict[str, str]:
+    """A content digest per dirty path ('' when the path no longer exists).
+
+    The BYTES are what moves when an agent edits a file it had already edited,
+    so the state a claim was measured on cannot be named by its file list. Only
+    the dirty paths are read — never the repository — so the cost follows the
+    change, not the tree size.
     """
-    dirty = dirty_files(root)
-    if dirty is None:
-        return ""
-    payload = "\n".join(sorted(dirty))
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+    ids: dict[str, str] = {}
+    base = pathlib.Path(root)
+    for p in paths:
+        target = base / p
+        try:
+            if not target.is_file():
+                ids[p] = ""      # deleted: its absence is the state
+                continue
+            digest = hashlib.sha256()
+            with target.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(1 << 20), b""):
+                    digest.update(chunk)
+            ids[p] = digest.hexdigest()[:32]
+        except OSError:
+            # Unreadable is a state of its own; it must not read like unmodified.
+            ids[p] = "?"
+    return ids
+
+
+def tree_digest(root: str, scope: str = "") -> str:
+    """Content digest of the work-tree state a claim's evidence was measured on.
+
+    Two questions, one answer: WHICH paths are dirty, and WHAT they contain. The
+    old digest hashed only the sorted porcelain path set, which made two false
+    CURRENTs inevitable (E-298, both measured on a fixture):
+
+      * measuring on a dirty `src/a.py`, then editing that file again, left the
+        digest identical — the same name, different code — so the claim read
+        "code state unchanged since the witness";
+      * discarding those edits (a `git checkout .` after a failed lane) restored
+        the clean tree at the same commit, and that also read CURRENT, although
+        the state the evidence was measured on no longer existed anywhere.
+
+    `scope` narrows the digest to the paths the claim authorizes, which is what
+    makes a mismatch MEAN something: an edit outside the scope leaves the value
+    untouched (the claim is about its own code, and a digest over the whole tree
+    reported "your state is gone" for a change the claim never covered — caught
+    by `bench_freshness` scenario B on E-911, lib/** while only src/** was
+    dirty). Free zones are left out for the same reason one step further (E-174:
+    scratch is not code a claim authorizes). The version marker is part of the
+    value, so an older record's path-set digest is never compared against a
+    content digest it cannot mean (see `classify`).
+    """
+    def produce() -> str:
+        dirty = dirty_files(root)
+        if dirty is None:
+            return ""
+        from .utils import is_free  # local: freshness stays import-light
+        paths = sorted(p for p in dirty if not is_free(p))
+        if scope and scope.strip().lower() != "none":
+            paths = [p for p in paths if scope_matches(scope, p)]
+        if len(paths) > MAX_DIGEST_CONTENT_FILES:
+            payload = "".join(f"{p}\n" for p in paths)
+            return (f"{PATH_ONLY_SCHEME}:"
+                    f"{hashlib.sha256(payload.encode('utf-8')).hexdigest()[:16]}")
+        ids = _content_ids(root, paths)
+        payload = "".join(f"{p}\0{ids.get(p, '?')}\n" for p in paths)
+        return (f"{TREE_DIGEST_SCHEME}:"
+                f"{hashlib.sha256(payload.encode('utf-8')).hexdigest()[:16]}")
+    return _cached(batch_cache("tree_digest"), (str(root), str(scope or "")), produce)
 
 
 # --- scope matching (parity-tested against the gate) --------------------------
@@ -833,7 +902,8 @@ def superseded_records(root: str, new_key: str) -> list[str]:
 def witness_of(root: str, *, scope: str = "") -> dict:
     """The witness to record for a claim written NOW (called by the write path)."""
     commit = head(root) or ""
-    return {"commit": commit or "none", "tree": tree_digest(root) or "none",
+    return {"commit": commit or "none",
+            "tree": tree_digest(root, scope) or "none",
             "scope": scope_digest(scope) or "none", "ts": time.time()}
 
 
@@ -1006,11 +1076,28 @@ def classify(root: str, *, commit: str = "", scope: str = "",
         return CURRENT, {**detail, "reason": "code state unchanged since the witness"}
     if commit == head_now and tree and tree != "none":
         # Same commit: the only way the code can still have moved is the dirty
-        # work tree, and the stored tree digest answers that exactly.
-        now_tree = tree_digest(root)
-        if now_tree and now_tree != tree:
+        # work tree, and the stored tree digest answers that exactly — but only
+        # against a digest computed the same way. An older record carries the
+        # path-set digest, which cannot speak about content, so it is not
+        # compared; the dirty paths still are.
+        now_tree = tree_digest(root, scope)
+        if not tree.startswith(f"{TREE_DIGEST_SCHEME}:"):
             return _uncommitted_verdict(root, scope, run_key, detail,
                                         dirty_files(root) or [])
+        if now_tree and now_tree != tree:
+            verdict, moved = _uncommitted_verdict(root, scope, run_key, detail,
+                                                 dirty_files(root) or [])
+            if verdict != CURRENT:
+                return verdict, moved
+            # Nothing dirty answers for the claim, yet the tree is not the one
+            # the evidence was measured on: those edits were discarded (a clean
+            # `git checkout .` at the same commit). The measurement's subject is
+            # gone, so "unchanged since the witness" would be a false CURRENT —
+            # the verdict this plane exists to never invent (E-298).
+            return STALE, {**detail, "changed": [],
+                           "reason": ("the work-tree state this claim was measured "
+                                      "on is gone — nothing in its scope is dirty "
+                                      "now, but the tree differs from the witness")}
         return CURRENT, {**detail, "reason": "code state unchanged since the witness"}
     changed = changed_since(root, commit, scope)
     if changed is None:

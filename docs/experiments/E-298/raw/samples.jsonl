@@ -1,0 +1,10 @@
+{"check": "an untouched dirty tree still reads CURRENT", "ok": true, "detail": "verdict=CURRENT reason=code state unchanged since the witness", "impl": "product"}
+{"check": "the digest changes when an already-dirty file's content changes", "ok": true, "detail": "digest v2=t2:98517ce940b380a9 v3=t2:80d96e9a7a1af550", "impl": "product"}
+{"check": "that second edit reads STALE, naming the path", "ok": true, "detail": "verdict=STALE changed=['src/a.py'] reason=uncommitted edits inside the claim's scope", "impl": "product"}
+{"check": "warm == cold for the second-edit ask", "ok": true, "detail": "warm=STALE/STALE cold=STALE", "impl": "product"}
+{"check": "discarding the measured edits reads STALE, naming nothing", "ok": true, "detail": "verdict=STALE changed=[] reason=the work-tree state this claim was measured on is gone — nothing in its scope is dirty now, but the tree differs from the witness", "impl": "product"}
+{"check": "a clean tree measured clean reads CURRENT", "ok": true, "detail": "digest=t2:e3b0c44298fc1c14", "impl": "product"}
+{"check": "a dirty path outside the claim's scope does not move its digest", "ok": true, "detail": "digest before=t2:e3b0c44298fc1c14 after=t2:e3b0c44298fc1c14 while src/aged.py is dirty", "impl": "product"}
+{"check": "a pre-repair path-set digest is not compared as content", "ok": true, "detail": "verdict=CURRENT reason=code state unchanged since the witness", "impl": "product"}
+{"check": "an untracked file's content change reads STALE", "ok": true, "detail": "verdict=STALE changed=['src/new.py']", "impl": "product"}
+{"check": "a free-zone edit neither moves the digest nor the verdict", "ok": true, "detail": "digest before=t2:ab7aff8027b848e2 after=t2:ab7aff8027b848e2 verdict=CURRENT", "impl": "product"}
