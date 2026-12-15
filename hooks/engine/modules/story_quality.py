@@ -43,8 +43,13 @@ _SP_REF_RE = re.compile(r"\bSP-(\d+(?:-\d+)*)\b", re.IGNORECASE)
 _IR_REF_RE = re.compile(r"\bIR-(\d+(?:-\d+)*)\b", re.IGNORECASE)
 _E_REF_RE = re.compile(r"\bE-(\d+(?:-\d+)*)\b", re.IGNORECASE)
 
+@lru_cache(maxsize=512)
 def _first_heading(text: str) -> str:
-    """A record's identity line (`# Sprint: SP-001 — …`) or "" when it has none."""
+    """A record's identity line (`# Sprint: SP-001 — …`) or "" when it has none.
+
+    Pure in the text, and asked over the same record once per story that is
+    checked against it (E-300): parsed once, and the value is an immutable str
+    so the memo hands every caller the same object safely."""
     for line in text.splitlines():
         if line.lstrip().startswith("#"):
             return line

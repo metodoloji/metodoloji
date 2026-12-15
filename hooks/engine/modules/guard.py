@@ -721,10 +721,15 @@ def _chain_text(path: "pathlib.Path") -> str:
 _RECORD_TITLE_RE = re.compile(r"^#\s+Methodology\s+Record\s*:", re.IGNORECASE | re.MULTILINE)
 _NATIVE_STORY_ROW_RE = re.compile(r"^\s*\|\s*Native\s+Story\s*\|", re.IGNORECASE | re.MULTILINE)
 
+@lru_cache(maxsize=256)
 def _is_methodology_record(content: str) -> bool:
     """True when the file under scan IS a generated methodology record
     (generator title or Native Story field row) rather than a draft
-    awaiting one."""
+    awaiting one.
+
+    A pure predicate of the text, asked once per (record, story) pair by the
+    coverage walk (`_record_covers_story`): 132 asks over 16 records inside one
+    story check, the same text answered again and again (E-300)."""
     return bool(_RECORD_TITLE_RE.search(content) or _NATIVE_STORY_ROW_RE.search(content))
 
 def _plugin_script_cmd(script: str, *args: str) -> str:

@@ -24,14 +24,21 @@ def _project(tmp_path, ids):
 
 
 def _count_walks(monkeypatch):
+    """Count walks of a record home through the walker's own entry point.
+
+    The walk was `pathlib.Path.rglob("*.md")` and is `os.scandir` now (E-300),
+    so the seam this spy watches moved with it: every walk of one root passes
+    through `state._walk_md` exactly once, which is the same thing the rglob
+    spy measured (the old name was never called twice per walk either).
+    """
     calls = []
-    original = pathlib.Path.rglob
+    original = state._walk_md
 
-    def counting(self, pattern):
-        calls.append(str(self))
-        return original(self, pattern)
+    def counting(root, rel):
+        calls.append(f"{root}/{rel}")
+        return original(root, rel)
 
-    monkeypatch.setattr(pathlib.Path, "rglob", counting)
+    monkeypatch.setattr(state, "_walk_md", counting)
     return calls
 
 

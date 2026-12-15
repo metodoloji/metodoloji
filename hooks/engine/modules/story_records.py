@@ -2,6 +2,7 @@
 
 import os
 import re
+from functools import lru_cache
 
 from .utils import _VERIFY_FIELD_RE
 
@@ -285,14 +286,28 @@ def _parse_ac_metadata(content: str) -> list[dict]:
     Returns list of dicts with keys: id, text, experiment, type, measured,
     verify, is_hypothesis. `text` is the AC's first line, stripped, so a
     consumer can name the criterion without re-parsing the section.
+
+    The parse is a pure function of the text, and the commit gate asks for it
+    four times per story from four readers (metadata check, dangling STRUCT
+    check, dangling Test check, method chain) — 64 parses over 16 story files,
+    27ms of a 176ms story check (measured 2026-12-15). It is parsed ONCE per
+    text and every caller gets its OWN list of dicts: handing back the memoised
+    containers would let one caller's edit rewrite every later answer (the
+    copy rule E-297 established for the declaration set).
     """
+    return [dict(ac) for ac in _parse_ac_rows(content)]
+
+
+@lru_cache(maxsize=256)
+def _parse_ac_rows(content: str) -> tuple[dict, ...]:
+    """The cached parse `_parse_ac_metadata` hands copies of (keyed by text)."""
     acs: list[dict] = []
     # Find Acceptance Criteria section. Methodology records title it
     # "## Acceptance Criteria Details" while native drafts use the bare
     # "## Acceptance Criteria" — both are the same section (bridge §2.5b).
     ac_section = _section_body(content, r"Acceptance\s+Criteria")
     if not ac_section:
-        return acs
+        return ()
 
     # Table dialect first so bracket blocks keep first-occurrence priority
     # on id collision (dedup below skips table ids already seen).
@@ -345,7 +360,7 @@ def _parse_ac_metadata(content: str) -> list[dict]:
         if ac_id not in seen:
             acs.append(parsed)
             seen.add(ac_id)
-    return acs
+    return tuple(acs)
 
 
 def _parse_task_ac_refs(content: str) -> list[dict]:

@@ -1,0 +1,10 @@
+{"check": "every view answers the same on a repeated ask", "ok": true, "detail": "acs=1 status='review' tier=2", "impl": "product"}
+{"check": "each caller of the AC parse gets its own list and dicts", "ok": true, "detail": "after mutating one answer: ids=['AC-001']", "impl": "product"}
+{"check": "four AC parses over one text cost one parse", "ok": true, "detail": "1 ask runs 1 section read(s), 4 asks run 1", "impl": "product"}
+{"check": "four status reads over one text cost one search", "ok": true, "detail": "1 ask runs 1 status search(es), 4 asks run 1", "impl": "product"}
+{"check": "four rigor-tier reads over one text cost one search", "ok": true, "detail": "1 ask runs 1 rigor search(es), 4 asks run 1", "impl": "product"}
+{"check": "four methodology-record reads over one text cost one search", "ok": true, "detail": "1 ask runs 1 title search(es), 4 asks run 1", "impl": "product"}
+{"check": "an edited text answers with the edited view", "ok": true, "detail": "status='done' tier=1 ids=['AC-002']", "impl": "product"}
+{"check": "the walker matches rglob on the odd fixture", "ok": true, "detail": "rglob=['docs/.hidden/c.md', 'docs/a.md', 'docs/broken.md', 'docs/sub/b.md', 'docs/weird.md', 'docs/weird.md/inner.md'] walker=['docs/.hidden/c.md', 'docs/a.md', 'docs/broken.md', 'docs/sub/b.md', 'docs/weird.md', 'docs/weird.md/inner.md']", "impl": "product"}
+{"check": "the live record homes walk equals rglob, in order", "ok": true, "detail": "rglob=387 files, walker=387 files, same order=True", "impl": "product"}
+{"check": "the live story corpus matches CONTROL_BASE's verdicts", "ok": true, "detail": "16 story verdict(s), 0 difference(s)", "impl": "product"}

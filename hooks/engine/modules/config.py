@@ -3,6 +3,7 @@
 import os
 import pathlib
 import re
+from functools import lru_cache
 
 from .counting import counted_list
 
@@ -68,7 +69,16 @@ def story_status(content: str) -> str:
     field is that record's verdict, not this story's lifecycle. It is skipped
     when the story declares a status of its own (S-042), and only consulted as
     a fallback for a file that declares none elsewhere.
+
+    Pure in the text and asked several times per story by the metadata, chain
+    and rigor readers (E-300): read once per text.
     """
+    return _story_status_of(content)
+
+
+@lru_cache(maxsize=256)
+def _story_status_of(content: str) -> str:
+    """The cached read `story_status` returns (the key is the whole text)."""
     head = _status_outside_nested_sections(content)
     for region in (head, content):
         m = _FIELD_STATUS_RE.search(region)
@@ -129,7 +139,16 @@ def story_rigor_tier(content: str) -> int:
     (`- **Rigor Tier:** 2`) and the generated record's bridge table row
     (`| Rigor Tier | 2 |`). Invalid values fail toward the STRICTER tier: a typo
     must never silently buy a fast path.
+
+    Pure in the text and asked by every story reader that branches on the tier
+    (E-300): read once per text.
     """
+    return _rigor_tier_of(content)
+
+
+@lru_cache(maxsize=256)
+def _rigor_tier_of(content: str) -> int:
+    """The cached read `story_rigor_tier` returns (the key is the whole text)."""
     m = _RIGOR_TIER_RE.search(content or "") or _RIGOR_TIER_TABLE_RE.search(content or "")
     if not m:
         return DEFAULT_RIGOR_TIER
