@@ -263,20 +263,44 @@ def dirty_files(root: str) -> list[str] | None:
 
     One `git status --porcelain` call; the file list is all this plane needs —
     no file contents are read, so the cost is independent of the workspace size.
+
+    BOTH sides of an uncommitted move are reported, and `-z` is what makes that
+    readable (E-296). The old parser split a plain line on `" -> "` and kept the
+    destination — the same blind spot `--no-renames` closed for committed diffs
+    (E-294), except here there is no diff to fall back on: a claim scoping
+    `src/old.py` read CURRENT through an uncommitted `git mv`, and the reason
+    said "the work tree moved, but outside the claim's scope". From each PATH's
+    own viewpoint a move is still a deletion plus an addition, so both paths
+    belong in the answer. `-z` also removes two parsing guesses at once: git's
+    quoting (a path with a non-ASCII character arrived wrapped in quotes) and
+    the arrow itself (a file literally named `a -> b.py` used to be reported as
+    `b.py`).
     """
     def produce() -> list[str] | None:
-        out = _git(root, "status", "--porcelain", "--untracked-files=all")
+        out = _git(root, "status", "--porcelain", "-z", "--untracked-files=all")
         if out is None:
             return None
-        files = []
-        for line in out.splitlines():
-            if len(line) < 4:
+        entries = out.split("\0")
+        files: list[str] = []
+
+        def add(path: str) -> None:
+            path = path.replace("\\", "/")
+            if path and path not in files:
+                files.append(path)
+
+        index = 0
+        while index < len(entries):
+            entry = entries[index]
+            index += 1
+            if len(entry) < 4:
                 continue
-            path = line[3:].strip().strip('"')
-            if " -> " in path:  # rename: the destination is the live path
-                path = path.split(" -> ", 1)[1]
-            if path:
-                files.append(path.replace("\\", "/"))
+            status = entry[:2]
+            add(entry[3:])
+            # `-z` puts a rename/copy's SOURCE in the next field: `XY new\0old\0`.
+            if "R" in status or "C" in status:
+                if index < len(entries):
+                    add(entries[index])
+                    index += 1
         return files
     return _cached(_DIRTY_CACHE, str(root), produce)
 
@@ -911,6 +935,40 @@ def enabled() -> bool:
     return mode() != "off"
 
 
+def _uncommitted_verdict(root: str, scope: str, run_key: str, detail: dict,
+                         dirty) -> tuple[str, dict]:
+    """What an uncommitted work tree means to one claim — the ONE answer.
+
+    Two branches of `classify` reach the same question (a stored tree digest
+    says the tree moved; or the witness IS HEAD, so only the dirty tree can have
+    moved), and each carried its own copy of the rule. The rule belongs here:
+    free zones never count (E-174), a claim with a record but no scope
+    authorizes no code and cannot be staled, a claim with no record at all has
+    nothing else to lean on, and otherwise the dirty paths are tested against
+    the claim's own scope.
+    """
+    from .utils import is_free  # local: freshness stays import-light
+    dirty = [p for p in dirty if not is_free(p)]
+    if not dirty:
+        return CURRENT, {**detail, "reason": "code state unchanged since the witness"}
+    if not scope or scope.strip().lower() == "none":
+        # A record that declares no code scope authorizes no code, so a dirty
+        # tree cannot stale it (same doctrine as the commit-moved branch). A
+        # claim with NO record still leans on the stored witness' tree digest,
+        # which is the only anchor it has.
+        if run_key and record_path(root, run_key) is not None:
+            return CURRENT, {**detail,
+                             "reason": "the claim declares no code scope — nothing to stale"}
+        return STALE, {**detail, "changed": dirty,
+                       "reason": "uncommitted edits, with no scope to test them against"}
+    moved = [p for p in dirty if scope_matches(scope, p)]
+    if moved:
+        return STALE, {**detail, "changed": moved,
+                       "reason": "uncommitted edits inside the claim's scope"}
+    return CURRENT, {**detail,
+                     "reason": "work tree moved, but outside the claim's scope"}
+
+
 def classify(root: str, *, commit: str = "", scope: str = "",
              tree: str = "", run_key: str = "", retired: bool = False) -> tuple[str, dict]:
     """Three-valued freshness of one claim. Never raises.
@@ -951,28 +1009,8 @@ def classify(root: str, *, commit: str = "", scope: str = "",
         # work tree, and the stored tree digest answers that exactly.
         now_tree = tree_digest(root)
         if now_tree and now_tree != tree:
-            # Free zones (runtime state under .metodoloji/, scratch/, tmp/) are
-            # never code and never need approval, so their churn cannot stale a
-            # claim. Without this filter a tracked hook-audit.log — rewritten by
-            # every hook — left every unscoped claim permanently STALE (E-174).
-            from .utils import is_free  # local: freshness stays import-light
-            dirty = [p for p in (dirty_files(root) or []) if not is_free(p)]
-            if not scope or scope.strip().lower() == "none":
-                # A record that declares no code scope authorizes no code, so a
-                # dirty tree cannot stale it (same doctrine as the commit-moved
-                # branch below). A claim with NO record still leans on the
-                # stored witness' tree digest, which is the only anchor it has.
-                if run_key and record_path(root, run_key) is not None:
-                    return CURRENT, {**detail,
-                                     "reason": "the claim declares no code scope — nothing to stale"}
-                moved = dirty
-            else:
-                moved = [p for p in dirty if scope_matches(scope, p)]
-            if moved:
-                return STALE, {**detail, "changed": moved,
-                               "reason": "uncommitted edits inside the claim's scope"}
-            return CURRENT, {**detail,
-                             "reason": "work tree moved, but outside the claim's scope"}
+            return _uncommitted_verdict(root, scope, run_key, detail,
+                                        dirty_files(root) or [])
         return CURRENT, {**detail, "reason": "code state unchanged since the witness"}
     changed = changed_since(root, commit, scope)
     if changed is None:
@@ -984,6 +1022,14 @@ def classify(root: str, *, commit: str = "", scope: str = "",
                                     f"({max_digest_files()}), so the code "
                                     f"state cannot be classified honestly")}
     if commit == head_now:
+        # A DERIVED anchor at HEAD says nothing about a dirty edit: the edit may
+        # have happened BEFORE the record existed, and the record would then be
+        # reporting its own subject as a change (the documented asymmetry with a
+        # stored witness, pinned by
+        # test_uncommitted_scope_edit_is_stale_for_a_stored_witness). What the
+        # dirty tree cannot do is hide from the asks that DO consult it — the
+        # stored-digest branch above, and `changed_since`'s appended dirty set
+        # for a witness older than HEAD (E-296).
         return CURRENT, {**detail, "reason": "code state unchanged since the witness"}
     if not scope or scope.strip().lower() == "none":
         # An empty scope is only an answer when the claim actually HAS a

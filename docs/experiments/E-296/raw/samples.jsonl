@@ -1,0 +1,8 @@
+{"check": "a staged move names the OLD path", "ok": true, "detail": "dirty=['src/fresh.txt', 'src/keep.py', 'src/new.py', 'src/notes -> final.md', 'src/old.py']", "impl": "product"}
+{"check": "a staged move names the NEW path", "ok": true, "detail": "dirty=['src/fresh.txt', 'src/keep.py', 'src/new.py', 'src/notes -> final.md', 'src/old.py']", "impl": "product"}
+{"check": "a claim scoping the old path reads STALE, naming it", "ok": true, "detail": "verdict=STALE changed=['src/old.py'] scope=src/old.py", "impl": "product"}
+{"check": "a claim scoping the new path reads STALE", "ok": true, "detail": "verdict=STALE changed=['src/new.py']", "impl": "product"}
+{"check": "a path containing ` -> ` stays one path", "ok": true, "detail": "arrow-named file reported as ['src/notes -> final.md']", "impl": "product"}
+{"check": "a plain modification appears exactly once", "ok": true, "detail": "src/keep.py appears 1 time(s)", "impl": "product"}
+{"check": "an untracked file appears as itself", "ok": true, "detail": "untracked listed: True", "impl": "product"}
+{"check": "warm and cold agree, and both read STALE", "ok": true, "detail": "warm=STALE['src/old.py'] cold=STALE['src/old.py']", "impl": "product"}
