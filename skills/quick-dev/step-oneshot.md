@@ -14,6 +14,13 @@ deferred_work_file: '{implementation_artifacts}/deferred-work.md'
 
 ### Implement
 
+Emit one-line progress notices in `{communication_language}`. They are notifications, not pauses: do not wait for a reply.
+
+- Before starting each task/subtask: `▶️ Task X/Y: {task description} — {related AC}`.
+- When its tests pass: `✅ Task X/Y tamamlandı — testler geçti`.
+- During long exploration or analysis, if 10 or more consecutive tool calls pass with no output to the user, emit a 1-2 sentence summary: "Şu an X'i inceliyorum çünkü Y".
+- Before each validation group: `🔍 Doğrulanıyor: {group}`.
+
 Follow `./sync-sprint-status.md` with `{target_status}` = `in-progress`.
 
 Implement the clarified intent directly.

@@ -4,6 +4,15 @@ description: 'Generate Quality Record (QR) from a completed story. Use when the 
 triggers: ["quality-record", "/quality-record", "create quality record", "generate QR"]
 ---
 
+## Progress Visibility
+
+Keep the user oriented while the workflow runs. Progress updates are notifications, not pauses: never wait for a reply and never stop the run to show them.
+
+- At the start of each task, phase or validation group, emit one line: `▶️ {what starts} — {why or related item}`. For task-based work use `▶️ Task X/Y: {task description} — {related AC}`.
+- When a task, phase or validation group finishes, emit one line: `✅ {what finished} — {result}`. For implementation tasks use `✅ Task X/Y tamamlandı — testler geçti`.
+- During long exploration or analysis, if 10 or more consecutive tool calls pass with no output to the user, emit a 1-2 sentence interim summary: "Şu an X'i inceliyorum çünkü Y".
+- Write these lines in {communication_language}. When handing work to a subagent, include these progress rules in the subagent prompt.
+
 # Quality Record Generation Workflow
 
 **Goal:** Generate a Quality Record (QR) from a completed story (S-NNN), capturing test results, AC verification, DoD verification, code review, and making an approval decision. QR is Gate 3 in the methodology chain.

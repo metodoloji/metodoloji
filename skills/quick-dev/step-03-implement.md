@@ -34,6 +34,15 @@ Hand `{spec_file}` to a subagent/task and let it implement. If no subagents are 
 
 ### Tasks & Acceptance Verification
 
+Emit one-line progress notices in `{communication_language}`. They are notifications, not pauses: do not wait for a reply.
+
+- Before starting each task/subtask: `▶️ Task X/Y: {task description} — {related AC}`.
+- When its tests pass: `✅ Task X/Y tamamlandı — testler geçti`.
+- During long exploration or analysis, if 10 or more consecutive tool calls pass with no output to the user, emit a 1-2 sentence summary: "Şu an X'i inceliyorum çünkü Y".
+- Before each validation group (tests, lint, acceptance checks): `🔍 Doğrulanıyor: {group}`.
+
+When handing the work to a subagent, include these progress rules in the subagent prompt.
+
 Before leaving this step, verify every task in the `## Tasks & Acceptance` section of `{spec_file}` is complete and every acceptance criterion is satisfied. Mark each finished task `[x]`. If any task is not done or any acceptance criterion is not satisfied, finish the missing work before proceeding.
 
 ## NEXT

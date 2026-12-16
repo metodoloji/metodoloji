@@ -29,6 +29,17 @@ Hand `{spec_file}` to an implementation subagent. Invoke it **synchronously** an
 
 **Path formatting rule:** Any markdown links written into `{spec_file}` must use paths relative to `{spec_file}`'s directory so they are clickable in VS Code. Any file paths displayed in terminal/conversation output must use CWD-relative format with `:line` notation (e.g., `src/path/file.ts:42`) for terminal clickability. No leading `/` in either case.
 
+### Progress Visibility
+
+Emit one-line progress notices in `{communication_language}`. They are notifications, not pauses and not questions; they preserve the no-human-interaction rule.
+
+- Before starting each task/subtask: `▶️ Task X/Y: {task description} — {related AC}`.
+- When its tests pass: `✅ Task X/Y tamamlandı — testler geçti`.
+- During long exploration or analysis, if 10 or more consecutive tool calls pass with no output, emit a 1-2 sentence summary: "Şu an X'i inceliyorum çünkü Y".
+- Before each validation group: `🔍 Doğrulanıyor: {group}`.
+
+Include these progress rules in the implementation subagent prompt.
+
 ### Tasks & Acceptance Verification
 
 After the implementation subagent returns, verify every task in the `## Tasks & Acceptance` section of `{spec_file}` is complete and every acceptance criterion is satisfied. Mark each finished task `[x]`. If any task is not done or any acceptance criterion is not satisfied, finish the missing work before proceeding. If the missing work cannot be completed, HALT with status `blocked`, blocking condition `implementation verification failed`, and include the unfinished task or failing acceptance criterion and reason.

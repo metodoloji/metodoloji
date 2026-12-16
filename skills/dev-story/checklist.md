@@ -60,6 +60,7 @@ validation-rules:
 - [ ] **Story Status Updated:** Story Status set to "review"
 - [ ] **Sprint Status Updated:** Sprint status updated to "review" (when sprint tracking is used)
 - [ ] **Quality Gates Passed:** All quality checks and validations completed successfully
+- [ ] **Progress Reporting:** A `▶️` line was emitted at the start of every task/subtask, a `✅` line when its tests passed, and a heartbeat update during any long exploration (10+ tool calls without output)
 - [ ] **No HALT Conditions:** No blocking issues or incomplete work remaining
 - [ ] **User Communication Ready:** Implementation summary prepared for user review
 

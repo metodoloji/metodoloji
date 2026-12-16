@@ -4,6 +4,15 @@ description: 'DEPRECATED — consolidated into prd create intent - this skill wi
 triggers: ["create-prd", "/create-prd"]
 ---
 
+## Progress Visibility
+
+Keep the user oriented while the workflow runs. Progress updates are notifications, not pauses: never wait for a reply and never stop the run to show them.
+
+- At the start of each task, phase or validation group, emit one line: `▶️ {what starts} — {why or related item}`. For task-based work use `▶️ Task X/Y: {task description} — {related AC}`.
+- When a task, phase or validation group finishes, emit one line: `✅ {what finished} — {result}`. For implementation tasks use `✅ Task X/Y tamamlandı — testler geçti`.
+- During long exploration or analysis, if 10 or more consecutive tool calls pass with no output to the user, emit a 1-2 sentence interim summary: "Şu an X'i inceliyorum çünkü Y".
+- Write these lines in {communication_language}. When handing work to a subagent, include these progress rules in the subagent prompt.
+
 # DEPRECATED — forwards to prd (create intent)
 
 This skill was consolidated into `prd`. It is retained as a thin compatibility shim so existing invocations by name and override files under the project's `custom/` directory keep working. New work should invoke `prd` directly — it detects create / update / validate intent from the conversation.

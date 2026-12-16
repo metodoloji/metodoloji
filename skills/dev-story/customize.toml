@@ -44,6 +44,7 @@ activation_steps_append = [
 persistent_facts = [
   "Rigor Tier 1/2 skip the PR record by policy; every tier requires its QR. Tier is read from the story's own `- **Rigor Tier:**` field.",
   "STRUCT-XXX is a declared structural scope, not an experiment: verify docs/development/structural/STRUCT-XXX.md (Status declared|ratified, justification >= 40 chars, Scope glob) and never run run_experiment.py on it.",
+  "Progress notifications are not pauses: emit ▶️ at task start, ✅ when the task tests pass, 🔍 before each validation group, and a 1-2 sentence heartbeat after 10+ tool calls without output. Never wait for a reply and never stop the run to show them.",
   "file:{project-root}/**/project-context.md",
   "file:{metodoloji-root}/hooks/workflow/builtin/methodology-chain.json",
 ]

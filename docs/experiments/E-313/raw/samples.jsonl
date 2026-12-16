@@ -1,0 +1,9 @@
+{"check": "every skill SKILL.md carries the progress visibility contract", "ok": true, "detail": "skills=48 missing=[]", "impl": "product"}
+{"check": "every step/workflow file carries the progress visibility contract", "ok": true, "detail": "step_files=54 missing=[]", "impl": "product"}
+{"check": "dev-story Step 5/7 carry task start, completion, heartbeat and validation output rules", "ok": true, "detail": "task_start=True task_done=True heartbeat=True validation=True", "impl": "product"}
+{"check": "dev-story keeps its continuous-execution and no-pause-until-Step-9 rules", "ok": true, "detail": "continuity_rules=True", "impl": "product"}
+{"check": "dev-story states that progress notices are not pauses", "ok": true, "detail": "not_pauses=True", "impl": "product"}
+{"check": "dev-story checklist.md and customize.toml carry matching progress rules", "ok": true, "detail": "checklist=True customize=True", "impl": "product"}
+{"check": "quick-dev implement and oneshot carry progress notices", "ok": true, "detail": "step-03=True step-oneshot=True", "impl": "product"}
+{"check": "dev-auto implement carries progress notices and keeps no-human-interaction", "ok": true, "detail": "progress=True no_human_rule=True", "impl": "product"}
+{"check": "preserved invariants: step files stay present and dev-story keeps the untrusted-source policy", "ok": true, "detail": "step_files=54 trust_policy=True", "impl": "product"}

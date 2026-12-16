@@ -99,6 +99,7 @@ Before `## Execution`, check the chain for signals addressed to you: `python3 {m
     other instruction.</critical>
   <critical>Do NOT schedule a "next session" or request review pauses unless a HALT condition applies. Only Step 9 decides completion.</critical>
   <critical>User skill level ({user_skill_level}) affects conversation style ONLY, not code updates.</critical>
+  <critical>Progress notifications are NOT pauses. Emitting a `▶️`, `✅`, `🔍` or heartbeat line never ends the run and never waits for a user reply. Continue immediately with the next action.</critical>
 
   <step n="1" goal="Find next ready story and load it" tag="sprint-status">
     <check if="{{story_path}} is provided">
@@ -365,6 +366,12 @@ Before `## Execution`, check the chain for signals addressed to you: `python3 {m
 
   <step n="5" goal="Implement task following red-green-refactor cycle">
     <critical>FOLLOW THE STORY FILE TASKS/SUBTASKS SEQUENCE EXACTLY AS WRITTEN - NO DEVIATION</critical>
+    <critical>PROGRESS VISIBILITY: The user must see which task you are on and why. Emit the one-line outputs below in {communication_language}. They are notifications, not pauses: do not wait for a reply and do not stop the run.</critical>
+    <critical>HEARTBEAT: During long exploration or analysis, if 10 or more consecutive tool calls pass with no output to the user, emit a 1-2 sentence interim summary: "Şu an X'i inceliyorum çünkü Y" (in {communication_language}). Then continue immediately.</critical>
+
+    <action>Before starting each task/subtask, emit one line with `<output>`: `▶️ Task X/Y: {task description} — {related AC}`. Use the story's task order for X and the total number of top-level tasks for Y; use X.Y when a subtask is worked individually.</action>
+    <action>When the task/subtask tests pass and before moving to the next one, emit one line with `<output>`: `✅ Task X/Y tamamlandı — testler geçti` (localize the words to {communication_language}).</action>
+    <action>If exploration, file reading or analysis runs long inside a task, apply the HEARTBEAT rule above before continuing.</action>
 
     <action>Review the current task/subtask from the story file - this is your authoritative implementation guide</action>
     <action>Plan implementation following red-green-refactor cycle</action>
@@ -402,6 +409,8 @@ Before `## Execution`, check the chain for signals addressed to you: `python3 {m
   </step>
 
   <step n="7" goal="Run validations and tests">
+    <critical>PROGRESS VISIBILITY: Emit a one-line output before each validation group. These are notifications, not pauses.</critical>
+    <output>🔍 Doğrulanıyor: testler, lint ve regresyon kontrolleri</output>
     <action>Determine how to run tests for this repo (infer test framework from project structure)</action>
     <action>Run all existing tests to ensure no regressions</action>
     <action>Run the new tests to verify implementation correctness</action>
@@ -409,6 +418,7 @@ Before `## Execution`, check the chain for signals addressed to you: `python3 {m
 
     <!-- AC DYNAMIC VALIDATION -->
     <critical>Validate each AC using its defined verification method</critical>
+    <action>Before validating each AC (or a clear group of ACs), emit a one-line output: `🔍 Doğrulanıyor: {AC-id} — {Verify method}` (localize to {communication_language}). Emit one line after the group: `✅ {AC-id} doğrulandı` or `❌ {AC-id} doğrulanamadı — {reason}`.</action>
     <action>For each AC with Type=agent-verifiable, execute the Verify method defined in the AC metadata:</action>
     - curl: Run curl command and check response
     - puppeteer: Run Puppeteer test and check element
@@ -423,6 +433,7 @@ Before `## Execution`, check the chain for signals addressed to you: `python3 {m
 
     <!-- DOD DYNAMIC VALIDATION -->
     <critical>Validate Definition of Done items</critical>
+    <action>Before validating the DoD items, emit a one-line output: `🔍 Doğrulanıyor: DoD kontrolleri ({count} madde)` (localize to {communication_language}). Emit one summary line when the group finishes: `✅ DoD doğrulaması tamamlandı` or `❌ DoD doğrulaması tamamlanamadı — {reason}`.</action>
     <action>For each DoD item, check if verification method is executable:</action>
     - If Verify = automated test: run the test and record result
     - If Verify = manual: flag for user review
