@@ -603,8 +603,9 @@ Load the engine by path and use the existing parsers — never a second parser:
 - DoD: `utils.scan_dod_items(dod_body)`; `first` is the item text;
 - tasks: `utils._section_body(text, r"Technical\s+Tasks")`, capped at 6,000 chars;
 - scope: `Code Scope` field of the story when present, else the first
-  `Experiment: E-NNN` record's `Code Scope` if the record resolves. No scope →
-  skip `task_outside_scope` with reason `no-scope`.
+  `Experiment: E-NNN` record's `Code Scope` or `Experiment: STRUCT-NNN`
+  declaration's `Scope` if it resolves. No scope → skip `task_outside_scope`
+  with reason `no-scope`.
 
 Caps: 25 ACs, 15 DoD items. Beyond a cap, keep the first N, set `truncated` and
 warn.

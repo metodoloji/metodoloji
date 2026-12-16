@@ -1,0 +1,10 @@
+{"check": "an empty-answer cache entry is a miss and is discarded", "ok": true, "detail": "hit=False file_exists=False", "impl": "product"}
+{"check": "a cache entry with the wrong schema is a miss and is discarded", "ok": true, "detail": "hit=False file_exists=False", "impl": "product"}
+{"check": "choice probabilities, confidence and noul reject non-finite/out-of-range values", "ok": true, "detail": "bad_kept=['q'] q={'type': 'choice', 'choice': 'a', 'probabilities': {}} valid={'type': 'choice', 'choice': 'b', 'probabilities': {'a': 0.4, 'b': 0.6}, 'confidence': 0.6}", "impl": "product"}
+{"check": "artifact validation rejects a signal probability outside 0..1", "ok": true, "detail": "p120=['signal p is not a probability'] p_nan=['signal p is not a probability']", "impl": "product"}
+{"check": "artifact validation rejects forbidden gate vocabulary (PASS/FAIL/verified)", "ok": true, "detail": "issues=['artifact carries gate vocabulary']", "impl": "product"}
+{"check": "review dry-run batches match the per-group batches the run really sends", "ok": true, "detail": "code=0 batches=3 questions=80", "impl": "product"}
+{"check": "a negative budget counter is sanitized to zero", "ok": true, "detail": "before=0 reserved=None after=1", "impl": "product"}
+{"check": "story scope resolves a STRUCT declaration's Scope field", "ok": true, "detail": "error=None scope='src/**' skipped={}", "impl": "product"}
+{"check": "a valid cache entry still round-trips", "ok": true, "detail": "hit=True", "impl": "product"}
+{"check": "valid noul/choice/score answers still parse", "ok": true, "detail": "keys=['n', 'q', 's']", "impl": "product"}

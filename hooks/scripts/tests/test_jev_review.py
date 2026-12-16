@@ -167,7 +167,7 @@ def test_dry_run_needs_no_key_and_reports_batches(tmp_path, capsys):
     assert payload["surface"] == "review-second-opinion"
     assert payload["target"]["id"] == "QR-901"
     assert payload["findings"] == 30
-    assert payload["batches"] == 2
+    assert payload["batches"] == 3
     assert payload["questions"][0] == "severity.1"
 
 

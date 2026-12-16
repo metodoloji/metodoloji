@@ -494,10 +494,15 @@ class Cache:
             self._discard(path)
             return None
         try:
+            if data.get("schema") != q.SCHEMA_CACHE:
+                raise ValueError("bad schema")
             created = float(data["created_at"])
             ttl = float(data["ttl_hours"])
             answers = data["answers"]
-            if data.get("cache_key") != cache_key or not isinstance(answers, dict):
+            if (data.get("cache_key") != cache_key
+                    or not isinstance(answers, dict) or not answers
+                    or not math.isfinite(created) or not math.isfinite(ttl)
+                    or ttl < 0):
                 raise ValueError("bad envelope")
         except (KeyError, TypeError, ValueError):
             self._discard(path)
@@ -509,7 +514,7 @@ class Cache:
                 "usage": data.get("usage") or {}}
 
     def put(self, cache_key: str, model: str, answers: dict, usage: dict) -> None:
-        if self.ttl_hours <= 0:
+        if self.ttl_hours <= 0 or not answers:
             return
         envelope = {
             "schema": q.SCHEMA_CACHE,
@@ -571,7 +576,7 @@ class Budget:
                 raise ValueError
             return {
                 "utc_date": str(data.get("utc_date") or ""),
-                "calls": int(data.get("calls") or 0),
+                "calls": max(0, int(data.get("calls") or 0)),
             }
         except (OSError, ValueError):
             return {"utc_date": "", "calls": 0}
@@ -711,6 +716,16 @@ def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _probability(value) -> float | None:
+    """A finite number in [0, 1], else None."""
+    if not _is_number(value):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number < 0.0 or number > 1.0:
+        return None
+    return number
+
+
 def parse_answers(questions: dict, raw_answers) -> dict:
     """Keep only well-formed answers; one bad answer never sinks the batch."""
     if not isinstance(raw_answers, dict):
@@ -722,9 +737,9 @@ def parse_answers(questions: dict, raw_answers) -> dict:
             continue
         kind = question.get("type")
         if kind == "noul":
-            value = raw.get("noul")
-            if _is_number(value) and 0.0 <= float(value) <= 1.0:
-                kept[name] = {"type": "noul", "noul": float(value)}
+            value = _probability(raw.get("noul"))
+            if value is not None:
+                kept[name] = {"type": "noul", "noul": value}
         elif kind == "choice":
             choice = raw.get("choice")
             options = question.get("criteria") or {}
@@ -733,26 +748,35 @@ def parse_answers(questions: dict, raw_answers) -> dict:
             probabilities = raw.get("probabilities")
             clean = {}
             if isinstance(probabilities, dict):
-                clean = {key: float(value) for key, value in probabilities.items()
-                         if key in options and _is_number(value)}
+                for key, value in probabilities.items():
+                    probability = _probability(value)
+                    if key in options and probability is not None:
+                        clean[key] = probability
             item = {"type": "choice", "choice": choice,
                     "probabilities": clean}
-            if _is_number(raw.get("confidence")):
-                item["confidence"] = float(raw["confidence"])
+            confidence = _probability(raw.get("confidence"))
+            if confidence is not None:
+                item["confidence"] = confidence
             kept[name] = item
         elif kind == "score":
             score = raw.get("score")
+            if isinstance(score, bool):
+                continue
             text = str(score)
             if text not in ("0", "1", "2"):
                 continue
             item = {"type": "score", "score": int(text)}
             probabilities = raw.get("probabilities")
             if isinstance(probabilities, dict):
-                item["probabilities"] = {
-                    key: float(value) for key, value in probabilities.items()
-                    if str(key) in ("0", "1", "2") and _is_number(value)}
-            if _is_number(raw.get("confidence")):
-                item["confidence"] = float(raw["confidence"])
+                clean = {}
+                for key, value in probabilities.items():
+                    probability = _probability(value)
+                    if str(key) in ("0", "1", "2") and probability is not None:
+                        clean[str(key)] = probability
+                item["probabilities"] = clean
+            confidence = _probability(raw.get("confidence"))
+            if confidence is not None:
+                item["confidence"] = confidence
             kept[name] = item
     return kept
 
@@ -936,7 +960,7 @@ _ARTIFACT_KEYS = (
 )
 _FORBIDDEN_KEYS = frozenset({"decision", "verdict", "approved",
                              "gate_evidence", "token"})
-_FORBIDDEN_VALUES = re.compile(r"\b(APPROVED|DENY|REJECTED)\b")
+_FORBIDDEN_VALUES = re.compile(r"\b(APPROVED|DENY|REJECTED|PASS|FAIL|verified)\b")
 
 
 def new_artifact(*, surface: str, target: dict, result: dict, answers: dict,
@@ -1007,8 +1031,10 @@ def validate_artifact(artifact: dict) -> list[str]:
             continue
         if signal.get("severity") not in ("advisory", "needs-review"):
             issues.append(f"bad severity {signal.get('severity')!r}")
-        if not isinstance(signal.get("p"), (int, float)):
-            issues.append("signal p is not a number")
+        p = signal.get("p")
+        if (not _is_number(p) or not math.isfinite(float(p))
+                or not 0.0 <= float(p) <= 1.0):
+            issues.append("signal p is not a probability")
         if not signal.get("code"):
             issues.append("signal without a code")
     serialized = canonical_json(artifact)

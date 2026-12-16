@@ -436,7 +436,7 @@ _CODE_SCOPE_RE = re.compile(
     r"^\s*(?:[-*]\s*)?(?:\|\s*)?(?:\*\*)?Code Scope(?:\*\*)?\s*[:|]\s*(.+?)\s*\|?\s*$",
     re.M | re.IGNORECASE)
 _DOD_ID_RE = re.compile(r"\b(DoD-\d+)\b")
-_EXPERIMENT_ID_RE = re.compile(r"\b(E-\d+)\b")
+_EXPERIMENT_ID_RE = re.compile(r"\b(E-\d+|STRUCT-\d{3})\b")
 
 
 def _engine():
@@ -462,8 +462,18 @@ def _story_scope(text: str, acs: list[dict], root: pathlib.Path) -> str:
     if scope:
         return scope
     for ac in acs:
-        for experiment_id in _EXPERIMENT_ID_RE.findall(ac.get("experiment", "")):
-            path = root / "docs" / "experiments" / f"{experiment_id}.md"
+        for ref in _EXPERIMENT_ID_RE.findall(ac.get("experiment", "")):
+            if ref.startswith("STRUCT-"):
+                path = root / "docs" / "development" / "structural" / f"{ref}.md"
+                try:
+                    scope = _one_field(path.read_text(encoding="utf-8"), "Scope")
+                except OSError:
+                    continue
+                scope = scope.strip().strip("`").strip()
+                if scope:
+                    return scope
+                continue
+            path = root / "docs" / "experiments" / f"{ref}.md"
             try:
                 record, error = record_from_text(path.read_text(encoding="utf-8"),
                                                  path)
@@ -1153,7 +1163,9 @@ def run_review(args) -> int:
                                     for key, value in group["questions"].items()},
                                    skipped, config)
         payload["findings"] = len(doc["findings"])
-        payload["batches"] = max(1, -(-total_questions // _BATCH_SIZE))
+        payload["batches"] = max(1, sum(
+            max(1, -(-len(group["questions"]) // _BATCH_SIZE))
+            for group in groups))
         if diff_omitted:
             payload["diff_omitted"] = diff_omitted
         if doc["truncated"]:
