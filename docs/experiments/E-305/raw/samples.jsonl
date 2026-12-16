@@ -1,0 +1,9 @@
+{"check": "repeated asks inside one batch answer the same paths, each own list copy", "ok": true, "detail": "paths=5 copy_isolated=True", "impl": "product"}
+{"check": "four asks inside one batch run Path.glob once", "ok": true, "detail": "4 asks -> 1 glob call(s)", "impl": "product"}
+{"check": "outside a batch every ask runs Path.glob", "ok": true, "detail": "4 asks outside a batch -> 4 glob call(s)", "impl": "product"}
+{"check": "a new file written after the batch closes is seen by the next batch", "ok": true, "detail": "before=5 after=6", "impl": "product"}
+{"check": "a non-matching pattern returns an empty list", "ok": true, "detail": "answer=[] type=list", "impl": "product"}
+{"check": "the helper's answer equals Path.glob's on a mixed fixture", "ok": true, "detail": "glob=['QR-002.md', 'QR-010.md', 'QR-009.md', 'QR-001.md', 'QR-003.md'] helper=['QR-002.md', 'QR-010.md', 'QR-009.md', 'QR-001.md', 'QR-003.md']", "impl": "product"}
+{"check": "the key separates directories and patterns", "ok": true, "detail": "qr_dir=5 other_dir=1", "impl": "product"}
+{"check": "the live story check lists each record directory once", "ok": true, "detail": "decision=allow chain_globs=3 distinct=3", "impl": "product"}
+{"check": "the live story corpus matches CONTROL_BASE's verdicts", "ok": true, "detail": "16 story verdict(s), 0 difference(s)", "impl": "product"}

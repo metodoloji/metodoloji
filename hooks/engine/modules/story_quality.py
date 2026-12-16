@@ -37,6 +37,32 @@ def _iter_story_files(root: str):
                 continue
             yield f
 
+def _record_glob(directory: pathlib.Path, pattern: str) -> list[pathlib.Path]:
+    """One directory listing asked once per frozen read operation (E-305).
+
+    The chain validator lists the same record directories for every story it
+    checks: on this tree one commit-gate story check ran 48 `Path.glob` calls
+    over four directory/pattern pairs (`quality/QR-*.md`,
+    `development/stories/S-*.md`, `development/SP-*.md`,
+    `development/IR-*.md`), re-listing a tree the batch has frozen. Inside
+    `freshness.batch()` the sorted path tuple is cached under the directory and
+    pattern; outside a batch `batch_cache` hands back a fresh dict every call,
+    so every ask lists the directory again and a new record is seen at once.
+    Every caller gets its OWN list (the copy rule E-297): the scan result is a
+    tuple and the answer is a fresh list, so one caller's mutation cannot
+    rewrite the next answer.
+    """
+    from . import freshness as _freshness
+    cache = _freshness.batch_cache("record_glob")
+    key = (str(directory), pattern)
+    hit = cache.get(key)
+    if hit is not None:
+        return list(hit)
+    found = tuple(directory.glob(pattern))
+    cache[key] = found
+    return list(found)
+
+
 # A story names the sprint it belongs to (`- **Sprint:** SP-001`); an SP record
 # names its IR, an IR its experiment. The id may carry further numeric segments
 # (a date-named record, `SP-2026-01-15` / `IR-2026-09-28`).
@@ -584,7 +610,7 @@ def _find_done_stories_without_ir(root: str) -> list[str]:
     # Check if ANY IR record exists
     has_ir = False
     if dev_dir.is_dir():
-        for ir_file in dev_dir.glob("IR-*.md"):
+        for ir_file in _record_glob(dev_dir, "IR-*.md"):
             if ir_file.name.startswith("_"):
                 continue
             has_ir = True
@@ -833,7 +859,7 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                             if _is_methodology_record(content) else set())
             found_qr = False
             count = 0
-            for qr_file in qr_dir.glob("QR-*.md"):
+            for qr_file in _record_glob(qr_dir, "QR-*.md"):
                 count += 1
                 if count > MAX_DUPLICATE_CHECK_RECORDS:  # Bounds check (MEDIUM #11)
                     break
@@ -875,7 +901,7 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
             target_name = pathlib.Path(rel_path).name
             found_meth = False
             count = 0
-            for meth_file in meth_dir.glob("S-*.md"):
+            for meth_file in _record_glob(meth_dir, "S-*.md"):
                 count += 1
                 if count > MAX_STORY_COUNT:  # Bounds check (MEDIUM #11)
                     break
@@ -911,7 +937,7 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
         if dev_dir.is_dir():
             found_sp = False
             sp_file_found = None
-            for sp_file in dev_dir.glob("SP-*.md"):
+            for sp_file in _record_glob(dev_dir, "SP-*.md"):
                 try:
                     sp_content = _chain_text(sp_file)
                     # The id must be the record's identity (filename or heading),
@@ -945,7 +971,7 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                         ir_token = _record_id_token(ir_match)
                         found_ir = False
                         ir_file_found = None
-                        for ir_file in dev_dir.glob("IR-*.md"):
+                        for ir_file in _record_glob(dev_dir, "IR-*.md"):
                             if ir_file.name.startswith("_"):
                                 continue
                             try:
