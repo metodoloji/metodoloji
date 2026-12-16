@@ -1,0 +1,4 @@
+{"check": "every referenced executable skill instruction file carries the progress visibility contract", "ok": true, "detail": "executable_files=70 missing=[]", "impl": "product"}
+{"check": "the ten previously missed executable instruction files carry the contract", "ok": true, "detail": "newly_covered=10 missing=[]", "impl": "product"}
+{"check": "subagent prompt files carry the contract, heartbeat and subagent-prompt rule", "ok": true, "detail": "subagent_prompts=4 missing=[]", "impl": "product"}
+{"check": "preserved invariants: SKILL.md/step files keep the contract and dev-story keeps continuous execution", "ok": true, "detail": "skills=48 missing=[] continuity=True", "impl": "product"}
