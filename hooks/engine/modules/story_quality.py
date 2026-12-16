@@ -32,10 +32,16 @@ def _iter_story_files(root: str):
         base = pathlib.Path(root) / rel
         if not base.is_dir():
             continue
-        for f in sorted(base.glob(pattern)):
+        for f in _sorted_paths(base.glob(pattern)):
             if f.name.startswith("_") or not f.is_file():
                 continue
             yield f
+
+def _sorted_paths(paths):
+    """Sort paths by the documented path-parts order (state.path_sort_key)."""
+    from . import state as _state
+    return sorted(paths, key=_state.path_sort_key)
+
 
 def _record_glob(directory: pathlib.Path, pattern: str) -> list[pathlib.Path]:
     """One directory listing asked once per frozen read operation (E-305).
@@ -1077,7 +1083,7 @@ def _check_all_stories_quality(root: str, blocked_action: str,
         for unit_id, lifecycle in units["unit_entry"].items():
             own = {lifecycle[0].stem.lower(), lifecycle[2].lower()}
             mirror_stems |= units["unit_ids"].get(unit_id, set()) - own
-        for s_file in sorted(stories_dir.glob("S-*.md")):
+        for s_file in _sorted_paths(stories_dir.glob("S-*.md")):
             if s_file.name.startswith("_"):
                 continue
             try:
@@ -1363,7 +1369,7 @@ def _check_qr_table_coherence(root: str, blocked_action: str) -> dict:
     stories_dir = pathlib.Path(root) / "docs" / "development" / "stories"
     if not stories_dir.is_dir():
         return {"decision": "allow"}
-    for s_file in sorted(stories_dir.glob("S-*.md")):
+    for s_file in _sorted_paths(stories_dir.glob("S-*.md")):
         if s_file.name.startswith("_"):
             continue
         try:

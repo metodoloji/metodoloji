@@ -1,0 +1,9 @@
+{"check": "path_sort_key returns the path's parts tuple", "ok": true, "detail": "key=('docs', 'a', 'x.md')", "impl": "product"}
+{"check": "sorting by the key equals the default Path sort on a tricky fixture", "ok": true, "detail": "same=True order=['docs/Z.md', 'docs/a/x.md', 'docs/a-b/y.md', 'docs/a-b.md', 'docs/a.md', 'docs/a_b/z.md', 'docs/a_b.md', 'docs/docs/a.md']", "impl": "product"}
+{"check": "the walker keeps its rglob order on an odd fixture", "ok": true, "detail": "rglob=8 walker=8 same=True", "impl": "product"}
+{"check": "the odd-fixture walk runs zero Path.__lt__ comparisons", "ok": true, "detail": "Path.__lt__ comparisons=0", "impl": "product"}
+{"check": "the live record walk equals the sorted rglob oracle", "ok": true, "detail": "rglob=393 walker=393 same=True", "impl": "product"}
+{"check": "the live record walk runs zero Path.__lt__ comparisons", "ok": true, "detail": "live walk Path.__lt__ comparisons=0", "impl": "product"}
+{"check": "_iter_story_files keeps its sorted order with zero comparisons", "ok": true, "detail": "files=17 same=True Path.__lt__ comparisons=0", "impl": "product"}
+{"check": "the live story check runs zero Path.__lt__ comparisons and allows", "ok": true, "detail": "decision=allow Path.__lt__ comparisons=0", "impl": "product"}
+{"check": "the live story corpus matches CONTROL_BASE's verdicts", "ok": true, "detail": "16 story verdict(s), 0 difference(s)", "impl": "product"}
