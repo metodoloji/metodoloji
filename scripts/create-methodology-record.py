@@ -34,6 +34,7 @@ from pathlib import Path
 _ENGINE_DIR = Path(__file__).resolve().parent.parent / "hooks" / "engine"
 sys.path.insert(0, str(_ENGINE_DIR))
 from modules.config import story_rigor_tier  # noqa: E402
+from modules.story_records import _parse_experiment_refs  # noqa: E402
 
 
 # Markdown decoration the story templates wrap around field values: a story
@@ -200,40 +201,17 @@ def extract_story_metadata(content: str) -> dict:
                 continue
             meta["acceptance_criteria"].append({
                 "id": f"AC-{id_match.group(1)}",
-                "experiment": _ac_field(block, r"Experiment:\s*(E-\d+|\u2014|-)"),
+                "experiment": _ac_field(block, r"Experiment:\s*(E-\d+|STRUCT-\d{3}|\u2014|-)"),
                 "type": _ac_field(block, r"Type:\s*([A-Za-z-]+)"),
                 "measured": _ac_field(block, r"Measured:\s*(true|false)"),
                 "verify": _ac_field(block, r"Verify:\s*(.+)"),
                 "status": "pending",
+                "is_hypothesis": bool(re.search(r"\[HYPOTHESIS\]", block)),
             })
 
-    # Experiment refs from frontmatter
-    fm_match = re.match(r"^---\s*\n(.*?)\n---", content, re.DOTALL)
-    if fm_match:
-        frontmatter = fm_match.group(1)
-        in_refs = False
-        current_ref = {}
-        for line in frontmatter.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("experiment_refs"):
-                in_refs = True
-                continue
-            if in_refs:
-                if stripped.startswith("- "):
-                    if current_ref:
-                        meta["experiment_refs"].append(current_ref)
-                    current_ref = {}
-                    inner = stripped[2:].strip()
-                    kv = inner.split(":", 1)
-                    if len(kv) == 2:
-                        current_ref[kv[0].strip()] = kv[1].strip()
-                elif ":" in stripped and current_ref:
-                    kv = stripped.split(":", 1)
-                    current_ref[kv[0].strip()] = kv[1].strip()
-                elif stripped and not stripped.startswith("-"):
-                    break
-        if current_ref:
-            meta["experiment_refs"].append(current_ref)
+    # Experiment refs through the engine's parser: it reads both the `---`
+    # frontmatter and the HTML-comment frontmatter the story template writes.
+    meta["experiment_refs"] = _parse_experiment_refs(content)
 
     # Technical Tasks — the line verbatim (indentation + checkbox state kept),
     # so the record reproduces the task tree instead of flattening subtasks and
@@ -298,8 +276,9 @@ def create_methodology_record(meta: dict, sira: int, project_root: Path) -> Path
     # shows how each AC is verified, not merely that an AC exists.
     ac_table = ""
     for ac in meta["acceptance_criteria"]:
+        ac_status = "⏳ pending" + (" [HYPOTHESIS]" if ac.get("is_hypothesis") else "")
         ac_table += (
-            f"| {ac['id']} | ⏳ pending | {ac.get('experiment') or '—'} "
+            f"| {ac['id']} | {ac_status} | {ac.get('experiment') or '—'} "
             f"| {ac.get('type') or '—'} | {ac.get('measured') or '—'} "
             f"| {ac.get('verify') or '—'} |\n"
         )

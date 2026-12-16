@@ -232,7 +232,7 @@ def _orphan_story_reason(content: str) -> str:
             return ""
     else:
         # No AC metadata parsed (legacy/table-less shape): keep the text probe.
-        ac_exp_pattern = re.compile(r"\[AC-\d+\].*?Experiment:\s*(E-\d+|—|-)", re.DOTALL | re.IGNORECASE)
+        ac_exp_pattern = re.compile(r"\[AC-\d+\].*?Experiment:\s*(E-\d+|STRUCT-\d{3}|—|-)", re.DOTALL | re.IGNORECASE)
         actual_ac_exp_refs = [e for e in ac_exp_pattern.findall(content) if e not in ("—", "-")]
         if actual_ac_exp_refs:
             return ""
@@ -281,7 +281,7 @@ def _validate_story_experiment_refs(content: str, root: str = "") -> tuple[bool,
     refs = _parse_experiment_refs(content)
     
     # NEW: Check for AC experiment references using regex to find AC-NNN with Experiment: E-NNN
-    ac_exp_pattern = re.compile(r"\[AC-\d+\].*?Experiment:\s*(E-\d+|—|-)", re.DOTALL | re.IGNORECASE)
+    ac_exp_pattern = re.compile(r"\[AC-\d+\].*?Experiment:\s*(E-\d+|STRUCT-\d{3}|—|-)", re.DOTALL | re.IGNORECASE)
     ac_experiment_refs = ac_exp_pattern.findall(content)
     
     # Filter out dashes (—, -) to get actual experiment IDs
@@ -304,13 +304,26 @@ def _validate_story_experiment_refs(content: str, root: str = "") -> tuple[bool,
         # reference must never pass).
         return True, "", []
 
+    # STRUCT-NNN refs resolve as structural declarations, not experiment files.
+    for sid in [str(r.get("id", "")) for r in refs
+                if str(r.get("id", "")).startswith("STRUCT-")]:
+        reason = _structural_declaration_reason(sid, root)
+        if reason:
+            return False, reason, []
+    for sid in [e for e in actual_ac_exp_refs if e.startswith("STRUCT-")]:
+        reason = _structural_declaration_reason(sid, root)
+        if reason:
+            return False, reason, []
+    e_refs = [r for r in refs if not str(r.get("id", "")).startswith("STRUCT-")]
+    ac_e_refs = [e for e in actual_ac_exp_refs if not e.startswith("STRUCT-")]
+
     recs_dir = pathlib.Path(root) / "docs" / "experiments"
-    if not recs_dir.is_dir():
+    if (e_refs or ac_e_refs) and not recs_dir.is_dir():
         return False, "experiment_refs found but docs/experiments/ directory missing", []
 
     cascade_warnings: list[str] = []
 
-    for ref in refs:
+    for ref in e_refs:
         exp_id = ref.get("id", "")
         status = ref.get("status", "")
         if not exp_id:
@@ -342,7 +355,7 @@ def _validate_story_experiment_refs(content: str, root: str = "") -> tuple[bool,
             cascade_warnings.append(_cascade_warning(exp_id, superseded))
 
     # Also validate AC experiment references
-    for ac_exp_ref in actual_ac_exp_refs:
+    for ac_exp_ref in ac_e_refs:
         exp_id = ac_exp_ref
         exp_file = recs_dir / f"{exp_id}.md"
         if not exp_file.exists():

@@ -1,0 +1,8 @@
+{"check": "the engine reads experiment_refs from the HTML-comment frontmatter", "ok": true, "detail": "ids=['STRUCT-051'] statuses=['declared']", "impl": "product"}
+{"check": "the story generator reads the comment frontmatter refs", "ok": true, "detail": "ids=['STRUCT-051']", "impl": "product"}
+{"check": "the generator captures a STRUCT-NNN AC experiment and its [HYPOTHESIS] tag", "ok": true, "detail": "experiment='STRUCT-051' hypothesis=True", "impl": "product"}
+{"check": "the generated S record shows STRUCT-NNN in Experiment Refs and the AC table", "ok": true, "detail": "refs_row=True ac_row=True", "impl": "product"}
+{"check": "the guard accepts a story whose cited STRUCT declaration exists", "ok": true, "detail": "valid=True reason=", "impl": "product"}
+{"check": "the guard refuses a story whose cited STRUCT declaration is missing", "ok": true, "detail": "valid=False reason=STRUCT-999 is cited but no declaration exists at docs/development/structural/STR", "impl": "product"}
+{"check": "the experiment table linkage accepts a STRUCT-NNN refs row", "ok": true, "detail": "linked=True", "impl": "product"}
+{"check": "the orphan check treats a table-linked STRUCT story as linked", "ok": true, "detail": "orphan_reason=''", "impl": "product"}

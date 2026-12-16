@@ -62,15 +62,22 @@ def _story_heredoc_body(command: str, target: str) -> str | None:
 def _frontmatter_block(content: str) -> str:
     """Return the YAML frontmatter body ('' when absent).
 
-    The closing fence must sit alone on its line: a body rule (`---`) never
-    ends the block early.
+    Both shipped shapes are read: the opening `---` fence, and the HTML
+    comment `<!-- experiment_refs: ... -->` that the create-story template
+    writes (skills/create-story/template.md). The comment shape used to be
+    invisible, so a declaration written there never reached the gate.
     """
     lines = content.splitlines()
-    if not lines or lines[0].strip() != "---":
+    if lines and lines[0].strip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].strip() == "---":
+                return "\n".join(lines[1:i])
         return ""
-    for i in range(1, len(lines)):
-        if lines[i].strip() == "---":
-            return "\n".join(lines[1:i])
+    first_section = re.search(r"(?m)^#{2,6}\s", content)
+    head = content[:first_section.start()] if first_section else content
+    for m in re.finditer(r"<!--(.*?)-->", head, re.DOTALL):
+        if re.search(r"(?m)^\s*experiment_refs\s*:", m.group(1)):
+            return m.group(1)
     return ""
 
 
@@ -130,7 +137,7 @@ def _table_experiment_linked(content: str) -> bool:
     the metadata check uses, so linkage and fields can never disagree
     about what the table says)."""
     refs_match = _TABLE_REFS_ROW_RE.search(content)
-    if refs_match and re.search(r"E-\d+", refs_match.group(1)):
+    if refs_match and re.search(r"E-\d+|STRUCT-\d{3}", refs_match.group(1)):
         return True
     for ac in _parse_ac_metadata(content):
         if re.fullmatch(r"E-\d+|STRUCT-\d{3}", ac.get("experiment", "")):
