@@ -1,0 +1,8 @@
+{"check": "a JavaScript probe heredoc with o => o.Key yields only its redirect file", "ok": true, "detail": "targets=['/tmp/e186-probe.mjs'] dropped=False", "impl": "product"}
+{"check": "a shell-looking write inside a quoted heredoc body is not a target", "ok": true, "detail": "targets=['/tmp/safe.txt']", "impl": "product"}
+{"check": "`<<-` with a tab-indented terminator drops the body and keeps outer targets", "ok": true, "detail": "targets=['/tmp/a.sh', '/tmp/ok']", "impl": "product"}
+{"check": "a double-quoted delimiter drops the body and keeps its header target", "ok": true, "detail": "targets=['/tmp/q.mjs']", "impl": "product"}
+{"check": "two heredocs on one line drop both bodies", "ok": true, "detail": "targets=['/tmp/two.txt']", "impl": "product"}
+{"check": "an interpreter heredoc still finds its open(..., 'w') write", "ok": true, "detail": "targets=['src/x.py']", "impl": "product"}
+{"check": "an interpreter heredoc that only prints is not a write", "ok": true, "detail": "targets=[] dropped=False", "impl": "product"}
+{"check": "real writes after a heredoc body are still extracted", "ok": true, "detail": "targets=['/tmp/a.sh', '/tmp/ok']", "impl": "product"}

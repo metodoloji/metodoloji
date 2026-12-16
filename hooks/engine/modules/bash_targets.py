@@ -85,6 +85,69 @@ def _space_out_redirects(command: str) -> str:
     return "".join(out)
 
 
+def _heredoc_tags(line: str) -> list[tuple[str, bool]]:
+    """Heredoc (tag, strip_tabs) markers opened by one shell line."""
+    tags: list[tuple[str, bool]] = []
+    in_s = in_d = False
+    i = 0
+    while i < len(line) - 1:
+        c = line[i]
+        if c == "'" and not in_d:
+            in_s = not in_s
+        elif c == '"' and not in_s:
+            in_d = not in_d
+        elif c == "\\" and not in_s and not in_d:
+            i += 1
+        elif c == "<" and line[i + 1:i + 2] == "<":
+            if line[i + 2:i + 3] == "<":  # here-string <<<
+                i += 2
+                continue
+            j = i + 2
+            strip_tabs = line[j:j + 1] == "-"
+            if strip_tabs:
+                j += 1
+            while j < len(line) and line[j] in " \t":
+                j += 1
+            quote = line[j:j + 1] if line[j:j + 1] in ("'", '"') else ""
+            if quote:
+                j += 1
+            m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", line[j:])
+            if m:
+                tag = m.group(0)
+                tags.append((tag, strip_tabs))
+                i = j + len(tag) + (1 if quote else 0)
+                continue
+        i += 1
+    return tags
+
+
+def _strip_heredoc_bodies(command: str) -> str:
+    """Remove heredoc bodies so their contents are never read as shell targets.
+
+    A heredoc payload is data for the fed command, not shell syntax: JavaScript
+    `o => o.Key` inside `cat > file <<'EOF'` was split at its `>` and denied
+    as a write to `o.Key` (2026-12-15). The opening line (and its redirect
+    destination) stays, the body and terminator are dropped for target scan.
+    """
+    lines = command.splitlines(keepends=True)
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        i += 1
+        for tag, strip_tabs in _heredoc_tags(line):
+            while i < len(lines):
+                body = lines[i]
+                i += 1
+                check = body.rstrip("\r\n")
+                if strip_tabs:
+                    check = check.lstrip("\t")
+                if check == tag:
+                    break
+    return "".join(out)
+
+
 def _read_patch_targets(path: str, prefix: str = "") -> list[str]:
     """Extract target paths from patch/diff file."""
     try:
@@ -983,7 +1046,7 @@ def _extract_raw(command: str) -> tuple[list[str], bool]:
     # Keep the ORIGINAL text: _space_out_redirects folds newlines into ` ; `,
     # which would destroy the heredoc shape the inline-program reader needs.
     original_command = command
-    command = _space_out_redirects(command)
+    command = _space_out_redirects(_strip_heredoc_bodies(command))
     try:
         # No comments=True: `#` comments are already stripped line-wise in
         # _space_out_redirects (after the newline fold the text is one
@@ -1259,17 +1322,17 @@ def _extract_raw(command: str) -> tuple[list[str], bool]:
         elif tok.startswith("python"):
             for m in re.finditer(
                 r"""\bopen\(\s*['"]([^'"]+)['"]\s*,\s*['"](?:w|a|w\+|a\+)['"]\s*\)""",
-                command,
+                original_command,
             ):
                 targets.append(m.group(1))
             for m in re.finditer(
                 r"""\b(?:write_text|write_bytes|touch)\(\s*['"]([^'"]+)['"]""",
-                command,
+                original_command,
             ):
                 targets.append(m.group(1))
             for m in re.finditer(
                 r"""\b(?:copy|copyfile|copy2|move|rename|replace)\s*\([^,]+,\s*['"]([^'"]+)['"]""",
-                command,
+                original_command,
             ):
                 targets.append(m.group(1))
     # Interpreter inline-eval branch — evaluated ONCE for the whole command
@@ -1285,16 +1348,16 @@ def _extract_raw(command: str) -> tuple[list[str], bool]:
     # A print-only program is the narrower twin of the read-only case below:
     # the heredoc shape (`python3 - <<'PY' … PY`) is already an eval hit, so the
     # gate has to be applied to the branch itself, not only to `-c`.
-    if _inline_is_eval and not _prints_only and not _inline_readonly(command):
+    if _inline_is_eval and not _prints_only and not _inline_readonly(original_command):
         before_inline = len(targets)
-        for m in re.finditer(r"""['"]([^'"]+\.[A-Za-z0-9]+)['"]""", command):
+        for m in re.finditer(r"""['"]([^'"]+\.[A-Za-z0-9]+)['"]""", original_command):
             token = m.group(1)
             if ("/" not in token and "\\" not in token
                     and not _INLINE_CODE_EXT_RE.search(token)):
                 continue  # a dotted identifier, not a path (E-174)
             if is_code_target(token):
                 targets.append(token)
-        for m in re.finditer(r"""['"](?=([^'"]*)['"])""", command):
+        for m in re.finditer(r"""['"](?=([^'"]*)['"])""", original_command):
             s = m.group(1)
             if not s or re.search(r"\.[A-Za-z0-9]+$", s):
                 continue
@@ -1316,7 +1379,7 @@ def _extract_raw(command: str) -> tuple[list[str], bool]:
         inline_targets = targets[before_inline:]
         resolved_complete = any(
             re.search(r"\.[A-Za-z0-9]+$", t) for t in inline_targets)
-        if not resolved_complete and _INLINE_WRITE_RE.search(command):
+        if not resolved_complete and _INLINE_WRITE_RE.search(original_command):
             opaque_inline_write = True
     # Drop unexpanded shell variable targets (e.g. $spool_file, ${OUT_DIR}/x)
     kept = [t for t in targets if t and "$" not in t]
