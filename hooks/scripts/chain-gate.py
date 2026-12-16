@@ -347,7 +347,7 @@ def _gate_sp(root: pathlib.Path) -> int:
 
 
 def _gate_story(root: pathlib.Path) -> int:
-    from hooks.engine.modules import guard, story_quality
+    from hooks.engine.modules import freshness, guard, story_quality
     story = _story(root)
     if story is None:
         return _cannot(f"no story record for '{_SLUG}' — expected "
@@ -361,14 +361,19 @@ def _gate_story(root: pathlib.Path) -> int:
     if not status_expects_review(status):
         return _say(f"{story.name}: Status '{status}' — a story stage completes "
                     f"only at review or done")
-    ok, why = story_quality._validate_methodology_chain(
-        text, story.relative_to(root).as_posix(), str(root))
-    if not ok:
-        return _say(f"{story.name}: chain — {why}")
-    approval = story_quality._check_qr_approval(
-        str(root), "chain", story=story.name)
-    if approval.get("decision") != "allow":
-        return _say(approval["reason"])
+    # One frozen read operation: chain validation and the QR approval row read
+    # the same story/record trees, so the batch-scoped record globs and chain
+    # texts answer from one snapshot instead of re-listing per ask (E-305,
+    # E-307). The gate itself stays read-only; a later call sees a new tree.
+    with freshness.batch():
+        ok, why = story_quality._validate_methodology_chain(
+            text, story.relative_to(root).as_posix(), str(root))
+        if not ok:
+            return _say(f"{story.name}: chain — {why}")
+        approval = story_quality._check_qr_approval(
+            str(root), "chain", story=story.name)
+        if approval.get("decision") != "allow":
+            return _say(approval["reason"])
     rc = _reproduce_check(root, text, story)
     if rc != 0:
         return rc

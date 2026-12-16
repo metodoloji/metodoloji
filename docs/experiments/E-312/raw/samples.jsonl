@@ -1,0 +1,6 @@
+{"check": "chain validation runs while a freshness batch is active", "ok": true, "detail": "rc=0 validate_batch=True", "impl": "product"}
+{"check": "QR approval runs while the same freshness batch is active", "ok": true, "detail": "rc=0 approval_batch=True", "impl": "product"}
+{"check": "duplicate SP and IR reads stat each record once in the gate", "ok": true, "detail": "sp_stats=1 ir_stats=1", "impl": "product"}
+{"check": "the batch is closed when the gate returns", "ok": true, "detail": "batch_cache_after=None", "impl": "product"}
+{"check": "a new gate call after an edited SP sees the change inside a new batch", "ok": true, "detail": "rc=1 batch_after=None events=[('validate', True)]", "impl": "product"}
+{"check": "a failing chain still returns refusal code 1 and closes its batch", "ok": true, "detail": "rc=1 events=[('validate', True)] batch_after=None", "impl": "product"}
