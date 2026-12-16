@@ -1,0 +1,9 @@
+{"check": "a second story asked of one record adds no name scan for that record", "ok": true, "detail": "first=True first_calls=3 second=False second_calls=0", "impl": "product"}
+{"check": "an edited record text is a new key and answers anew", "ok": true, "detail": "before=True after_edit=False new_story=True", "impl": "product"}
+{"check": "the filename is part of the key: same text, different file, different answer", "ok": true, "detail": "same_text_different_file: yes=True no=False", "impl": "product"}
+{"check": "a declaration covers its story while a body mention does not", "ok": true, "detail": "declared=True mentioned=False", "impl": "product"}
+{"check": "a bare S-060 declaration covers an S-060-slug.md stem", "ok": true, "detail": "bare_id_covers_slug=True", "impl": "product"}
+{"check": "repeated asks are stable and mutating a public answer does not change them", "ok": true, "detail": "public_fresh=True again=True", "impl": "product"}
+{"check": "the assembled cover names are a frozen set and the memo counts a hit", "ok": true, "detail": "frozen=True hits+=1 misses+=1", "impl": "product"}
+{"check": "the live check assembles each record's cover names once", "ok": true, "detail": "decision=allow asks=136 distinct_pairs=16 misses=16 hits=120", "impl": "product"}
+{"check": "the live story corpus matches CONTROL_BASE's verdicts", "ok": true, "detail": "16 story verdict(s), 0 difference(s)", "impl": "product"}

@@ -314,6 +314,26 @@ def _build_story_units(root: str) -> dict:
     return {"entries": entries, "unit_of": unit_of,
             "unit_ids": unit_ids, "unit_entry": unit_entry}
 
+@lru_cache(maxsize=256)
+def _record_cover_names(text: str, path_name: str) -> frozenset[str]:
+    """The names a record's identity covers, assembled once per (text, filename).
+
+    `_record_covers_story` asks the same record about every story: one commit
+    gate made 136 asks over 16 records on this tree (2026-12-16). The declaration,
+    heading and filename scans were each memoised (E-297, E-300, E-302), but the
+    union of the three was rebuilt and copied on every story. Keyed on the whole
+    text and the filename the answer is exact, and the frozen set is only read
+    by `_declaration_covers`; public name readers still hand out fresh sets.
+    """
+    from . import guard as _guard
+    _declared_story_names = _guard._declared_story_names
+    _first_heading = _guard._first_heading
+    _names_in = _guard._names_in
+    return frozenset(_declared_story_names(text)
+                     | _names_in(_first_heading(text))
+                     | _names_in(path_name))
+
+
 def _record_covers_story(text: str, path: pathlib.Path, story_key: str,
                          story_stem: str) -> bool:
     """A record covers a story when it DECLARES it or its identity names it.
@@ -325,11 +345,7 @@ def _record_covers_story(text: str, path: pathlib.Path, story_key: str,
     """
     from . import guard as _guard
     _declaration_covers = _guard._declaration_covers
-    _declared_story_names = _guard._declared_story_names
-    _first_heading = _guard._first_heading
-    _names_in = _guard._names_in
-    names = _declared_story_names(text) | _names_in(_first_heading(text)) \
-        | _names_in(path.name)
+    names = _record_cover_names(text, path.name)
     return _declaration_covers(names, story_key, story_stem)
 
 def _story_key_of(content: str, path: pathlib.Path) -> str:
