@@ -199,6 +199,34 @@ def record_id_of_stem(stem: str) -> str:
 # written afterwards is never answered from an older snapshot.
 
 
+class _WalkedFiles(list):
+    """The walked paths plus the ones `scandir` saw as files (E-304).
+
+    The list stays a plain list of Paths so the walker's rglob-set contract is
+    unchanged; the side set lets a reader that only wants regular records skip
+    the per-candidate `Path.is_file()` stat the directory entry already
+    answered.
+    """
+
+    __slots__ = ("file_paths",)
+
+    def __init__(self, paths=(), file_paths=()):
+        super().__init__(paths)
+        self.file_paths = frozenset(file_paths)
+
+
+class _MdFiles(list):
+    """`_md_files`'s combined walk; `file_paths` is None when a walker was
+    replaced by one that did not classify entries, so callers fall back to
+    `is_file()` instead of trusting missing metadata."""
+
+    __slots__ = ("file_paths",)
+
+    def __init__(self, paths=(), file_paths=None):
+        super().__init__(paths)
+        self.file_paths = file_paths
+
+
 def _md_files(root, rel_dirs, cache=None):
     """Every .md under rel_dirs, walked once per cache scope.
 
@@ -214,11 +242,20 @@ def _md_files(root, rel_dirs, cache=None):
         if hit is not None:
             return hit
     files = []
+    file_paths = set()
+    classified = True
     for rel in rel_dirs:
-        files.extend(_walk_md(root, rel))
+        walked = _walk_md(root, rel)
+        files.extend(walked)
+        known = getattr(walked, "file_paths", None)
+        if known is None:
+            classified = False
+        else:
+            file_paths.update(known)
+    result = _MdFiles(files, file_paths if classified else None)
     if cache is not None:
-        cache[key] = files
-    return files
+        cache[key] = result
+    return result
 
 
 def _walk_md(root: pathlib.Path, rel: str) -> list[pathlib.Path]:
@@ -236,14 +273,23 @@ def _walk_md(root: pathlib.Path, rel: str) -> list[pathlib.Path]:
     directories are NOT followed (`rglob` does not follow them either, and
     following them would walk outside the project), and unreadable directories
     are skipped rather than raised.
+
+    The entry's type is read HERE, while the directory entry is still in hand:
+    the record index used to re-stat every one of the 407 candidates with
+    `Path.is_file()` (E-304), a second metadata lookup for an answer `scandir`
+    already had. `DirEntry.is_file()` follows symlinks (as `Path.is_file()`
+    does) and is answered from `d_type` on Linux; the returned `file_paths`
+    carries the files only, while the list itself still yields the full rglob
+    set.
     """
     base = root / rel
     try:
         if not base.is_dir():
-            return []
+            return _WalkedFiles()
     except OSError:
-        return []
+        return _WalkedFiles()
     found: list[pathlib.Path] = []
+    files: set[pathlib.Path] = set()
     stack = [str(base)]
     while stack:
         directory = stack.pop()
@@ -251,7 +297,13 @@ def _walk_md(root: pathlib.Path, rel: str) -> list[pathlib.Path]:
             with os.scandir(directory) as entries:
                 for entry in entries:
                     if entry.name.endswith(".md"):
-                        found.append(pathlib.Path(entry.path))
+                        path = pathlib.Path(entry.path)
+                        found.append(path)
+                        try:
+                            if entry.is_file():
+                                files.add(path)
+                        except OSError:
+                            pass
                     try:
                         if entry.is_dir(follow_symlinks=False):
                             stack.append(entry.path)
@@ -260,7 +312,7 @@ def _walk_md(root: pathlib.Path, rel: str) -> list[pathlib.Path]:
         except OSError:
             continue
     found.sort()
-    return found
+    return _WalkedFiles(found, files)
 
 
 def record_index(project_root, rel_dirs, cache=None):
@@ -282,12 +334,18 @@ def record_index(project_root, rel_dirs, cache=None):
         if hit is not None:
             return hit
     index: dict[str, list] = {}
-    for candidate in _md_files(project_root, rel_dirs, cache):
-        try:
-            if not candidate.is_file():
+    candidates = _md_files(project_root, rel_dirs, cache)
+    known_files = getattr(candidates, "file_paths", None)
+    for candidate in candidates:
+        if known_files is not None:
+            if candidate not in known_files:
                 continue
-        except OSError:
-            continue
+        else:
+            try:
+                if not candidate.is_file():
+                    continue
+            except OSError:
+                continue
         record_id = record_id_of_stem(candidate.stem)
         if record_id:
             index.setdefault(record_id, []).append(candidate)
@@ -322,12 +380,18 @@ def record_files(project_root, record_id, rel_dirs, cache=None):
         return list(record_index(root, rel_dirs, cache).get(wanted, []))
     found = []
     seen = set()
-    for candidate in _md_files(root, rel_dirs, cache):
-        try:
-            if not candidate.is_file():
+    candidates = _md_files(root, rel_dirs, cache)
+    known_files = getattr(candidates, "file_paths", None)
+    for candidate in candidates:
+        if known_files is not None:
+            if candidate not in known_files:
                 continue
-        except OSError:
-            continue
+        else:
+            try:
+                if not candidate.is_file():
+                    continue
+            except OSError:
+                continue
         # A FILE is a record only under the filename grammar
         # (`record_id_of_stem`): the uppercase kind prefix is what the write
         # gate sees, so recall must not answer "record" for a stem the gate

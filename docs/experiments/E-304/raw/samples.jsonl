@@ -1,0 +1,9 @@
+{"check": "the walker still yields the rglob set exactly on an odd fixture", "ok": true, "detail": "rglob=5 walker=5 same=True", "impl": "product"}
+{"check": "record_files reads files and symlinks, not directories or broken links", "ok": true, "detail": "answers={'E-001': ['E-001.md'], 'E-009': [], 'E-010': [], 'E-011': ['E-011.md']}", "impl": "product"}
+{"check": "the cached record index classifies a batch's candidates without is_file", "ok": true, "detail": "answer=['E-001.md'] is_file_calls=0", "impl": "product"}
+{"check": "uncached record_files classifies candidates without is_file", "ok": true, "detail": "answer=['E-001.md'] is_file_calls=0", "impl": "product"}
+{"check": "a record written after the batch is seen in the next batch", "ok": true, "detail": "before=0 after=['E-050.md']", "impl": "product"}
+{"check": "the cached index agrees with the uncached scan on canonical id spellings", "ok": true, "detail": "ids=7 mismatches=[]", "impl": "product"}
+{"check": "the live story check's record index makes zero Path.is_file calls", "ok": true, "detail": "decision=allow record_index_is_file_calls=0", "impl": "product"}
+{"check": "an empty root and a missing root do not break classification", "ok": true, "detail": "answer=0 files", "impl": "product"}
+{"check": "the live story corpus matches CONTROL_BASE's verdicts", "ok": true, "detail": "16 story verdict(s), 0 difference(s)", "impl": "product"}
