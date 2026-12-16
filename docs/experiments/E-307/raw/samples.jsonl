@@ -1,0 +1,9 @@
+{"check": "_build_story_units reads each story file once", "ok": true, "detail": "stories=2 reads=2 distinct=2 extra_chain_reads=0", "impl": "product"}
+{"check": "_story_paths_for_keys reuses the text already read in the batch", "ok": true, "detail": "first=2 extra_for_paths=0", "impl": "product"}
+{"check": "a story edited between batches is seen by the next batch", "ok": true, "detail": "before=255 chars after=291 chars", "impl": "product"}
+{"check": "an empty story file is read once and yields an empty text", "ok": true, "detail": "answers='','' reads=1", "impl": "product"}
+{"check": "a missing story path still raises OSError from the shared reader", "ok": true, "detail": "raised=FileNotFoundError", "impl": "product"}
+{"check": "the shared reader's text equals the file's own read_text", "ok": true, "detail": "same=True chars=255", "impl": "product"}
+{"check": "the live story check's file reads equal its distinct files", "ok": true, "detail": "decision=allow reads=79 distinct=79", "impl": "product"}
+{"check": "the live story check reads no story file twice", "ok": true, "detail": "duplicate reads=0 (reads=79 distinct=79)", "impl": "product"}
+{"check": "the live story corpus matches CONTROL_BASE's verdicts", "ok": true, "detail": "16 story verdict(s), 0 difference(s)", "impl": "product"}

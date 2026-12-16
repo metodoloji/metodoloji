@@ -240,7 +240,7 @@ def _build_story_units(root: str) -> dict:
     all_entries: list[tuple[pathlib.Path, str, str, bool]] = []
     for path in _iter_story_files(root):
         try:
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text = _guard._chain_text(path)
         except OSError:
             continue
         sid = _state.record_id_of_stem(path.stem)
@@ -371,7 +371,7 @@ def _story_paths_for_keys(root: str, keys: "list[str]") -> dict[str, str]:
     base = pathlib.Path(root)
     for story_file in _iter_story_files(root):
         try:
-            content = story_file.read_text(encoding="utf-8", errors="replace")
+            content = _guard._chain_text(story_file)
         except OSError:
             continue
         key = _story_key_of(content, story_file)
@@ -485,7 +485,7 @@ def _find_done_stories_without_record(root: str, record_glob: str, record_dir: s
     if rec_dir.is_dir():
         for rec_file in rec_dir.glob(record_glob):
             try:
-                text = rec_file.read_text(encoding="utf-8", errors="replace")
+                text = _guard._chain_text(rec_file)
             except OSError:
                 continue
             rec_id_texts.append(rec_file.name)
@@ -499,7 +499,7 @@ def _find_done_stories_without_record(root: str, record_glob: str, record_dir: s
     unit_of: dict[str, str] | None = None
     for story_file in _iter_story_files(root):
         try:
-            content = story_file.read_text(encoding="utf-8", errors="replace")
+            content = _guard._chain_text(story_file)
         except OSError:
             continue
         if story_status(content) != "done":
@@ -631,7 +631,7 @@ def _find_done_stories_without_ir(root: str) -> list[str]:
     denied_stems: set[str] = set()
     for story_file in _iter_story_files(root):
         try:
-            content = story_file.read_text(encoding="utf-8", errors="replace")
+            content = _guard._chain_text(story_file)
         except OSError:
             continue
         if story_status(content) != "done":
@@ -1087,7 +1087,7 @@ def _check_all_stories_quality(root: str, blocked_action: str,
             if s_file.name.startswith("_"):
                 continue
             try:
-                content = s_file.read_text(encoding="utf-8", errors="replace")
+                content = _guard._chain_text(s_file)
             except OSError:
                 continue
             rel = rel_to_root(root, str(s_file))
@@ -1373,7 +1373,7 @@ def _check_qr_table_coherence(root: str, blocked_action: str) -> dict:
         if s_file.name.startswith("_"):
             continue
         try:
-            content = s_file.read_text(encoding="utf-8", errors="replace")
+            content = _guard._chain_text(s_file)
         except OSError:
             continue
         if story_status(content) != "done":
