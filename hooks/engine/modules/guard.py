@@ -712,11 +712,32 @@ def _cached_text(path: str, mtime_ns: int, size: int) -> str:
     return pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
 
 def _chain_text(path: "pathlib.Path") -> str:
+    """Read a chain record once per file inside one frozen read operation.
+
+    The commit-gate story check asks for the same record's text again and again:
+    470 asks over 62 distinct files on this tree (2026-12-16). Every ask used to
+    `stat` the file to key `_cached_text`, so the content was cached while the
+    metadata lookup was not. Inside `freshness.batch()` the tree is frozen (the
+    rule every batch cache follows), so the path→text answer is shared; outside
+    a batch `batch_cache` hands back a fresh dict every call and each ask still
+    stats the file, so a writer or a test sees its edit immediately. The key is
+    the canonical absolute path: a relative and an absolute spelling name the
+    same file, not two reads.
+    """
+    from . import freshness as _freshness  # noqa: PLC0415 (keep the guard import-light)
+    cache = _freshness.batch_cache("chain_text")
+    spelling = str(path)
+    key = spelling if os.path.isabs(spelling) else os.path.abspath(spelling)
+    hit = cache.get(key)
+    if hit is not None:
+        return hit
     try:
         st = path.stat()
     except OSError:
         return path.read_text(encoding="utf-8", errors="replace")
-    return _cached_text(str(path), st.st_mtime_ns, st.st_size)
+    text = _cached_text(str(path), st.st_mtime_ns, st.st_size)
+    cache[key] = text
+    return text
 
 _RECORD_TITLE_RE = re.compile(r"^#\s+Methodology\s+Record\s*:", re.IGNORECASE | re.MULTILINE)
 _NATIVE_STORY_ROW_RE = re.compile(r"^\s*\|\s*Native\s+Story\s*\|", re.IGNORECASE | re.MULTILINE)

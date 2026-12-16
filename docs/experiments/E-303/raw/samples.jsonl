@@ -1,0 +1,9 @@
+{"check": "repeated asks inside one batch answer the same text", "ok": true, "detail": "chars=91 same=True", "impl": "product"}
+{"check": "four asks over one fresh file inside one batch stat it once", "ok": true, "detail": "4 asks -> 1 stat call(s)", "impl": "product"}
+{"check": "relative and absolute spellings in one batch share one stat", "ok": true, "detail": "2 spellings -> 1 stat call(s)", "impl": "product"}
+{"check": "outside a batch every ask stats the file again", "ok": true, "detail": "4 asks outside a batch -> 4 stat call(s)", "impl": "product"}
+{"check": "a new batch after an edit sees the new text", "ok": true, "detail": "before=91 chars after=127 chars", "impl": "product"}
+{"check": "an empty file's text is cached as empty, not missing", "ok": true, "detail": "answers='',''", "impl": "product"}
+{"check": "a missing file still raises OSError", "ok": true, "detail": "raised=FileNotFoundError", "impl": "product"}
+{"check": "the live story check on a relative root stats each distinct file once", "ok": true, "detail": "decision=allow asks=470 distinct=62 chain_text_stats=62", "impl": "product"}
+{"check": "the live story corpus matches CONTROL_BASE's verdicts", "ok": true, "detail": "16 story verdict(s), 0 difference(s)", "impl": "product"}
