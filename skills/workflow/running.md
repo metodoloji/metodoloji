@@ -59,7 +59,7 @@ pattern. The bound can never produce a `STALE`, and accepting a stage is not bou
 you just produced is read once, so a large deliverable can still complete).
 
 The read is also **confined to the project root** (E-060): a run's evidence is a claim about its
-own project, so a path that resolves outside the root (`../…`, `docs/../../…`, an absolute path,
+own project, so a path that resolves outside the root (a path with a `..` segment, an absolute path,
 or a symlink pointing out) is never opened. The read surfaces answer `UNKNOWN` naming the root,
 and `complete` refuses such a stage outright — write the evidence inside the project, or the
 stage cannot be accepted at all. Nothing is read on your behalf outside the tree you are working

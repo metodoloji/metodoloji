@@ -7,7 +7,7 @@ Validates all .md and .json files against Metodoloji path conventions:
 3. Config variables used directly — no double-prefix with {project-root}
 4. ./ only for same-folder references — never ./subdir/ cross-directory
 5. No ../ parent directory references
-6. No absolute paths
+6. No absolute paths (documented ~/.metodoloji/, plugin cache and ~/evals/ locations are allowed)
 7. Frontmatter allows only name, description and triggers
 8. No .md files at skill root except SKILL.md
 """
@@ -45,6 +45,15 @@ FENCE_RE = re.compile(r'^```', re.MULTILINE)
 
 # Valid frontmatter keys
 VALID_FRONTMATTER_KEYS = {'name', 'description', 'triggers'}
+
+# Machine-local home paths that are part of the documented contract, not
+# environment-specific leaks: the gate key, plugin install locations, eval output.
+ALLOWED_HOME_PREFIXES = (
+    '~/.metodoloji/',
+    '~/.claude/plugins/',
+    '~/.openhands/plugins/',
+    '~/evals/',
+)
 
 
 def is_in_fenced_block(content: str, pos: int) -> bool:
@@ -152,6 +161,9 @@ def scan_file(filepath: Path, skip_fenced: bool = True) -> list[dict]:
         for match in pattern.finditer(content):
             pos = match.start()
             if skip_fenced and is_in_fenced_block(content, pos):
+                continue
+            if (pattern is HOME_PATH_RE
+                    and match.group(1).startswith(ALLOWED_HOME_PREFIXES)):
                 continue
             line_num = get_line_number(content, pos)
             line_content = content.split('\n')[line_num - 1].strip()

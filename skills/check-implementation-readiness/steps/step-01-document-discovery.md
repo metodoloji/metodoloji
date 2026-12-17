@@ -126,7 +126,7 @@ If required documents not found:
 
 ### 5. Add Initial Report Section
 
-Initialize {outputFile} with ../templates/readiness-report-template.md.
+Initialize {outputFile} with templates/readiness-report-template.md.
 
 The template opens with `stepsCompleted: []` / `inputDocuments: []` frontmatter —
 that array is this workflow's state (SKILL.md → SAVE STATE), and step-06 refuses

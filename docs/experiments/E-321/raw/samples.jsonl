@@ -1,0 +1,3 @@
+{"check": "documented home paths pass and other home paths are flagged on shipped and fixture skills", "ok": true, "detail": "shipped_abs_bad=[] shipped_n=48 fixture_allowed_bad=0 bad_home_flagged=1", "impl": "product"}
+{"check": "shipped skills have no relative or cross-dir finding and violation fixtures are still flagged", "ok": true, "detail": "shipped_path_bad=[] shipped_n=48 fixture_rel_flagged=1 fixture_cross_flagged=1", "impl": "product"}
+{"check": "preserved invariants: frontmatter, root prompt and quick_validate checks still hold", "ok": true, "detail": "shipped_fm_bad=[] unknown_flagged=1 root_flagged=1 quick_bad=[]", "impl": "product"}
