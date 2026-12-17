@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# ///
 """Bounded auto-iterate loop: scan → eval → propose → apply/revert.
 
 Turns the self-improvement.md 4-beat loop into a runnable harness. The loop's

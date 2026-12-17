@@ -1,0 +1,3 @@
+{"check": "dependency rule flags install refs and shipped scripts are clean", "ok": true, "detail": "shipped_n=20 shipped_dep_bad=[] self_dep=0 fixtures_flagged=True/True/True", "impl": "product"}
+{"check": "suffixed unit-test names count and missing tests are still reported", "ok": true, "detail": "shipped_run_evals_test=True suffix_fixture=True missing_still_flagged=True", "impl": "product"}
+{"check": "preserved invariants: syntax, input(), PEP 723 and shell shebang checks", "ok": true, "detail": "syntax=['error-handling'] interactive=['agentic-design', 'over-engineered'] no_pep=2 shell=['error-handling', 'over-engineered', 'portability']", "impl": "product"}

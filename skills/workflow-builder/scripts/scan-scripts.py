@@ -254,6 +254,37 @@ def lint_node_biome(filepath: Path, rel_path: str) -> list[dict]:
 # Metodoloji Pattern Checks (Existing)
 # =============================================================================
 
+# Dependency install references. Regexes keep the rule text and the check
+# code from matching the scanner's own source.
+PIP_INSTALL_RE = re.compile(r'\bpip3?\s+install\b')
+REQUIREMENTS_FILE_RE = re.compile(r'requirements\.txt\b')
+
+
+def has_unit_test(script_file: Path, tests_dir: Path) -> bool:
+    """Return True when tests_dir holds a unit-test file for script_file.
+
+    Accepts exact stem variants (test_foo.py, foo_test.py) and suite names
+    that extend the stem with a suffix (test_foo_core.py).
+    """
+    if not tests_dir.exists():
+        return False
+    ext = script_file.suffix
+    stems = {script_file.stem, script_file.stem.replace('-', '_')}
+    test_patterns = set()
+    for stem in stems:
+        test_patterns.update([
+            f'test_{stem}{ext}', f'test-{stem}{ext}',
+            f'{stem}_test{ext}', f'{stem}-test{ext}',
+            f'test_{stem}.py', f'test-{stem}.py',
+        ])
+    if any((tests_dir / name).exists() for name in test_patterns):
+        return True
+    prefixes = tuple(f'test_{stem}_' for stem in stems) + tuple(
+        f'test-{stem}-' for stem in stems)
+    return any(entry.is_file() and entry.name.startswith(prefixes)
+               for entry in tests_dir.iterdir())
+
+
 def scan_python_script(filepath: Path, rel_path: str) -> list[dict]:
     """Check a Python script for standards compliance."""
     findings = []
@@ -283,12 +314,12 @@ def scan_python_script(filepath: Path, rel_path: str) -> list[dict]:
                 'action': 'Add requires-python = ">=3.9" or appropriate version',
             })
 
-    # requirements.txt reference
-    if 'requirements.txt' in content or 'pip install' in content:
+    # Dependency install reference (package installer command or requirements file)
+    if PIP_INSTALL_RE.search(content) or REQUIREMENTS_FILE_RE.search(content):
         findings.append({
             'file': rel_path, 'line': 1,
             'severity': 'high', 'category': 'dependencies',
-            'title': 'References requirements.txt or pip install — use PEP 723 inline deps',
+            'title': 'Dependency install reference found — use PEP 723 inline deps',
             'detail': '',
             'action': 'Replace with PEP 723 inline dependency block',
         })
@@ -621,18 +652,7 @@ def scan_skill_scripts(skill_path: Path) -> dict:
             findings = []
 
         # Check for unit tests
-        if tests_dir.exists():
-            stem = script_file.stem
-            test_patterns = [
-                f'test_{stem}{ext}', f'test-{stem}{ext}',
-                f'{stem}_test{ext}', f'{stem}-test{ext}',
-                f'test_{stem}.py', f'test-{stem}.py',
-            ]
-            has_test = any((tests_dir / t).exists() for t in test_patterns)
-        else:
-            has_test = False
-
-        if not has_test:
+        if not has_unit_test(script_file, tests_dir):
             missing_tests.append(script_file.name)
             findings.append({
                 'file': rel_path, 'line': 1,

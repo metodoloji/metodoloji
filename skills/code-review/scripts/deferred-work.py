@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# ///
 """Deferred-work ledger CLI — check, migrate, and append entries mechanically.
 
 The ledger (`{implementation_artifacts}/deferred-work.md`) is the one place a

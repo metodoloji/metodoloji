@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# ///
 """Build a `metodoloji.grade-cases/v1` file from a completed eval run.
 
 The Jev `grade` pre-pass needs one entry per case with the input, the rubric,

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# ///
 """Record-bound mechanical approval gate for the research methodology.
 
 The gate reads the hypothesis threshold FROM the experiment record file, so
