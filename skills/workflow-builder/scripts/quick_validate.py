@@ -27,7 +27,7 @@ import re
 import sys
 from pathlib import Path
 
-DEFAULT_ALLOWED_KEYS = ["name", "description"]
+DEFAULT_ALLOWED_KEYS = ["name", "description", "triggers"]
 HYPHEN_CASE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 

@@ -1,0 +1,3 @@
+{"check": "quick_validate accepts shipped skills and a triggers fixture", "ok": true, "detail": "shipped_quick_bad=[] shipped_n=48 fixture_quick_bad=0", "impl": "product"}
+{"check": "scan-path-standards reports no frontmatter finding on shipped skills or a triggers fixture", "ok": true, "detail": "shipped_fm_bad=[] shipped_n=48 fixture_fm_bad=0", "impl": "product"}
+{"check": "preserved invariants: extra frontmatter key, invalid name and ./references path are still flagged", "ok": true, "detail": "extra_quick_flagged=1 extra_path_flagged=1 bad_name_flagged=1 bad_path_flagged=1", "impl": "product"}

@@ -8,7 +8,7 @@ Validates all .md and .json files against Metodoloji path conventions:
 4. ./ only for same-folder references — never ./subdir/ cross-directory
 5. No ../ parent directory references
 6. No absolute paths
-7. Frontmatter allows only name and description
+7. Frontmatter allows only name, description and triggers
 8. No .md files at skill root except SKILL.md
 """
 
@@ -44,7 +44,7 @@ CROSS_DIR_DOT_SLASH_RE = re.compile(r'(?:^|[\s"`\'(])\./(?:references|scripts|as
 FENCE_RE = re.compile(r'^```', re.MULTILINE)
 
 # Valid frontmatter keys
-VALID_FRONTMATTER_KEYS = {'name', 'description'}
+VALID_FRONTMATTER_KEYS = {'name', 'description', 'triggers'}
 
 
 def is_in_fenced_block(content: str, pos: int) -> bool:
