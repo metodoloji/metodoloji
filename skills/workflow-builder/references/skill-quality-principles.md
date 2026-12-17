@@ -32,6 +32,9 @@ Additional rules:
 ## Customization (customize.toml)
 customize.toml is the only customization mechanism — no installer questions, no module.yaml authoring, no boolean-toggle config, no settings concept inside a built skill. The full spec (the ask, universal defaults, offered-when-relevant points, three-layer merge rules, forbidden mechanisms) lives in `references/customize-toml-guide.md`. The wiring rule worth carrying everywhere: SKILL.md must read declared values as `{workflow.<name>}` — a hardcoded path beside a declared scalar silently no-ops the override.
 
+## Progress visibility
+Every built or edited skill carries the progress visibility contract: one-line start (`▶️`) and completion (`✅`) notices, a 1-2 sentence heartbeat after 10 or more consecutive tool calls with no output, the rule that progress updates are notifications and not pauses, and the rule to include these lines in subagent prompts. The scaffold template ships the section; keep it when editing and flag its absence in analysis.
+
 ## Intelligence placement
 Scripts handle plumbing (fetch, parse, validate, count, transform); prompts handle judgment (interpret, classify, decide). Crossing the boundary in either direction is a defect: a script using regex to decide what content means leaks intelligence into the script, and a prompt counting items or validating structure leaks determinism into the LLM. The determinism test, the signal-verb scan, and the pre-pass JSON pattern live in `references/script-opportunities-reference.md`.
 

@@ -1,0 +1,3 @@
+{"check": "prepass-workflow-integrity flags a skill missing the progress contract", "ok": true, "detail": "missing_findings=1 high=1", "impl": "product"}
+{"check": "builder principles and build process require the progress visibility contract", "ok": true, "detail": "principles_ok=True build_ok=True", "impl": "product"}
+{"check": "preserved invariants: contract-carrying skills and shipped skills have no progress finding", "ok": true, "detail": "contract_fixture_findings=0 skills=48 shipped_bad=[] template_contract=True", "impl": "product"}

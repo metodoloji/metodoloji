@@ -185,6 +185,29 @@ def check_required_sections(sections: list[dict]) -> list[dict]:
     return findings
 
 
+def check_progress_visibility(content: str) -> list[dict]:
+    """Check for the progress visibility contract (start/completion, heartbeat, not pauses)."""
+    low = content.lower()
+    missing = []
+    if '▶️' not in content:
+        missing.append('start notice (▶️)')
+    if '✅' not in content:
+        missing.append('completion notice (✅)')
+    if '10 or more consecutive tool calls' not in low:
+        missing.append('heartbeat after 10 or more consecutive tool calls')
+    if 'not pause' not in low:
+        missing.append('not-pauses rule')
+    if not missing:
+        return []
+    return [{
+        'file': 'SKILL.md', 'line': 1,
+        'severity': 'high', 'category': 'progress-visibility',
+        'issue': 'Missing progress visibility contract: ' + ', '.join(missing)
+                 + '. Add one-line start and completion notices, the 10+ tool-call '
+                 + 'heartbeat and the not-pauses rule (see assets/SKILL-template.md).',
+    }]
+
+
 def find_template_artifacts(filepath: Path, rel_path: str) -> list[dict]:
     """Scan for orphaned template substitution artifacts."""
     findings = []
@@ -373,6 +396,9 @@ def scan_workflow_integrity(skill_path: Path) -> dict:
     sections = extract_sections(skill_content)
     section_findings = check_required_sections(sections)
     all_findings.extend(section_findings)
+
+    # Progress visibility contract
+    all_findings.extend(check_progress_visibility(skill_content))
 
     # Template artifacts in SKILL.md
     all_findings.extend(find_template_artifacts(skill_md, 'SKILL.md'))
