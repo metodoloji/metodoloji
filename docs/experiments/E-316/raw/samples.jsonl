@@ -1,0 +1,3 @@
+{"check": "SKILL-template.md carries the full progress visibility contract elements", "ok": true, "detail": "elements=7 missing=[]", "impl": "product"}
+{"check": "init_skill.py scaffold output carries the contract and keeps the scaffold structure", "ok": true, "detail": "present=True elements_missing=[] markers_missing=[]", "impl": "product"}
+{"check": "preserved invariants: skill SKILL.md contracts and template placeholders stay intact", "ok": true, "detail": "skills=48 missing=[] template_missing=[]", "impl": "product"}
