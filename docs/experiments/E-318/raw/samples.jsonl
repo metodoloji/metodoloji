@@ -1,0 +1,3 @@
+{"check": "shipped skills and a steps/ fixture have no missing-stage or stage-naming finding", "ok": true, "detail": "shipped_bad=[] shipped_n=48 steps_fixture_bad=0", "impl": "product"}
+{"check": "triggers is accepted as a frontmatter field on shipped skills and a fixture", "ok": true, "detail": "shipped_extra_bad=[] fixture_bad=0", "impl": "product"}
+{"check": "preserved invariants: missing stage and unknown field are flagged, shipped skills keep no progress finding", "ok": true, "detail": "missing_stage_flagged=1 unknown_field_flagged=1 shipped_progress_bad=[]", "impl": "product"}

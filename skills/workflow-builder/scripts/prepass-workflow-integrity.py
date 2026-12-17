@@ -126,7 +126,7 @@ def parse_frontmatter(content: str) -> tuple[dict | None, list[dict]]:
         })
 
     # Extra fields check
-    allowed = {'name', 'description', 'menu-code'}
+    allowed = {'name', 'description', 'menu-code', 'triggers'}
     extra = set(fm.keys()) - allowed
     if extra:
         findings.append({
@@ -229,22 +229,65 @@ def find_template_artifacts(filepath: Path, rel_path: str) -> list[dict]:
     return findings
 
 
+STAGE_DIRS = ('steps', 'domain-steps', 'technical-steps', 'prompts')
+STAGE_REF_RE = re.compile(r'(?:\./)?([A-Za-z0-9_./-]+\.md)')
+
+
+def _stage_files(skill_path: Path) -> set[str]:
+    """Stage files on disk: root legacy `NN-name.md` / `step-*.md` and step subdirs."""
+    files = set()
+    for f in skill_path.iterdir():
+        if f.is_file() and f.suffix == '.md' and f.name != 'SKILL.md':
+            if re.match(r'^\d+-', f.name) or re.match(r'^step-.+\.md$', f.name):
+                files.add(f.name)
+    for sub in sorted(skill_path.iterdir()):
+        if sub.is_dir() and not sub.name.startswith('.'):
+            for f in sub.glob('step-*.md'):
+                if f.is_file():
+                    files.add(f.relative_to(skill_path).as_posix())
+    return files
+
+
+def _stage_references(text: str, actual_files: set[str]) -> set[str]:
+    """Stage references in a text, resolved to the skill-relative stage keys."""
+    by_base: dict[str, str] = {}
+    for key in sorted(actual_files):
+        by_base.setdefault(Path(key).name, key)
+    refs = set()
+    for m in STAGE_REF_RE.finditer(text):
+        raw = m.group(1).lstrip('./')
+        base = raw.rsplit('/', 1)[-1]
+        if raw in actual_files:
+            refs.add(raw)
+            continue
+        if base in by_base:
+            refs.add(by_base[base])
+            continue
+        parts = raw.split('/')
+        if re.match(r'^step-.+\.md$', base):
+            refs.add(raw)
+        elif len(parts) == 1 and re.match(r'^\d+-.+\.md$', base):
+            refs.add(raw)
+        elif len(parts) > 1 and parts[0] in STAGE_DIRS and re.match(r'^(?:step-)?\d+-.+\.md$', base):
+            refs.add(raw)
+    return refs
+
+
 def cross_reference_stages(skill_path: Path, skill_content: str) -> tuple[dict, list[dict]]:
-    """Cross-reference stage files between SKILL.md and numbered prompt files at skill root."""
+    """Cross-reference stage files between SKILL.md and the stage files on disk."""
     findings = []
 
-    # Get actual numbered prompt files at skill root (exclude SKILL.md)
-    actual_files = set()
-    for f in skill_path.iterdir():
-        if f.is_file() and f.suffix == '.md' and f.name != 'SKILL.md' and re.match(r'^\d+-', f.name):
-            actual_files.add(f.name)
+    actual_files = _stage_files(skill_path)
 
-    # Find stage references in SKILL.md — look for both old prompts/ style and new root style
-    referenced = set()
-    # Match `prompts/XX-name.md` (legacy) or bare `XX-name.md` references
-    ref_pattern = re.compile(r'(?:prompts/)?(\d+-[^\s)`]+\.md)')
-    for m in ref_pattern.finditer(skill_content):
-        referenced.add(m.group(1))
+    # Find stage references in SKILL.md and in the stage files themselves, because
+    # a multi-step workflow chains step-01 -> step-02 without SKILL.md naming each.
+    referenced = _stage_references(skill_content, actual_files)
+    for key in sorted(actual_files):
+        try:
+            referenced |= _stage_references(
+                (skill_path / key).read_text(encoding='utf-8'), actual_files)
+        except OSError:
+            pass
 
     # Missing files (referenced but don't exist)
     missing = referenced - actual_files
@@ -264,22 +307,21 @@ def cross_reference_stages(skill_path: Path, skill_content: str) -> tuple[dict, 
             'issue': f'Stage file exists but not referenced in SKILL.md: {f}',
         })
 
-    # Stage numbering check
-    numbered = []
+    # Stage numbering check, per directory
+    by_dir: dict[str, list[int]] = {}
     for f in sorted(actual_files):
-        m = re.match(r'^(\d+)-(.+)\.md$', f)
+        m = re.match(r'^(?:(steps/)(?:step-)?|)(\d+)-(.+)\.md$', f)
         if m:
-            numbered.append((int(m.group(1)), f))
-
-    if numbered:
-        numbered.sort()
-        nums = [n[0] for n in numbered]
+            by_dir.setdefault(m.group(1) or '', []).append(int(m.group(2)))
+    for prefix, nums in sorted(by_dir.items()):
+        nums = sorted(nums)
         expected = list(range(nums[0], nums[0] + len(nums)))
         if nums != expected:
             gaps = set(expected) - set(nums)
             if gaps:
+                where = f'{skill_path.name}/steps' if prefix else skill_path.name
                 findings.append({
-                    'file': skill_path.name, 'line': 0,
+                    'file': where, 'line': 0,
                     'severity': 'medium', 'category': 'naming',
                     'issue': f'Stage numbering has gaps: missing {sorted(gaps)}',
                 })

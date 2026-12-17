@@ -4,12 +4,13 @@ Frontmatter, body fields, stage and hook naming, the Overview shapes, and path r
 
 ## Frontmatter fields
 
-Only these two fields go in the YAML frontmatter block:
+Only these fields go in the YAML frontmatter block:
 
 | Field | Description | Example |
 | --- | --- | --- |
 | `name` | Full skill name, hyphen-case, same as the folder name | `validate-json`, `cis-brainstorm` |
 | `description` | A 5-8 word summary, then a trigger clause naming what the user says | See Description format below |
+| `triggers` | Optional list of invocation phrases (skill name, slash command, quoted user phrases) read by the plugin trigger audit | `["code-review", "/code-review"]` |
 
 Nothing else belongs in frontmatter. Role, stages, hooks, and config all live in the body or in customize.toml.
 
