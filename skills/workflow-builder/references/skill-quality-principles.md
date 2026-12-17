@@ -10,7 +10,7 @@ Metodoloji-specific knowledge for skills the builder produces. Loaded at build t
 ## Description format
 Two parts: `[5-8 word summary]. [Use when user says 'specific phrase' or 'specific phrase'.]`
 
-Quote the trigger phrases. Default to conservative (explicit) triggering, since most Metodoloji skills are explicitly invoked. Organic triggering is reserved for skills that should activate on context (e.g. "Trigger when code imports the anthropic SDK").
+Quote the trigger phrases. A timing or condition trigger may start with `Use before`, `Use if` or `Use on` instead of `Use when` (e.g. "Use before a release"). Default to conservative (explicit) triggering, since most Metodoloji skills are explicitly invoked. Organic triggering is reserved for skills that should activate on context (e.g. "Trigger when code imports the anthropic SDK").
 
 Bad: `Helps with PRDs and product requirements.` It is too vague and will hijack unrelated conversations.
 

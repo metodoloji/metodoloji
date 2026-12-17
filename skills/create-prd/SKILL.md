@@ -1,6 +1,6 @@
 ---
 name: create-prd
-description: 'DEPRECATED — consolidated into prd create intent - this skill will be removed in v7 in favor of `prd`.'
+description: 'DEPRECATED — consolidated into prd create intent - this skill will be removed in v7 in favor of `prd`. Use when an existing caller invokes create-prd.'
 triggers: ["create-prd", "/create-prd"]
 ---
 

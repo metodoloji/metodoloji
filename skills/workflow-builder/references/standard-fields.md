@@ -67,7 +67,7 @@ customize.toml is the only customizability mechanism, emitted only when the auth
 
 ## Overview section
 
-The Overview is the first section after the title and primes the model for everything that follows. State what the skill does, how it works, and the outcome it delivers.
+The Overview is the first section after the title and primes the model for everything that follows. State what the skill does, how it works, and the outcome it delivers. The `## Overview` heading is optional: a `**Goal:**` line or the opening destination paragraph is the same overview. A one-shot utility needs no activation block; a workflow opens through `## On Activation` or an equivalent entry section such as `## Flow` or `## Steps`.
 
 | Skill type | Shape |
 | --- | --- |

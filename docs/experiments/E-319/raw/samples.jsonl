@@ -1,0 +1,3 @@
+{"check": "shipped skills and shipped-shape fixtures have no sections finding", "ok": true, "detail": "shipped_section_bad=[] shipped_n=48 fixture_section_bad=0", "impl": "product"}
+{"check": "shipped skills have no description-trigger or language finding, and trigger-clause fixtures pass", "ok": true, "detail": "shipped_trigger_bad=[] shipped_language_bad=[] fixture_trigger_bad=0", "impl": "product"}
+{"check": "preserved invariants: missing overview, missing activation and missing trigger are still flagged", "ok": true, "detail": "missing_overview_flagged=1 missing_activation_flagged=1 missing_trigger_flagged=1 shipped_progress_bad=[] shipped_stage_bad=[]", "impl": "product"}

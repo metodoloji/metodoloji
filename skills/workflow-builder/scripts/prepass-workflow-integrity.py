@@ -56,6 +56,18 @@ INVALID_SECTIONS = [
     (r'^##\s+Exiting\b', 'Exiting section found — no exit hooks exist in the system, this will never run'),
 ]
 
+# A description trigger clause. Shipped skills use timing/condition variants as
+# well as "Use when" (e.g. "Use before a release", "Use if the user asks").
+TRIGGER_CLAUSE_RE = re.compile(
+    r'\bUse\s+(?:when|if|before|after|on|for|in)\b', re.IGNORECASE)
+
+# Headings that serve as the activation or execution entry point in the shipped
+# skill shape (the template's `## On Activation` is one of several).
+EXECUTION_TITLE_PREFIXES = (
+    'on activation', 'activation', 'flow', 'steps', 'execution', 'preflight',
+    'fast pass', 'full pass', 'data sources',
+)
+
 
 def parse_frontmatter(content: str) -> tuple[dict | None, list[dict]]:
     """Parse YAML frontmatter and validate."""
@@ -118,11 +130,11 @@ def parse_frontmatter(content: str) -> tuple[dict | None, list[dict]]:
             'severity': 'high', 'category': 'frontmatter',
             'issue': 'Missing "description" field in frontmatter',
         })
-    elif 'Use when' not in desc and 'use when' not in desc:
+    elif not TRIGGER_CLAUSE_RE.search(desc):
         findings.append({
             'file': 'SKILL.md', 'line': 1,
             'severity': 'medium', 'category': 'frontmatter',
-            'issue': 'Description missing "Use when..." trigger phrase',
+            'issue': 'Description missing trigger phrase (Use when/if/before/on...)',
         })
 
     # Extra fields check
@@ -152,23 +164,67 @@ def extract_sections(content: str) -> list[dict]:
     return sections
 
 
-def check_required_sections(sections: list[dict]) -> list[dict]:
+def _has_overview(sections: list[dict], content: str) -> bool:
+    """Overview: `## Overview`/`## Purpose`, a Goal line, or an opening paragraph."""
+    if any(s['level'] == 2 and s['title'].strip().lower() in ('overview', 'purpose')
+           for s in sections):
+        return True
+    if re.search(r'(?im)^\s*\*\*(?:Goal|Purpose):\*\*', content):
+        return True
+
+    body = re.sub(r'^---\s*\n.*?\n---\s*\n', '', content, count=1, flags=re.DOTALL)
+    title = re.search(r'^#\s+.+$', body, re.MULTILINE)
+    if title:
+        opening = body[title.end():].split('\n## ', 1)[0]
+        for line in opening.splitlines():
+            text = line.strip()
+            if text and not text.startswith(('**Goal', '**Your Role', '**Purpose', '---')):
+                if len(text.split()) >= 4:
+                    return True
+
+    progress = re.search(
+        r'^## Progress Visibility\s*$(.*?)(?=^## |\Z)', body,
+        re.MULTILINE | re.DOTALL)
+    if progress:
+        for block in re.split(r'\n\s*\n', progress.group(1)):
+            lines = [line.strip() for line in block.splitlines() if line.strip()]
+            if not lines or all(line.startswith(('-', '* ', '`', '>')) for line in lines):
+                continue
+            if sum(len(line.split()) for line in lines) >= 8:
+                return True
+    return False
+
+
+def _has_activation(sections: list[dict], workflow_type: str) -> bool:
+    """Activation: a shipped activation/execution heading, or no workflow to open."""
+    if workflow_type == 'simple-utility':
+        return True
+    for s in sections:
+        title = s['title'].strip().lower()
+        if 'activation' in title:
+            return True
+        if s['level'] == 2 and title.startswith(EXECUTION_TITLE_PREFIXES):
+            return True
+    return False
+
+
+def check_required_sections(sections: list[dict], content: str = '',
+                            workflow_type: str = 'complex') -> list[dict]:
     """Check for required and invalid sections."""
     findings = []
-    h2_titles = [s['title'] for s in sections if s['level'] == 2]
 
-    if 'Overview' not in h2_titles:
+    if not _has_overview(sections, content):
         findings.append({
             'file': 'SKILL.md', 'line': 1,
             'severity': 'high', 'category': 'sections',
-            'issue': 'Missing ## Overview section',
+            'issue': 'Missing overview statement (## Overview, Goal line or opening paragraph)',
         })
 
-    if 'On Activation' not in h2_titles:
+    if not _has_activation(sections, workflow_type):
         findings.append({
             'file': 'SKILL.md', 'line': 1,
             'severity': 'high', 'category': 'sections',
-            'issue': 'Missing ## On Activation section',
+            'issue': 'Missing activation section (## On Activation or workflow entry section)',
         })
 
     # Invalid sections
@@ -434,9 +490,16 @@ def scan_workflow_integrity(skill_path: Path) -> dict:
     frontmatter, fm_findings = parse_frontmatter(skill_content)
     all_findings.extend(fm_findings)
 
+    # Workflow type (needed by the section checks)
+    has_prompts = any(
+        f.is_file() and f.suffix == '.md' and f.name != 'SKILL.md' and re.match(r'^\d+-', f.name)
+        for f in skill_path.iterdir()
+    )
+    workflow_type = detect_workflow_type(skill_content, has_prompts)
+
     # Sections
     sections = extract_sections(skill_content)
-    section_findings = check_required_sections(sections)
+    section_findings = check_required_sections(sections, skill_content, workflow_type)
     all_findings.extend(section_findings)
 
     # Progress visibility contract
@@ -454,13 +517,6 @@ def scan_workflow_integrity(skill_path: Path) -> dict:
                 'severity': 'low', 'category': 'language',
                 'issue': message,
             })
-
-    # Workflow type
-    has_prompts = any(
-        f.is_file() and f.suffix == '.md' and f.name != 'SKILL.md' and re.match(r'^\d+-', f.name)
-        for f in skill_path.iterdir()
-    )
-    workflow_type = detect_workflow_type(skill_content, has_prompts)
 
     # Stage cross-reference
     stage_summary, stage_findings = cross_reference_stages(skill_path, skill_content)

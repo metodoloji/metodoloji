@@ -1,6 +1,6 @@
 ---
 name: create-architecture
-description: 'DEPRECATED — consolidated into architecture create intent - this skill will be removed in v7 in favor of `architecture`.'
+description: 'DEPRECATED — consolidated into architecture create intent - this skill will be removed in v7 in favor of `architecture`. Use when an existing caller invokes create-architecture.'
 triggers: ["create-architecture", "/create-architecture"]
 ---
 

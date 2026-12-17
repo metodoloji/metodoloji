@@ -190,7 +190,7 @@ Before `## Execution`, check the chain for signals addressed to you: `python3 {m
         </check>
 
         <check if="user chooses '3'">
-          <ask>It's unclear what story you want developed. Please provide the full path to the story file:</ask>
+          <ask>It's unclear what story you want developed. Provide the full path to the story file:</ask>
           <action>Store user-provided story path as {{story_path}}</action>
           <action>Continue with provided story file</action>
         </check>

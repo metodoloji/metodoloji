@@ -1,6 +1,6 @@
 ---
 name: validate-prd
-description: 'DEPRECATED — consolidated into prd validate intent - this skill will be removed in v7 in favor of `prd`.'
+description: 'DEPRECATED — consolidated into prd validate intent - this skill will be removed in v7 in favor of `prd`. Use when an existing caller invokes validate-prd.'
 triggers: ["validate-prd", "/validate-prd"]
 ---
 

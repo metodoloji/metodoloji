@@ -139,9 +139,9 @@ Activation is complete. If `activation_steps_prepend` or `activation_steps_appen
     - **Batch**: Present all changes at once for review
   <action>Store mode selection for use throughout workflow</action>
 
-<action if="change trigger is unclear">HALT: "Cannot navigate change without clear understanding of the triggering issue. Please provide specific details about what needs to change and why."</action>
+<action if="change trigger is unclear">HALT: "Cannot navigate change without clear understanding of the triggering issue. Provide specific details about what needs to change and why."</action>
 
-<action if="PRD or Epics are unavailable">HALT: "Need access to PRD and Epics to assess change impact. Please ensure these documents are accessible. Architecture and UI/UX will be used if available."</action>
+<action if="PRD or Epics are unavailable">HALT: "Need access to PRD and Epics to assess change impact. Ensure these documents are accessible. Architecture and UI/UX will be used if available."</action>
 </step>
 
 <step n="2" goal="Execute Change Analysis Checklist">
