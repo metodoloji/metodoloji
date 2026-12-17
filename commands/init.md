@@ -4,6 +4,15 @@ description: Install the methodology record skeleton (directories + templates) i
 
 # /metodoloji:init — Install the record skeleton into the target project
 
+## Progress Visibility
+
+Keep the user oriented while the workflow runs. Progress updates are notifications, not pauses: never wait for a reply and never stop the run to show them.
+
+- At the start of each task, phase or validation group, emit one line: `▶️ {what starts} — {why or related item}`. For task-based work use `▶️ Task X/Y: {task description} — {related AC}`.
+- When a task, phase or validation group finishes, emit one line: `✅ {what finished} — {result}`. For implementation tasks use `✅ Task X/Y tamamlandı — testler geçti`.
+- During long exploration or analysis, if 10 or more consecutive tool calls pass with no output to the user, emit a 1-2 sentence interim summary: "Şu an X'i inceliyorum çünkü Y".
+- Write these lines in {communication_language}. When handing work to a subagent, include these progress rules in the subagent prompt.
+
 This command installs the directories and templates required for the methodology
 record chain under **{project-root}**. {metodoloji-root} = this plugin's installation
 root, resolved in this order (first hit wins — stop at the first hit, never
@@ -16,7 +25,7 @@ probe further):
    Claude Code — do not depend on them, do not echo them to "verify".)
 2. Fixed checkout `~/.claude/plugins/marketplaces/metodoloji/`
 3. Versioned cache `~/.claude/plugins/cache/metodoloji/metodoloji/*`
-   (newest first; e.g. `.../0.3.91/` on Claude Code v2.1.x)
+   (newest first; e.g. `.../0.3.92/` on Claude Code v2.1.x)
 4. OpenHands install directory `~/.openhands/plugins/installed/metodoloji/`
 
 (An old `~/.claude/plugins/cache/yunusgungor/metodoloji/*` path appears in

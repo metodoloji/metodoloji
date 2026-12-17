@@ -4,6 +4,15 @@ description: Generate the machine-local ~/.metodoloji/gate-key used by the metho
 
 # /metodoloji:gate-setup — Generate the gate key (gate-key init)
 
+## Progress Visibility
+
+Keep the user oriented while the workflow runs. Progress updates are notifications, not pauses: never wait for a reply and never stop the run to show them.
+
+- At the start of each task, phase or validation group, emit one line: `▶️ {what starts} — {why or related item}`. For task-based work use `▶️ Task X/Y: {task description} — {related AC}`.
+- When a task, phase or validation group finishes, emit one line: `✅ {what finished} — {result}`. For implementation tasks use `✅ Task X/Y tamamlandı — testler geçti`.
+- During long exploration or analysis, if 10 or more consecutive tool calls pass with no output to the user, emit a 1-2 sentence interim summary: "Şu an X'i inceliyorum çünkü Y".
+- Write these lines in {communication_language}. When handing work to a subagent, include these progress rules in the subagent prompt.
+
 The methodology's mechanical gates (Mode A approval, QR/PR hard mode) verify against
 this machine's **trust ring** — the machine-local key in `~/.metodoloji/gate-key` plus every
 peer key imported into `~/.metodoloji/gate-keys/` (see Trust ring below). The key file must be
