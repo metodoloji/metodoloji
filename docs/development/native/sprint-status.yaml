@@ -23,6 +23,7 @@
 # Methodology record: docs/development/SP-015.md
 # Methodology record: docs/development/SP-016.md
 # Methodology record: docs/development/SP-017.md
+# Methodology record: docs/development/SP-018.md
 #
 # project: metodoloji
 # tracking_system: file-system
@@ -34,7 +35,7 @@
 # Epic:  backlog | in-progress | done
 
 generated: 2026-10-15
-last_updated: 2026-11-09
+last_updated: 2026-12-17
 project: metodoloji
 project_key: METODOLOJI
 tracking_system: file-system
@@ -151,3 +152,11 @@ development_status:
   # reads in sync while a snapshot-only key/alert/link still reads as drift.
   # CLOSED by QR-032.
   14-1-board-drift-ttl: done
+
+  epic-15: done
+  # S-017 — "Report Jev activation readiness like the runtime and fix the guide
+  # paths". E-322 APPROVED at jev_readiness_accuracy 1.00 (14/14) with the
+  # pre-fix control at 0.00 (0/14); orient.py now delegates Jev readiness to
+  # jev_runtime validators, every skill Jev mention points at the plugin guide,
+  # and docs/JEV.md carries the activation checklist. CLOSED by QR-033.
+  15-1-jev-activation-readiness: done

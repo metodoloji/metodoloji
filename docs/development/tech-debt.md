@@ -3,7 +3,7 @@
 > This file tracks technical debt accumulated in the project and the repayment plan.
 > A time-box should be reserved for technical debt in every sprint.
 
-**Last updated:** 2026-11-13 (E-143 — §8 derives the metrics block from the tables, and SP-017 entered the trend)
+**Last updated:** 2026-12-17 (SP-018 closed with no debt opened or paid, and entered the trend)
 
 > **2026-11-06 — QR-031 (S-015 review, SP-016).** TD-017 paid by E-116. §1 of
 > `scripts/check-techdebt.sh` now compares the **shape** (heading sequence + every table's
@@ -166,9 +166,9 @@
 - **Estimated repayment time:** n/a — no active debt (TD-017 was repaid by E-116 in SP-016)
 
 ### Sprint Allocation
-- **Technical debt time-box per sprint:** 20% of capacity (1 point in a 5-point sprint). The current sprint (SP-017) carries 0 debt points; SP-016 carried 2 — TD-017's repayment
-- **Debt paid in the last 3 sprints:** 1 item (TD-017, SP-016; SP-015 and SP-017 repaid nothing)
-- **Debt added in the last 3 sprints:** 1 item (TD-017, SP-015; SP-016 and SP-017 added none)
+- **Technical debt time-box per sprint:** 20% of capacity (1 point in a 5-point sprint). The current sprint (SP-018) carries 0 debt points; SP-016 carried 2 — TD-017's repayment
+- **Debt paid in the last 3 sprints:** 1 item (TD-017, SP-016; SP-017 and SP-018 repaid nothing)
+- **Debt added in the last 3 sprints:** 1 item (TD-017, SP-015; SP-016, SP-017 and SP-018 added none)
 - **Net debt change:** 1 - 1 = 0 (one item added in SP-015, the same item paid in SP-016)
 
 ### Trend
@@ -193,6 +193,7 @@ SP-014              | 0        | 0         | 0          | 0
 SP-015 (11-05)      | 1        | 0         | +1         | 1
 SP-016 (11-06)      | 0        | 1         | -1         | 0
 SP-017 (11-09)      | 0        | 0         | 0          | 0
+SP-018 (12-17)      | 0        | 0         | 0          | 0
 ```
 
 **How to read this table** (the derivation is part of the record, not left to the reader):

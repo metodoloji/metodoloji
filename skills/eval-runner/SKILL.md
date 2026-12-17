@@ -100,7 +100,7 @@ It stages a synthetic skill where the runtime discovers skills, sends each query
 
 Grade each case two-tier where applicable: first the deterministic `checks` (if the case carries them) via `python3 <skill>/evals/grade_local.py --cases <cases-file> --run-dir <run-dir>` where `<run-dir>` is the dated run folder itself (the one containing `skill/` — not its parent output dir) — a FAIL here needs no second opinion; then, for judgments `checks` cannot express, spawn the LLM grader described in `references/grader.md` per case, passing the case's rubric, transcript path, artifacts dir (the case's `cwd/`), and a `grading_path` of `<case-folder>/grading.json`. The grader writes that file, gives no partial credit, and flags weak or non-discriminating assertions; relay that feedback. If a grader subagent errors, mark that case `grading_error` — never substitute a default verdict. Cases with only `checks` skip the LLM grader entirely. The full two-tier contract lives in `references/eval-format.md`.
 
-**Optional Jev pre-pass (never a grade).** When the project has enabled Jev (`{project-root}/docs/JEV.md`), after the run folder exists and before spawning the grader, ask Jev where to look:
+**Optional Jev pre-pass (never a grade).** When `{project-root}/docs/config.toml` has `[jev] enabled = true` and lists `eval-grading` (operator guide: `{metodoloji-root}/docs/JEV.md`), after the run folder exists and before spawning the grader, ask Jev where to look:
 
 ```
 python3 {skill-root}/scripts/prepass_cases.py \

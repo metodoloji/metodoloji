@@ -688,6 +688,56 @@ def board_digest(project_root: pathlib.Path) -> dict:
     }
 
 
+_JEV_RUNTIME = None
+
+
+def _jev_runtime():
+    """Load the Jev validators lazily; orient never calls the transport.
+
+    The readiness check must agree with `jev.py status`, so it asks the
+    runtime's own config/key validators instead of mirroring their rules. The
+    module is loaded only when `[jev] enabled = true`; nothing on this path
+    sends a request or writes budget/cache state.
+    """
+    global _JEV_RUNTIME
+    if _JEV_RUNTIME is None:
+        _load("jev_questions", _SCRIPTS_DIR / "jev_questions.py")
+        _JEV_RUNTIME = _load("orient_jev_runtime", _SCRIPTS_DIR / "jev_runtime.py")
+    return _JEV_RUNTIME
+
+
+def jev_readiness(project_root: pathlib.Path, config: dict) -> dict:
+    """Local-only readiness of the optional Jev surface (no network, no state).
+
+    Uses the runtime's own `config_from_raw` + `load_key` so the digest and
+    `jev.py status` can never disagree about egress, surfaces, env/file key
+    precedence, key permissions or key validity. Key material is never logged
+    or returned; only the error code reaches the NEXT lines.
+    """
+    jev = config.get("jev")
+    if not isinstance(jev, dict):
+        return {"enabled": False, "ready": False, "issues": []}
+    enabled = jev.get("enabled", False)
+    if enabled is False:
+        return {"enabled": False, "ready": False, "issues": []}
+    runtime = _jev_runtime()
+    try:
+        parsed, _warnings = runtime.config_from_raw(jev)
+    except runtime.ConfigError:
+        return {"enabled": True, "ready": False, "issues": ["config-error"]}
+    if not parsed.enabled:
+        return {"enabled": False, "ready": False, "issues": []}
+    issues = []
+    if parsed.egress == "off":
+        issues.append("egress is off")
+    if not parsed.surfaces:
+        issues.append("no surfaces listed")
+    key, _source, key_error = runtime.load_key(project_root)
+    if not key:
+        issues.append(key_error or "key absent")
+    return {"enabled": True, "ready": not issues, "issues": issues}
+
+
 def build(project_root: pathlib.Path) -> dict:
     """Everything an activating skill needs, in one read-only dict."""
     try:
@@ -724,7 +774,14 @@ def build(project_root: pathlib.Path) -> dict:
         installs = {"available": False, "canonical": str(_PLUGIN_ROOT),
                     "found": [], "duplicate": False}
 
+    jev = jev_readiness(project_root, config)
+
     next_steps = []
+    if jev.get("enabled") and not jev.get("ready"):
+        next_steps.append(
+            f"Jev is enabled in {{project-root}}/docs/config.toml but not ready "
+            f"({', '.join(jev.get('issues') or [])}) — run: python3 "
+            f"{_PLUGIN_ROOT}/hooks/scripts/jev.py status --project-root {project_root}")
     # Identity, not cosmetics (2026-10-01 graph-engineering-arge session): the
     # run had to work out which name governed its record paths — the config
     # project_name (the plugin base default, itself a leaked project name) or
@@ -900,6 +957,7 @@ def build(project_root: pathlib.Path) -> dict:
         "skeleton": skeleton_state,
         "gate_key": {"path": str(gate_key), "present": gate_key.is_file()},
         "catalog": catalog,
+        "jev": jev,
         "next_steps": next_steps,
     }
 
@@ -1091,6 +1149,11 @@ def _print_text(digest: dict) -> None:
                       f"code{'s' if extra != 1 else ''})")
             print("                    → qualify a menu code with its module when "
                   "two skills share it")
+    jev = digest.get("jev") or {}
+    if jev.get("enabled"):
+        state = "ready" if jev.get("ready") else \
+            "NOT ready — " + ", ".join(jev.get("issues") or [])
+        print(f"  jev             : enabled ({state})")
     for step in digest["next_steps"]:
         print(f"  NEXT            : {step}")
     if not digest["next_steps"]:

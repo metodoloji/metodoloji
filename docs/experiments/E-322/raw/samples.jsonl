@@ -1,0 +1,14 @@
+{"check": "disabled config stays silent", "ok": true, "detail": "jev={'enabled': False, 'ready': False, 'issues': []}", "impl": "product"}
+{"check": "enabled without a key warns in NEXT with key absent", "ok": true, "detail": "jev={'enabled': True, 'ready': False, 'issues': ['key absent']}", "impl": "product"}
+{"check": "world-readable key is reported as key-permissions", "ok": true, "detail": "jev={'enabled': True, 'ready': False, 'issues': ['key-permissions']}", "impl": "product"}
+{"check": "owner-readable key is ready and quiet", "ok": true, "detail": "jev={'enabled': True, 'ready': True, 'issues': []}", "impl": "product"}
+{"check": "TYPESAFE_API_KEY env overrides the file", "ok": true, "detail": "jev={'enabled': True, 'ready': True, 'issues': []}", "impl": "product"}
+{"check": "invalid TYPESAFE_API_KEY env is reported as key-invalid", "ok": true, "detail": "jev={'enabled': True, 'ready': False, 'issues': ['key-invalid']}", "impl": "product"}
+{"check": "TYPESAFE_API_KEY_FILE external key is accepted", "ok": true, "detail": "jev={'enabled': True, 'ready': True, 'issues': []}", "impl": "product"}
+{"check": "missing TYPESAFE_API_KEY_FILE is reported as key-missing", "ok": true, "detail": "jev={'enabled': True, 'ready': False, 'issues': ['key-missing']}", "impl": "product"}
+{"check": "egress whitespace-off is normalized and reported", "ok": true, "detail": "jev={'enabled': True, 'ready': False, 'issues': ['egress is off']}", "impl": "product"}
+{"check": "invalid egress is reported as config-error", "ok": true, "detail": "jev={'enabled': True, 'ready': False, 'issues': ['config-error']}", "impl": "product"}
+{"check": "unknown-only surface list is reported as no surfaces listed", "ok": true, "detail": "jev={'enabled': True, 'ready': False, 'issues': ['no surfaces listed']}", "impl": "product"}
+{"check": "surface names are normalized case-insensitively", "ok": true, "detail": "jev={'enabled': True, 'ready': True, 'issues': []}", "impl": "product"}
+{"check": "skill and command Jev mentions use the plugin guide path", "ok": true, "detail": "offenders=[]", "impl": "product"}
+{"check": "operator guide carries the activation checklist", "ok": true, "detail": "checklist=True", "impl": "product"}

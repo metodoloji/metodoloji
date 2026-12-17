@@ -951,3 +951,103 @@ def test_sp_record_present_adds_no_split_line(tmp_path):
         orient._print_text(digest)
     assert "was refreshed" not in buf.getvalue()
     assert "has not run yet" not in buf.getvalue()
+
+
+def _enable_jev(tmp_path, monkeypatch, jev_block=None):
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    monkeypatch.delenv("TYPESAFE_API_KEY_FILE", raising=False)
+    (tmp_path / "docs").mkdir(exist_ok=True)
+    (tmp_path / "docs" / "config.toml").write_text(
+        '[core]\nproject_name = "p"\n'
+        + (jev_block or
+           '[jev]\nenabled = true\negress = "redacted"\n'
+           'surfaces = ["record-preflight"]\n'), encoding="utf-8")
+
+
+def _write_jev_key(tmp_path, mode=0o600, content="apikey_test\n"):
+    key = tmp_path / ".metodoloji" / "jev-key"
+    key.parent.mkdir(parents=True, exist_ok=True)
+    key.write_text(content, encoding="utf-8")
+    key.chmod(mode)
+    return key
+
+
+def test_build_warns_when_jev_is_enabled_without_a_usable_key(tmp_path, monkeypatch):
+    _enable_jev(tmp_path, monkeypatch)
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["enabled"] is True
+    assert digest["jev"]["ready"] is False
+    assert "key absent" in digest["jev"]["issues"]
+    steps = " \n".join(digest["next_steps"])
+    assert "Jev is enabled" in steps and "jev.py status" in steps
+
+
+def test_build_reports_jev_key_permissions_as_not_ready(tmp_path, monkeypatch):
+    _enable_jev(tmp_path, monkeypatch)
+    _write_jev_key(tmp_path, mode=0o644)
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["ready"] is False
+    assert "key-permissions" in digest["jev"]["issues"]
+
+
+def test_build_is_quiet_about_jev_when_ready_or_disabled(tmp_path, monkeypatch):
+    _enable_jev(tmp_path, monkeypatch)
+    _write_jev_key(tmp_path, mode=0o600)
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["ready"] is True
+    assert not any("Jev is enabled" in step for step in digest["next_steps"])
+    assert orient.build(tmp_path / "other")["jev"]["enabled"] is False
+
+
+def test_build_accepts_jev_key_from_env_and_file_env(tmp_path, monkeypatch):
+    _enable_jev(tmp_path, monkeypatch)
+    monkeypatch.setenv("TYPESAFE_API_KEY", "apikey_test")
+    assert orient.build(tmp_path)["jev"]["ready"] is True
+
+    monkeypatch.delenv("TYPESAFE_API_KEY")
+    external = tmp_path / "external-key"
+    external.write_text("apikey_external\n", encoding="utf-8")
+    external.chmod(0o600)
+    monkeypatch.setenv("TYPESAFE_API_KEY_FILE", str(external))
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["ready"] is True
+
+    monkeypatch.setenv("TYPESAFE_API_KEY_FILE", str(tmp_path / "missing-key"))
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["ready"] is False
+    assert "key-missing" in digest["jev"]["issues"]
+
+
+def test_build_reports_invalid_jev_env_key(tmp_path, monkeypatch):
+    _enable_jev(tmp_path, monkeypatch)
+    monkeypatch.setenv("TYPESAFE_API_KEY", "x" * 513)
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["ready"] is False
+    assert "key-invalid" in digest["jev"]["issues"]
+
+
+def test_build_normalizes_jev_config_like_runtime(tmp_path, monkeypatch):
+    _enable_jev(
+        tmp_path, monkeypatch,
+        '[jev]\nenabled = true\negress = " off "\n'
+        'surfaces = ["record-preflight"]\n')
+    _write_jev_key(tmp_path, mode=0o600)
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["ready"] is False
+    assert "egress is off" in digest["jev"]["issues"]
+
+    _enable_jev(
+        tmp_path, monkeypatch,
+        '[jev]\nenabled = true\negress = "sideways"\n'
+        'surfaces = ["record-preflight"]\n')
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["ready"] is False
+    assert "config-error" in digest["jev"]["issues"]
+
+    _enable_jev(
+        tmp_path, monkeypatch,
+        '[jev]\nenabled = true\negress = "redacted"\n'
+        'surfaces = ["unknown-surface"]\n')
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["ready"] is False
+    assert "no surfaces listed" in digest["jev"]["issues"]

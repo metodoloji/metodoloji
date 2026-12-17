@@ -43,7 +43,9 @@ python3 {metodoloji-root}/skills/code-review/scripts/deferred-work.py \
 **Fallback:** If `{deferred_work_file}`'s parent directory does not exist, skip the deferred-work write and note to the user that deferred findings are only in the story file (or the conversation if no spec file was provided).
 
 **Optional duplicate check (advisory).** If at least one defer finding was
-written and the project lists `deferred-dedupe`, run once:
+written and `{project-root}/docs/config.toml` has `[jev] enabled = true` with
+`deferred-dedupe` in `surfaces`, run once (guide:
+`{metodoloji-root}/docs/JEV.md`):
 
 ```bash
 python3 {metodoloji-root}/hooks/scripts/jev.py dedupe \
@@ -53,7 +55,8 @@ python3 {metodoloji-root}/hooks/scripts/jev.py dedupe \
 Show the returned `- **Deferred dedupe:** ...` line next to the defer list. A
 candidate pair is a question for the human, not a merge: never combine, close,
 renumber, or edit entries on the model's word. Confirm with the user before any
-ledger change. Exit `3` means skip and continue.
+ledger change. If the command exits `3`, record `Deferred dedupe: unavailable`
+once and continue.
 
 ### 3. Present summary
 

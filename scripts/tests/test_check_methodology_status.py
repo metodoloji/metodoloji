@@ -421,10 +421,12 @@ def test_check6_reads_the_shipped_sprint_status():
         # SP-016 done: 13-1-tech-debt-ledger-shape (S-015) landed under E-116
         # (APPROVED) and is CLOSED by QR-031.
         # SP-017 done: 14-1-board-drift-ttl (S-016) landed under E-117
-        # (APPROVED) and is CLOSED by QR-032 — exactly sixteen stories are done.
+        # (APPROVED) and is CLOSED by QR-032.
+        # SP-018 done: 15-1-jev-activation-readiness (S-017) landed under
+        # E-322 (APPROVED) and is CLOSED by QR-033 — exactly seventeen stories are done.
         assert _count(text, "in-progress") == 0
         assert _count(text, "review") == 0
-        assert _count(text, "done") == 16
+        assert _count(text, "done") == 17
         return
     text = ("development_status:\n"
             "  epic-1: in-progress\n"

@@ -161,17 +161,19 @@ python3 {metodoloji-root}/scripts/create-record.py --kind contract --id E-<n> --
   --raw-samples docs/experiments/E-<n>/raw/samples.jsonl
 ```
 
-**Optional semantic pre-flight.** When the project has enabled Jev
-(`docs/JEV.md`), a draft can be checked before measurement:
+**Optional semantic pre-flight.** When `{project-root}/docs/config.toml` has
+`[jev] enabled = true` and lists `record-preflight`, run this once on the draft
+before measurement. The operator guide is `{metodoloji-root}/docs/JEV.md`.
 
 ```bash
 python3 {metodoloji-root}/hooks/scripts/jev.py check-record \
-  --record docs/experiments/E-<n>.md --artifact auto
+  --record docs/experiments/E-<n>.md --artifact auto --note-out -
 ```
 
 It is optional and advisory: it never edits the record and never changes the
-gate's decision. `--dry-run` previews the request with no key and no network;
-exit `3` means "skip and continue".
+gate's decision. Show the returned `- **Semantic Review:** ...` line in the
+conversation; if the command exits `3`, note `Semantic Review: unavailable`
+once and continue. `--dry-run` previews the request with no key and no network.
 
 `--kind experiment` is the default. Do not add sampling statistics to a contract
 run; its `Uncertainty` line reads `none (contract — closed deterministic input set …)`.

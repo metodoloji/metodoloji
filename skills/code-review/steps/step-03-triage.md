@@ -38,9 +38,12 @@
    - `medium` -- tolerable
    - `high` -- intolerable
 
-   **Optional second opinion.** When the project has enabled Jev (`docs/JEV.md`),
-   write the normalized list to `{implementation_artifacts}/review-findings.json`
-   as `metodoloji.findings/v1` (1–40 findings), then enrich it:
+   **Optional second opinion.** When `{project-root}/docs/config.toml` has
+   `[jev] enabled = true` and lists `review-second-opinion`, write the
+   normalized list to `{implementation_artifacts}/review-findings.json`
+   as `metodoloji.findings/v1` (1–40 findings), then enrich it. The operator
+   guide is `{metodoloji-root}/docs/JEV.md`; run this once per review, do not
+   skip it silently:
 
    ```bash
    python3 {metodoloji-root}/hooks/scripts/jev.py review \

@@ -90,6 +90,37 @@ specific processing location must arrange that with TypeSafe before it enables
 this feature.
 
 `surfaces` is an allowlist. An empty list means no surface, even when enabled.
+Enable only surfaces that have a call site in a skill or command; a configured
+surface with no caller is dead config. The operator guide lives at
+`{metodoloji-root}/docs/JEV.md` — the project only carries `docs/config.toml`.
+
+### Project activation checklist
+
+Run these from `{project-root}` after setting `[jev]` in `docs/config.toml`:
+
+```bash
+# 1. Key: prefer the private file, readable by owner only
+chmod 600 .metodoloji/jev-key
+
+# 2. Config, key, surfaces, budget, cache — selected surfaces must be "on"
+python3 {metodoloji-root}/hooks/scripts/jev.py status --json
+
+# 3. Offline request preview (no key, no network, no state written)
+python3 {metodoloji-root}/hooks/scripts/jev.py check-record \
+  --record docs/experiments/E-<n>.md --dry-run
+
+# 4. First judged call on an enabled surface; confirm the advisory line
+python3 {metodoloji-root}/hooks/scripts/jev.py check-record \
+  --record docs/experiments/E-<n>.md --note-out -
+
+# 5. Confirm state landed: budget incremented, cache has an entry
+python3 {metodoloji-root}/hooks/scripts/jev.py status
+ls .metodoloji/jev-budget.json .metodoloji/jev-cache
+```
+
+An activated surface without a live call site, or a `status` line reading
+`key error (...)` / `off: ...`, means the feature is not actually in use even
+when `enabled = true`. Fix the blocker before assuming Jev is active.
 
 ---
 

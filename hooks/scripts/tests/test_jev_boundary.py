@@ -47,3 +47,23 @@ def test_runtime_state_is_gitignored():
         if proc.returncode != 0:
             missing.append(path)
     assert missing == [], "not ignored by git: " + ", ".join(missing)
+
+
+def test_skill_jev_instructions_point_at_plugin_guide():
+    """Agent-facing skill steps must not send the agent to a project guide."""
+    jev_mention = re.compile(r"\bjev\b|JEV\.md", re.IGNORECASE)
+    offenders = []
+    for root in (PLUGIN / "skills", PLUGIN / "commands"):
+        for path in root.rglob("*.md"):
+            rel = path.relative_to(PLUGIN).as_posix()
+            text = path.read_text(encoding="utf-8")
+            if not jev_mention.search(text):
+                continue
+            if "{metodoloji-root}/docs/JEV.md" not in text:
+                offenders.append(f"{rel}: missing plugin guide path")
+            for match in re.finditer(r"docs/JEV\.md", text):
+                prefix = text[max(0, match.start() - len("{metodoloji-root}/")):
+                              match.start()]
+                if prefix != "{metodoloji-root}/":
+                    offenders.append(f"{rel}: points at non-plugin docs/JEV.md")
+    assert offenders == [], "stale Jev guide paths in skills:\n" + "\n".join(offenders)
