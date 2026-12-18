@@ -320,6 +320,52 @@ def _inline_program(command: str) -> str | None:
     return None
 
 
+# Import and module-loader path literals are READ references: importing a
+# module or adding a path to sys.path never writes that file. The broad
+# inline-eval scan below cannot parse code, so it previously promoted these
+# quoted paths to write targets and denied read-only heredocs. Mask only the
+# quoted literals in explicit import/loader syntax; unknown calls keep the
+# fail-closed broad scan.
+_INLINE_IMPORT_PATTERNS = (
+    # JS/TS static import/export: `import ... from './src/a.ts'`.
+    re.compile(
+        r"""\b(?:import|export)\b(?:\s+type\b)?(?:\s*\{[^{}]*\})?"""
+        r"""[^\n;]*?\bfrom\s*(?P<q>['"])[^'"\n]+(?P=q)"""
+    ),
+    # JS/TS side-effect import: `import './src/a.ts'`.
+    re.compile(r"""\bimport\s*(?P<q>['"])[^'"\n]+(?P=q)"""),
+    # JS/TS dynamic import / CommonJS require.
+    re.compile(
+        r"""\b(?:import|require(?:\.resolve)?)\s*\(\s*"""
+        r"""(?P<q>['"])[^'"\n]+(?P=q)\s*\)"""
+    ),
+    # Python sys.path extension: the added directory is a search path, not a
+    # write destination.
+    re.compile(
+        r"""\bsys\.path\.(?:insert|append)\s*\(\s*(?:[^,\n]*,\s*)?"""
+        r"""(?P<q>['"])[^'"\n]+(?P=q)"""
+    ),
+)
+_INLINE_LOADER_CALL_RE = re.compile(
+    r"""\b(?:spec_from_file_location|SourceFileLoader|run_path|import_module)"""
+    r"""\s*\((?P<args>[^)\n]*)\)"""
+)
+_INLINE_QUOTED_RE = re.compile(r"""(?P<q>['"])[^'"\n]+(?P=q)""")
+
+
+def _mask_inline_import_literals(command: str) -> str:
+    """Blank quoted paths in import/module-loader syntax for target scanning."""
+    chars = list(command)
+    spans = [m.span() for pat in _INLINE_IMPORT_PATTERNS
+             for m in pat.finditer(command)]
+    spans.extend(m.span("args") for m in _INLINE_LOADER_CALL_RE.finditer(command))
+    for start, end in spans:
+        for m in _INLINE_QUOTED_RE.finditer(command, start, end):
+            for idx in range(m.start(), m.end()):
+                chars[idx] = " "
+    return "".join(chars)
+
+
 def _inline_prints_only(command: str) -> bool:
     """True when the inline program is nothing but literal-only prints.
 
@@ -1350,14 +1396,15 @@ def _extract_raw(command: str) -> tuple[list[str], bool]:
     # gate has to be applied to the branch itself, not only to `-c`.
     if _inline_is_eval and not _prints_only and not _inline_readonly(original_command):
         before_inline = len(targets)
-        for m in re.finditer(r"""['"]([^'"]+\.[A-Za-z0-9]+)['"]""", original_command):
+        inline_scan = _mask_inline_import_literals(original_command)
+        for m in re.finditer(r"""['"]([^'"]+\.[A-Za-z0-9]+)['"]""", inline_scan):
             token = m.group(1)
             if ("/" not in token and "\\" not in token
                     and not _INLINE_CODE_EXT_RE.search(token)):
                 continue  # a dotted identifier, not a path (E-174)
             if is_code_target(token):
                 targets.append(token)
-        for m in re.finditer(r"""['"](?=([^'"]*)['"])""", original_command):
+        for m in re.finditer(r"""['"](?=([^'"]*)['"])""", inline_scan):
             s = m.group(1)
             if not s or re.search(r"\.[A-Za-z0-9]+$", s):
                 continue

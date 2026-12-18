@@ -1,0 +1,10 @@
+{"check": "a Python heredoc adding a src/ directory to sys.path yields no write target", "ok": true, "detail": "targets=[] dropped=False", "impl": "product"}
+{"check": "a Python heredoc importing a module by file path through importlib yields no target", "ok": true, "detail": "targets=[] dropped=False", "impl": "product"}
+{"check": "a Node heredoc static import path yields no write target", "ok": true, "detail": "targets=[] dropped=False", "impl": "product"}
+{"check": "a Node heredoc require path yields no write target", "ok": true, "detail": "targets=[] dropped=False", "impl": "product"}
+{"check": "a Python heredoc keeps its real open(..., 'w') target beside an import path", "ok": true, "detail": "targets=['src/out.py']", "impl": "product"}
+{"check": "a Node heredoc keeps its real write target beside an import path", "ok": true, "detail": "targets=['./src/out.ts']", "impl": "product"}
+{"check": "an inline python -c sys.path insert yields no write target", "ok": true, "detail": "targets=[] dropped=False", "impl": "product"}
+{"check": "preserved invariant: open(..., 'w') is still a write target", "ok": true, "detail": "targets=['src/x.py']", "impl": "product"}
+{"check": "preserved invariant: a read-only open(..., 'r') is still not a target", "ok": true, "detail": "targets=[] dropped=False", "impl": "product"}
+{"check": "preserved invariant: shutil.copy still names its destination", "ok": true, "detail": "targets=['src/a.ts']", "impl": "product"}
