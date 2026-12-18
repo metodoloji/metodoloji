@@ -31,7 +31,7 @@ If you need an explicit user instruction to run them, ask once now for the whole
 
 ## Conventions
 
-- Bare paths (e.g. `discover-inputs.md`) resolve from the skill root.
+- Bare paths (e.g. `references/discover-inputs.md`) resolve from the skill root.
 - `{skill-root}` resolves to this skill's installed directory (where `customize.toml` lives).
 - `{project-root}`-prefixed paths resolve from the project working directory.
 - `{skill-name}` resolves to the skill directory's basename.
@@ -240,7 +240,7 @@ stages, Tier 3 runs them. The QR is required at every tier.
   <critical>🔬 EXHAUSTIVE ARTIFACT ANALYSIS - This is where you prevent future developer mistakes!</critical>
 
   <!-- Load all available content through discovery protocol -->
-  <action>Read fully and follow `./discover-inputs.md` to load all input files</action>
+  <action>Read fully and follow `references/discover-inputs.md` to load all input files</action>
   <note>Available content: {epics_content}, {prd_content}, {architecture_content}, {ux_content}, plus the project-context facts loaded during activation via `persistent_facts`.</note>
 
   <!-- Analyze epics file for story foundation -->
@@ -332,7 +332,7 @@ stages, Tier 3 runs them. The QR is required at every tier.
 <step n="5" goal="Create comprehensive story file">
   <critical>📝 CREATE ULTIMATE STORY FILE - The developer's master implementation guide!</critical>
 
-  <action>Initialize from template.md:
+  <action>Initialize from references/template.md:
   {default_output_file}</action>
 
   <!-- Template section mapping (each name fills the corresponding template heading):
@@ -402,7 +402,7 @@ stages, Tier 3 runs them. The QR is required at every tier.
 </step>
 
 <step n="6" goal="Update sprint status and finalize">
-  <action>Validate the newly created story file {default_output_file} against `./checklist.md` and apply any required fixes before finalizing</action>
+  <action>Validate the newly created story file {default_output_file} against `references/checklist.md` and apply any required fixes before finalizing</action>
   <action>Save story document unconditionally</action>
 
   <!-- Update sprint status -->

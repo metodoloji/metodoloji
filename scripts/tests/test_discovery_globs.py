@@ -109,7 +109,7 @@ def test_every_consumer_referencing_a_family_can_find_it():
 
     Scans EVERY skill file, not the hand-written CONSUMERS tuple. That tuple is
     what let this bug ship twice: the 2026-10-01 fix repaired the files someone
-    remembered, while `create-story/discover-inputs.md` (x2) and both
+    remembered, while `create-story/references/discover-inputs.md` (x2) and both
     `generate-project-context/step-01-discover.md` kept the stale pattern because
     nobody re-scanned. A consumer added tomorrow is covered here by default.
     """

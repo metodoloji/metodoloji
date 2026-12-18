@@ -30,11 +30,11 @@ def test_dev_story_progress_rules_do_not_break_continuous_execution():
 
 
 def test_quick_dev_and_dev_auto_carry_progress_notices():
-    for rel in ("quick-dev/step-03-implement.md", "quick-dev/step-oneshot.md",
-                "dev-auto/step-03-implement.md"):
+    for rel in ("quick-dev/steps/step-03-implement.md", "quick-dev/steps/step-oneshot.md",
+                "dev-auto/steps/step-03-implement.md"):
         text = (SKILLS / rel).read_text(encoding="utf-8")
         assert "▶️ Task X/Y" in text, rel
         assert "✅ Task X/Y tamamlandı" in text, rel
         assert "10 or more consecutive tool calls" in text, rel
-    dev_auto = (SKILLS / "dev-auto" / "step-03-implement.md").read_text(encoding="utf-8")
+    dev_auto = (SKILLS / "dev-auto" / "steps" / "step-03-implement.md").read_text(encoding="utf-8")
     assert "No human interaction: do not ask questions or wait for approval in this step." in dev_auto

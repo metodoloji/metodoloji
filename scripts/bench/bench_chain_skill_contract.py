@@ -9,7 +9,7 @@ could not execute them where the instruction is read. The quality-review
 advance stood in `activation_steps_append` before the step that authors the QR,
 with no APPROVED gate, so it fired when there was nothing to advance on. The
 REJECTED / WAITING branches recorded a stop-channel alert but never the kernel
-block that `skills/workflow/running.md` requires, so a dead run stayed
+block that `skills/workflow/references/running.md` requires, so a dead run stayed
 "active" and invisible. And the QR workflow asked for an "Epic reference (E-id)",
 colliding an epic with the experiment namespace.
 

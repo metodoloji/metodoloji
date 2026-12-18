@@ -21,7 +21,7 @@ Keep the user oriented while the workflow runs. Progress updates are notificatio
 
 ## Conventions
 
-- Bare paths (e.g. `step-01-orientation.md`) resolve from the skill root.
+- Bare paths (e.g. `steps/step-01-orientation.md`) resolve from the skill root.
 - `{skill-root}` resolves to this skill's installed directory (where `customize.toml` lives).
 - `{project-root}`-prefixed paths resolve from the project working directory.
 - `{skill-name}` resolves to the skill directory's basename.
@@ -83,4 +83,4 @@ Activation is complete. If `activation_steps_prepend` or `activation_steps_appen
 
 ## FIRST STEP
 
-Read fully and follow `./step-01-orientation.md` to begin.
+Read fully and follow `steps/step-01-orientation.md` to begin.

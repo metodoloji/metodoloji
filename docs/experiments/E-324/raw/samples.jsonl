@@ -1,0 +1,3 @@
+{"check": "shipped skills have no root prompt file structure finding and a root-prompt fixture is still flagged", "ok": true, "detail": "shipped_structure_bad=[] shipped_n=48 root_flagged=1", "impl": "product"}
+{"check": "the 37 moved files live under steps/ or references/ and keep the progress contract", "ok": true, "detail": "expected=37 missing=[] progress_missing=[]", "impl": "product"}
+{"check": "preserved invariants: quick_validate, prepass integrity and unknown frontmatter checks still hold", "ok": true, "detail": "quick_bad=[] prepass_bad=[] unknown_flagged=1", "impl": "product"}

@@ -21,7 +21,7 @@ Keep the user oriented while the workflow runs. Progress updates are notificatio
 
 ## Conventions
 
-- Bare paths (e.g. `experiment-log.md`) resolve from the skill root.
+- Bare paths (e.g. `references/experiment-log.md`) resolve from the skill root.
 - `{skill-root}` resolves to this skill's installed directory.
 - `{project-root}` resolves from the project working directory.
 - `{metodoloji-root}` = plugin root: **(1)** the SessionStart line
@@ -458,7 +458,7 @@ python3 {skill-root}/scripts/run_experiment.py --verify --record {project-root}/
 
 ### Stage 6 — Result (Record & Delivery)
 
-- Write/update `docs/experiments/<experiment-id>.md` per `experiment-log.md` (the gate's mandatory format).
+- Write/update `docs/experiments/<experiment-id>.md` per `references/experiment-log.md` (the gate's mandatory format).
 - Record: theory, hypothesis + threshold, measurement metrics, design, raw results, decision + rationale, next step.
 - A `contract` record carries its `Census:` line and 100% claim; the gate's contract note replaces the Wilson/`Uncertainty` statistics. Report it as "N/N closed cases pass", never as a sampled rate.
 - **Blackboard run close-out (mandatory — do not skip even when the gate already mirrored):**

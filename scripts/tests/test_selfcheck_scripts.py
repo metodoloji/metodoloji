@@ -776,8 +776,8 @@ def test_shipped_gate_invocations_resolve_where_they_ship():
     globs = ("README.md", "docs/*.md",
              "docs/experiments/_template.md", "commands/*.md",
              "skills/*/customize.toml", "templates/*.md", "skills/*/SKILL.md",
-             "skills/research-experiment/plan.md",
-             "skills/research-experiment/experiment-log.md",
+             "skills/research-experiment/references/plan.md",
+             "skills/research-experiment/references/experiment-log.md",
              "skills/research-experiment/scripts/run_experiment.py",
              "hooks/scripts/*.sh")
     # Every `scripts/` tree, every shipped script — .py and .sh alike, so the

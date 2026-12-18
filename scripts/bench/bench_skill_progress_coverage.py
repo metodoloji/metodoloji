@@ -57,23 +57,23 @@ PROBE_NAMES = (
 )
 
 NEWLY_COVERED = (
-    "checkpoint-preview/generate-trail.md",
-    "create-story/discover-inputs.md",
-    "dev-auto/compile-epic-context.md",
-    "document-project/instructions.md",
+    "checkpoint-preview/references/generate-trail.md",
+    "create-story/references/discover-inputs.md",
+    "dev-auto/references/compile-epic-context.md",
+    "document-project/references/instructions.md",
     "prfaq/agents/artifact-analyzer.md",
     "prfaq/agents/web-researcher.md",
-    "quick-dev/compile-epic-context.md",
-    "quick-dev/sync-sprint-status.md",
-    "workflow/authoring.md",
-    "workflow/running.md",
+    "quick-dev/references/compile-epic-context.md",
+    "quick-dev/references/sync-sprint-status.md",
+    "workflow/references/authoring.md",
+    "workflow/references/running.md",
 )
 
 SUBAGENT_PROMPTS = (
-    "dev-auto/compile-epic-context.md",
+    "dev-auto/references/compile-epic-context.md",
     "prfaq/agents/artifact-analyzer.md",
     "prfaq/agents/web-researcher.md",
-    "quick-dev/compile-epic-context.md",
+    "quick-dev/references/compile-epic-context.md",
 )
 
 MD_REF = re.compile(r"`?([A-Za-z0-9_./-]+\.md)`?")

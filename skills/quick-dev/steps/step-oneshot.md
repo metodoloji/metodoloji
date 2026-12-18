@@ -21,7 +21,7 @@ Emit one-line progress notices in `{communication_language}`. They are notificat
 - During long exploration or analysis, if 10 or more consecutive tool calls pass with no output to the user, emit a 1-2 sentence summary: "Şu an X'i inceliyorum çünkü Y".
 - Before each validation group: `🔍 Doğrulanıyor: {group}`.
 
-Follow `./sync-sprint-status.md` with `{target_status}` = `in-progress`.
+Follow `references/sync-sprint-status.md` with `{target_status}` = `in-progress`.
 
 Implement the clarified intent directly.
 
@@ -51,13 +51,13 @@ If a finding is caused by this change but too significant for a trivial patch, H
 
 Set `{title}` = a concise title derived from the clarified intent.
 
-Write `{spec_file}` using `./spec-template.md`. Fill only these sections — delete all others:
+Write `{spec_file}` using `references/spec-template.md`. Fill only these sections — delete all others:
 
 1. **Frontmatter** — set `title: '{title}'`, `type`, `created`, `status: 'done'`. Add `route: 'one-shot'`.
 2. **Title and Intent** — `# {title}` heading and `## Intent` with **Problem** and **Approach** lines. Reuse the summary you already generated for the terminal.
-3. **Suggested Review Order** — append after Intent. Build using the same convention as `./step-05-present.md` § "Generate Suggested Review Order" (spec-file-relative links, concern-based ordering, ultra-concise framing).
+3. **Suggested Review Order** — append after Intent. Build using the same convention as `steps/step-05-present.md` § "Generate Suggested Review Order" (spec-file-relative links, concern-based ordering, ultra-concise framing).
 
-Follow `./sync-sprint-status.md` with `{target_status}` = `review`.
+Follow `references/sync-sprint-status.md` with `{target_status}` = `review`.
 
 ### Commit
 

@@ -1554,8 +1554,8 @@ _SHIPPED_SURFACE_GLOBS = (
     "README.md", "docs/*.md",
     "docs/experiments/_template.md", "commands/*.md", "custom/*.toml",
     "templates/*.md", "skills/*/SKILL.md",
-    "skills/research-experiment/plan.md",
-    "skills/research-experiment/experiment-log.md",
+    "skills/research-experiment/references/plan.md",
+    "skills/research-experiment/references/experiment-log.md",
     "skills/research-experiment/scripts/run_experiment.py",
     "hooks/scripts/*.sh",
 )

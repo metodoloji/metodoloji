@@ -39,7 +39,7 @@ THRESHOLD = "qr_record_owed_verdict_rate == 1.0"
 TREE = pathlib.Path(os.environ.get("BENCH_TREE") or ROOT)
 #: The shipped story template — read, never copied, so a change to what the
 #: generator writes is measured instead of assumed.
-STORY_TEMPLATE = TREE / "skills" / "create-story" / "template.md"
+STORY_TEMPLATE = TREE / "skills" / "create-story" / "references" / "template.md"
 
 
 def _write(path: pathlib.Path, text: str) -> None:

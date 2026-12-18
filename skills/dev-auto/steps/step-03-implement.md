@@ -46,4 +46,4 @@ After the implementation subagent returns, verify every task in the `## Tasks & 
 
 ## NEXT
 
-Read fully and follow `./step-04-review.md`
+Read fully and follow `steps/step-04-review.md`

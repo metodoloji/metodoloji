@@ -133,15 +133,15 @@ def _probes(tree: pathlib.Path) -> list[dict]:
                   and "not pauses" in dev.lower())
     add(PROBE_NAMES[4], not_pauses, f"not_pauses={not_pauses}")
 
-    checklist = _read(skills / "dev-story" / "checklist.md")
+    checklist = _read(skills / "dev-story" / "references" / "checklist.md")
     custom = _read(skills / "dev-story" / "customize.toml")
     checklist_ok = "Progress Reporting" in checklist
     custom_ok = "Progress notifications are not pauses" in custom
     add(PROBE_NAMES[5], checklist_ok and custom_ok,
         f"checklist={checklist_ok} customize={custom_ok}")
 
-    qd = _read(skills / "quick-dev" / "step-03-implement.md")
-    qo = _read(skills / "quick-dev" / "step-oneshot.md")
+    qd = _read(skills / "quick-dev" / "steps" / "step-03-implement.md")
+    qo = _read(skills / "quick-dev" / "steps" / "step-oneshot.md")
     qd_ok = ("▶️ Task X/Y" in qd and "✅ Task X/Y tamamlandı" in qd
              and "10 or more consecutive tool calls" in qd)
     qo_ok = ("▶️ Task X/Y" in qo and "✅ Task X/Y tamamlandı" in qo
@@ -149,7 +149,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
     add(PROBE_NAMES[6], qd_ok and qo_ok,
         f"step-03={qd_ok} step-oneshot={qo_ok}")
 
-    da = _read(skills / "dev-auto" / "step-03-implement.md")
+    da = _read(skills / "dev-auto" / "steps" / "step-03-implement.md")
     da_progress = ("▶️ Task X/Y" in da and "✅ Task X/Y tamamlandı" in da
                    and "10 or more consecutive tool calls" in da)
     da_rule = "No human interaction: do not ask questions or wait for approval in this step." in da

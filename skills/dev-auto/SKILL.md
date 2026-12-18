@@ -59,7 +59,7 @@ A specification is "Ready for Development" when:
 
 ## Conventions
 
-- Bare paths (e.g. `step-01-clarify-and-route.md`) resolve from the skill root.
+- Bare paths (e.g. `steps/step-01-clarify-and-route.md`) resolve from the skill root.
 - `{skill-root}` resolves to this skill's installed directory (where `customize.toml` lives).
 - `{project-root}`-prefixed paths resolve from the project working directory.
 - `{skill-name}` resolves to the skill directory's basename.
@@ -118,4 +118,4 @@ Follow the step files in order. Read one step fully, execute it, then load the n
 
 ## First workflow step
 
-Read fully and follow: `./step-01-clarify-and-route.md` to begin the workflow.
+Read fully and follow: `steps/step-01-clarify-and-route.md` to begin the workflow.

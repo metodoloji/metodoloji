@@ -831,7 +831,7 @@ Generated in {{project_knowledge}}/:
 {{file_list_with_sizes}}
 </action>
 
-<action>Run validation checklist from checklist.md</action>
+<action>Run validation checklist from references/checklist.md</action>
 
 <critical>INCOMPLETE DOCUMENTATION DETECTION:
 

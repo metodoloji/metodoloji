@@ -27,7 +27,7 @@ When the kernel refuses, you report the refusal; you never route around it.
 
 ## Conventions
 
-- Bare paths (e.g. `running.md`) resolve from the skill root.
+- Bare paths (e.g. `references/running.md`) resolve from the skill root.
 - `{skill-root}` resolves to this skill's installed directory (where `customize.toml` lives).
 - `{project-root}` resolves from the project working directory.
 - `{metodoloji-root}` = plugin root: **(1)** the SessionStart line `METODOLOJI active.
@@ -94,12 +94,12 @@ Run: `{kernel} list --project-root {project-root}`. Unfinished runs are the proc
 flight: resume the one the session announced (the SessionStart line names it), or ask the user
 which run to continue when more than one is active.
 
-- **A run exists → RUN MODE.** Read `running.md` and follow it. Do not re-plan the process.
+- **A run exists → RUN MODE.** Read `references/running.md` and follow it. Do not re-plan the process.
 - **No run, and the session line offers an in-flight story → ADOPT it.** The story record
   already declares the run's slug and `Rigor Tier`; run
   `{kernel} adopt --story <S-id> --project-root {project-root}` instead of hand-writing a
   `create` line, then switch to RUN MODE.
-- **No run, and the user asked for a multi-step process → AUTHOR MODE.** Read `authoring.md`,
+- **No run, and the user asked for a multi-step process → AUTHOR MODE.** Read `references/authoring.md`,
   author the spec from the intent, validate it, create the run, then switch to RUN MODE.
 
 ## The One Rule

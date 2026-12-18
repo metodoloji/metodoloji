@@ -121,7 +121,7 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    records a Tier 1/2 story declares unneeded. It refuses a missing, ambiguous or `done` story.
 6. Reuse before authoring: `{kernel} list --project-root {project-root}`. If a run of the same
    process already exists, resume it instead of creating a second one.
-7. Then read `running.md` and drive the run.
+7. Then read `references/running.md` and drive the run.
 
 ## Rules
 

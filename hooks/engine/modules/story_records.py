@@ -64,7 +64,7 @@ def _frontmatter_block(content: str) -> str:
 
     Both shipped shapes are read: the opening `---` fence, and the HTML
     comment `<!-- experiment_refs: ... -->` that the create-story template
-    writes (skills/create-story/template.md). The comment shape used to be
+    writes (skills/create-story/references/template.md). The comment shape used to be
     invisible, so a declaration written there never reached the gate.
     """
     lines = content.splitlines()
