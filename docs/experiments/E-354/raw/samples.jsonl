@@ -1,0 +1,7 @@
+{"check": "post_handoff from a retired key is refused", "ok": true, "detail": "ack={'ok': False, 'error': \"from-key 'E-900' is retired\", 'retired': True}", "impl": "product"}
+{"check": "a refused post adds no alert to the board", "ok": true, "detail": "alerts=0", "impl": "product"}
+{"check": "a refused post yields no waiting handoff", "ok": true, "detail": "waiting=0", "impl": "product"}
+{"check": "replace_handoff with a retired source and no waiting signal is refused", "ok": true, "detail": "ack={'ok': False, 'replaced': False, 'retired': True, 'error': \"from-key 'E-900' is retired\", 'channel': 'handoff.code-review'}", "impl": "product"}
+{"check": "preserved invariant: post_handoff from an active key posts a waiting signal", "ok": true, "detail": "ack=True waiting=1", "impl": "product"}
+{"check": "preserved invariant: post_handoff from a not-yet-written key still posts", "ok": true, "detail": "ack=True waiting=1", "impl": "product"}
+{"check": "preserved invariant: replace_handoff on a live signal from an active key still replaces it in place", "ok": true, "detail": "ack={'ok': True, 'replaced': True, 'count': 1, 'channel': 'handoff.code-review', 'root': '/tmp/post-retired-handoff-kpu3a5hk'} text='E-901: fixed'", "impl": "product"}

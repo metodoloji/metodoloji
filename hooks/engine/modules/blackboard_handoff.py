@@ -27,8 +27,18 @@ def post_handoff(project_root: str, to_skill: str, from_key: str, note: str = ""
     from_key = str(from_key).strip()[:200]
     if not from_key:
         return {"ok": False, "error": "empty --from-key"}
+    if _retired_source_blocked(_board_api.read_board(project_root), from_key):
+        # A retired key is withdrawn: a signal citing it is hidden by every
+        # reader, so posting one would create a dead baton (E-354).
+        return {"ok": False, "error": f"from-key '{from_key}' is retired",
+                "retired": True}
     return post_alert(project_root, f"handoff.{to_skill}", "handoff",
                       f"{from_key}: {str(note).strip()}", sender=sender)
+
+def _retired_source_blocked(board: dict, from_key: str) -> bool:
+    """True when *from_key* is retired and cannot source a hand-off (E-354)."""
+    return bool(from_key and from_key in (board.get("retired") or {}))
+
 
 def _alert_retired(alert: dict, channel: str, markers: dict) -> bool:
     """True when the alert, its channel or its cited key is retired (E-344)."""
@@ -81,6 +91,12 @@ def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str =
     new_text = f"{from_key}: {str(note).strip()}"
     board0 = read_board(project_root)
     markers0 = board0.get("retired") or {}
+    if _retired_source_blocked(board0, from_key):
+        # A retired source is withdrawn: no live signal can come from it, and
+        # the first-write fallback would post a dead baton (E-354).
+        return {"ok": False, "replaced": False, "retired": True,
+                "error": f"from-key '{from_key}' is retired",
+                "channel": channel}
     matching = [a for a in board0["alerts"]
                 if a.get("channel") == channel and a.get("kind") == "handoff"
                 and str(a.get("text", "")).startswith(f"{from_key}:")]
