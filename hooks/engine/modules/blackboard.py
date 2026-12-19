@@ -1547,6 +1547,10 @@ def _touch_canvases(board: dict, paths: dict, tool: str, target: str) -> list:
     if not target:
         return touched
     for name, cv in board["canvases"].items():
+        if _retired_node(board, f"canvas:{name}"):
+            # A retired canvas is withdrawn: its watch feed must not push
+            # live cells or alerts (E-364).
+            continue
         for w in cv.get("watch", []):
             if _watch_matches(w, target):
                 ev = {"event": "canvas_touch", "name": name,

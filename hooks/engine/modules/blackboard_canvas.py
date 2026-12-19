@@ -263,6 +263,12 @@ def canvas_watch(project_root: str, name: str, path: str, *, remove: bool = Fals
         return {"ok": False, "error": "canvas-watch needs --name and --path"}
 
     def mut(board):
+        if not remove and _board_api._retired_node(board, f"canvas:{event['name']}"):
+            # A retired canvas is withdrawn: a new watch could never feed it
+            # as live state (E-364).
+            return board, {"ok": False, "retired": True,
+                           "canvas": event["name"],
+                           "error": f"canvas '{event['name']}' is retired"}
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
         cv = board["canvases"].get(event["name"], {})

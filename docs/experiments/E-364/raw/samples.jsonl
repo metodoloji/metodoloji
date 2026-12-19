@@ -1,0 +1,8 @@
+{"check": "touch on a path watched by a retired canvas writes no auto cell", "ok": true, "detail": "cells=0", "impl": "product"}
+{"check": "touch ack does not list the retired canvas as touched", "ok": true, "detail": "canvases=[]", "impl": "product"}
+{"check": "touch on a path watched by a retired canvas routes no canvas alert", "ok": true, "detail": "alerts=0", "impl": "product"}
+{"check": "rebuild from the event log after a touch keeps the retired canvas cell-free", "ok": true, "detail": "rebuilt cells=0", "impl": "product"}
+{"check": "canvas_watch on a retired canvas is refused and adds no watch", "ok": true, "detail": "ok=False", "impl": "product"}
+{"check": "preserved invariant: touch on a path watched by an active canvas writes the auto cell and lists it touched", "ok": true, "detail": "cells=1", "impl": "product"}
+{"check": "preserved invariant: canvas_watch on an active canvas registers the watch", "ok": true, "detail": "watch=['src/', 'lib/']", "impl": "product"}
+{"check": "preserved invariant: an active watched canvas still routes its canvas alert", "ok": true, "detail": "alerts=1", "impl": "product"}
