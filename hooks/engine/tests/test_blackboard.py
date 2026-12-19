@@ -620,6 +620,15 @@ def test_cli_full_read_exposes_retired_and_witness(tmp_path):
     assert "witness" in out
 
 
+def test_cli_witness_target_reports_retired(tmp_path):
+    bb.write_key(str(tmp_path), "decision.old", "old", type_="decision")
+    bb.retire(str(tmp_path), "decision.old", reason="superseded")
+    r = _run_cli(str(tmp_path), "witness", "--target", "decision.old")
+    out = json.loads(r.stdout)
+    assert out["verdict"]["verdict"] == "RETIRED"
+    assert "retired" in out["verdict"]["reason"].lower()
+
+
 def test_cli_read_retired_key_is_withdrawn(tmp_path):
     bb.write_key(str(tmp_path), "decision.old", "old", type_="decision")
     bb.retire(str(tmp_path), "decision.old", reason="superseded")

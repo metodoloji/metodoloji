@@ -188,10 +188,12 @@ def cmd_witness(args) -> int:
     """Show the stored anchors and the DERIVED verdicts for a board."""
     root = _root(args)
     stored = bb.witness_map(root)
+    markers = bb.retired_map(root)
     payload = {"ok": True, "mode": bb.fr.mode(), "stored": stored,
-               "retired": bb.retired_map(root)}
+               "retired": markers}
     if args.target:
-        ann = bb.fr.annotate(root, args.target, stored=stored.get(args.target))
+        ann = bb.fr.annotate(root, args.target, stored=stored.get(args.target),
+                             retired=args.target in markers)
         payload["target"] = args.target
         # The effective anchor is the DECISION's code state when the key names a
         # record (a stored witness only anchors claims that resolve to none).

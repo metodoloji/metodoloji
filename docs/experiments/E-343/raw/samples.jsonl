@@ -1,0 +1,5 @@
+{"check": "witness --target returns RETIRED for a retired key", "ok": true, "detail": "verdict='RETIRED'", "impl": "product"}
+{"check": "witness --target reason names the retirement", "ok": true, "detail": "reason='retired — this claim no longer applies'", "impl": "product"}
+{"check": "preserved invariant: an active target keeps its non-retired verdict", "ok": true, "detail": "verdict='CURRENT' witness={'commit': '4404afeff9a17ccd6fa0b373f123eab729ea06ed', 'tree': 't2:e3b0c44298fc1c14', 'scope': 'none', 'ts': 1797679245.761711}", "impl": "product"}
+{"check": "preserved invariant: the retired map is still exposed in the payload", "ok": true, "detail": "retired=['decision.old']", "impl": "product"}
+{"check": "preserved invariant: a target-less witness call still returns waiting and chain", "ok": true, "detail": "keys=['chain', 'mode', 'ok', 'retired', 'stored', 'waiting']", "impl": "product"}
