@@ -1424,6 +1424,13 @@ def _link_retired_endpoint(board: dict, a: str, b: str) -> str | None:
     return None
 
 
+def _link_edge_exists(board: dict, a: str, b: str, relation: str) -> bool:
+    """True when the identical directed edge is already on the board (E-376)."""
+    return any(
+        l.get("a") == a and l.get("b") == b and l.get("relation") == relation
+        for l in board.get("links") or [])
+
+
 def link(project_root: str, a: str, b: str, relation: str = "related") -> dict:
     """Connect two nodes (key or canvas names) with a directed relation."""
     a, b = str(a).strip()[:200], str(b).strip()[:200]
@@ -1437,6 +1444,11 @@ def link(project_root: str, a: str, b: str, relation: str = "related") -> dict:
         if retired_end:
             return board, {"ok": False,
                            "error": f"endpoint '{retired_end}' is retired"}
+        if _link_edge_exists(board, event["a"], event["b"], event["relation"]):
+            # A duplicate link adds no edge: it is a no-op and must not
+            # announce a relation that already existed (E-376).
+            return board, {"ok": True, "a": event["a"], "b": event["b"],
+                           "relation": event["relation"], "duplicate": True}
         paths = board_paths(project_root)
         _append_event(paths, event)
         _apply_event(board, event)

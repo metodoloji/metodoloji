@@ -1,0 +1,8 @@
+{"check": "repeating an identical link after the first alert was consumed routes no link alert", "ok": true, "detail": "link alerts=0", "impl": "product"}
+{"check": "repeating an identical link when the subscriber joined after the first link routes no link alert", "ok": true, "detail": "link alerts=0", "impl": "product"}
+{"check": "repeating an identical link after rebuild routes no link alert", "ok": true, "detail": "link alerts=0", "impl": "product"}
+{"check": "repeating an identical link keeps one edge and doctor reports the board in sync", "ok": true, "detail": "edges=1 in_sync=True", "impl": "product"}
+{"check": "preserved invariant: the first link routes one link alert to the subscriber", "ok": true, "detail": "link alerts=1", "impl": "product"}
+{"check": "preserved invariant: a distinct relation between the same pair routes its own alert and adds a second edge", "ok": true, "detail": "link alerts=1 edges=2", "impl": "product"}
+{"check": "preserved invariant: a link to a new node routes an alert and adds the edge", "ok": true, "detail": "link alerts=1", "impl": "product"}
+{"check": "preserved invariant: a link to a retired endpoint is refused and routes no alert", "ok": true, "detail": "ok=False error=\"endpoint 'b' is retired\" alerts=0", "impl": "product"}
