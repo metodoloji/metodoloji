@@ -280,19 +280,27 @@ def _apply_event(board: dict, ev: dict) -> None:
         if cv is not None:
             cell = str(ev.get("cell", ""))[:_bb.MAX_CELL_ID]
             if cell:
-                _reassert_key(board, name)
-                cv["cells"][cell] = {
+                new_cell = {
                     "content": str(ev.get("content", ""))[:_bb.MAX_CELL_LEN],
                     "kind": str(ev.get("kind", "note"))[:20],
                     "x": ev.get("x"), "y": ev.get("y"),
                     "updated": ev.get("ts", 0.0),
                 }
-                if cv["cells"][cell]["kind"] == "auto":
-                    _bb._cap_auto_cells(cv)
-                while len(cv["cells"]) > _bb.MAX_CELLS:
-                    oldest = min(cv["cells"], key=lambda c: cv["cells"][c].get("updated", 0.0))
-                    cv["cells"].pop(oldest)
-                cv["updated"] = ev.get("ts", 0.0)
+                prev = cv["cells"].get(cell)
+                changed = not isinstance(prev, dict) or any(
+                    prev.get(f) != new_cell[f]
+                    for f in ("content", "kind", "x", "y"))
+                if changed:
+                    # Only a real edit refreshes updated, re-asserts a retired
+                    # canvas and alerts (E-375).
+                    _reassert_key(board, name)
+                    cv["cells"][cell] = new_cell
+                    if new_cell["kind"] == "auto":
+                        _bb._cap_auto_cells(cv)
+                    while len(cv["cells"]) > _bb.MAX_CELLS:
+                        oldest = min(cv["cells"], key=lambda c: cv["cells"][c].get("updated", 0.0))
+                        cv["cells"].pop(oldest)
+                    cv["updated"] = ev.get("ts", 0.0)
     elif kind == "canvas_remove":
         name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
         cv = board["canvases"].get(name)

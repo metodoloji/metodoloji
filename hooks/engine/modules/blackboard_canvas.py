@@ -120,10 +120,19 @@ def canvas_set(project_root: str, name: str, cell: str, content: str, *,
 
     def mut(board):
         paths = board_paths(project_root)
+        cv = board["canvases"].get(name)
+        prev = cv["cells"].get(cell) if isinstance(cv, dict) else None
+        changed = isinstance(cv, dict) and (
+            not isinstance(prev, dict)
+            or any(prev.get(f) != event[f]
+                   for f in ("content", "kind", "x", "y")))
         _append_event(paths, event)
         _apply_event(board, event)
-        _route_alerts(paths, board, f"canvas:{name}", "canvas",
-                      f"canvas '{name}' cell '{cell}' set ({event['kind']})")
+        if changed:
+            # A set that changes no cell is not a live edit, and a missing
+            # canvas has nothing to announce (E-375).
+            _route_alerts(paths, board, f"canvas:{name}", "canvas",
+                          f"canvas '{name}' cell '{cell}' set ({event['kind']})")
         return board, {"ok": True, "canvas": name, "cell": cell,
                        "cells": len(board["canvases"].get(name, {}).get("cells", {}))}
 

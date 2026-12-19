@@ -1,0 +1,8 @@
+{"check": "no-op canvas_set with identical content, kind and coordinates does not refresh canvas updated", "ok": true, "detail": "canvas updated kept", "impl": "product"}
+{"check": "that no-op canvas_set does not refresh the cell updated timestamp", "ok": true, "detail": "cell updated kept", "impl": "product"}
+{"check": "that no-op canvas_set routes no canvas alert", "ok": true, "detail": "canvas alerts=0", "impl": "product"}
+{"check": "canvas_set on a missing canvas routes no canvas alert", "ok": true, "detail": "canvas alerts=0", "impl": "product"}
+{"check": "no-op canvas_set on a retired canvas keeps its cells unchanged and does not refresh updated", "ok": true, "detail": "retired=True updated kept", "impl": "product"}
+{"check": "rebuild from the event log after no-op sets preserves the original updated timestamps", "ok": true, "detail": "rebuilt canvas kept cell kept", "impl": "product"}
+{"check": "preserved invariant: a real content change refreshes canvas and cell updated and routes one canvas alert", "ok": true, "detail": "timestamps advanced, alerts=1", "impl": "product"}
+{"check": "preserved invariant: a real set reasserts a retired canvas and a same-content set with a changed kind or coordinate is a real edit that refreshes updated and routes an alert", "ok": true, "detail": "reasserted=True advanced=True x=2 alerts=1", "impl": "product"}
