@@ -1,0 +1,8 @@
+{"check": "a hot run linked to direction only through a retired canvas reports linked_to_hot false", "ok": true, "detail": "linked_to_hot=False", "impl": "product"}
+{"check": "a hot run linked to direction only through a retired key reports linked_to_hot false and emits the direction drift warning", "ok": true, "detail": "linked_to_hot=False drift=True", "impl": "product"}
+{"check": "rebuild from the event log keeps the retired-intermediate drift finding", "ok": true, "detail": "rebuilt linked_to_hot=False drift=True", "impl": "product"}
+{"check": "preserved invariant: a direct link from the hot run to direction reports linked_to_hot true with no drift warning", "ok": true, "detail": "linked_to_hot=True drift=False", "impl": "product"}
+{"check": "preserved invariant: a live key intermediate reports linked_to_hot true", "ok": true, "detail": "linked_to_hot=True", "impl": "product"}
+{"check": "preserved invariant: a live canvas intermediate reports linked_to_hot true", "ok": true, "detail": "linked_to_hot=True", "impl": "product"}
+{"check": "preserved invariant: a retired direction stays absent and unwarned", "ok": true, "detail": "present=False", "impl": "product"}
+{"check": "preserved invariant: an unlinked hot run reports linked_to_hot false with the drift warning", "ok": true, "detail": "linked_to_hot=False drift=True", "impl": "product"}

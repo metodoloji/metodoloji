@@ -11,9 +11,14 @@ _DOCTOR_CAP_WARN_PCT = 90  # warn when a plane is this close to its cap
 _DIRECTION_STALE_DAYS = 30  # a declared project direction older than this is stale
 
 
-def _linked_within(links: list, node: str, target: str, max_hops: int = 2) -> bool:
+def _linked_within(links: list, node: str, target: str, max_hops: int = 2,
+                   retired=None) -> bool:
     """True when `target` is reachable from `node` in the undirected link graph
-    within `max_hops` hops (bounded walk; never raises)."""
+    within `max_hops` hops (bounded walk; never raises).
+
+    `retired` optionally names withdrawn nodes (keys and ``canvas:<name>``
+    nodes); a walk does not pass through them (E-373).
+    """
     if not node or not target:
         return False
     seen = {node}
@@ -25,9 +30,11 @@ def _linked_within(links: list, node: str, target: str, max_hops: int = 2) -> bo
                 continue
             a, b = link.get("a"), link.get("b")
             if a in frontier and b and b not in seen:
-                nxt.add(b)
+                if not (retired and retired(b)):
+                    nxt.add(b)
             if b in frontier and a and a not in seen:
-                nxt.add(a)
+                if not (retired and retired(a)):
+                    nxt.add(a)
         if target in nxt:
             return True
         if not nxt:
@@ -559,7 +566,9 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
         _hot = board.get("hot")
         _dlinked = True
         if _hot and _hot != "direction":
-            _dlinked = _linked_within(board.get("links") or [], _hot, "direction")
+            _dlinked = _linked_within(
+                board.get("links") or [], _hot, "direction",
+                retired=lambda n: bool(_board_api._retired_node(board, n)))
         direction_info = {
             "present": True, "updated": _dupdated,
             "age_days": round(_dage_days, 1),
