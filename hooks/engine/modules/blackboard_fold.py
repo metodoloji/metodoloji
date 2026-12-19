@@ -224,17 +224,21 @@ def _apply_event(board: dict, ev: dict) -> None:
                 if item in entry["value"]:
                     entry["value"].remove(item)
                     changed = True
-            entry["updated"] = ev.get("ts", 0.0)
             if changed:
+                # Only a real list edit refreshes updated and re-asserts a
+                # retired key (E-374).
+                entry["updated"] = ev.get("ts", 0.0)
                 _reassert_key(board, key)
     elif kind == "list_clear":
         key = str(ev.get("key", ""))[:200]
         entry = board["keys"].get(key)
         if entry and isinstance(entry.get("value"), list):
             had = bool(entry["value"])
-            entry["value"] = []
-            entry["updated"] = ev.get("ts", 0.0)
             if had:
+                # Clearing an empty list changes nothing: keep updated and the
+                # retirement plane untouched (E-374).
+                entry["value"] = []
+                entry["updated"] = ev.get("ts", 0.0)
                 _reassert_key(board, key)
     elif kind == "link":
         a, b = str(ev.get("a", ""))[:200], str(ev.get("b", ""))[:200]

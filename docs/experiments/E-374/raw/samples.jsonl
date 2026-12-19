@@ -1,0 +1,8 @@
+{"check": "no-op list_remove by an absent item does not refresh key updated", "ok": true, "detail": "updated kept", "impl": "product"}
+{"check": "no-op list_remove by an out-of-range index does not refresh key updated", "ok": true, "detail": "updated kept", "impl": "product"}
+{"check": "no-op list_clear on an empty list does not refresh key updated", "ok": true, "detail": "updated kept", "impl": "product"}
+{"check": "no-op list_remove on a retired list keeps it retired and does not refresh updated", "ok": true, "detail": "retired=True updated kept", "impl": "product"}
+{"check": "rebuild from the event log after no-op list edits preserves the original updated timestamps", "ok": true, "detail": "rebuilt updated kept", "impl": "product"}
+{"check": "preserved invariant: real list_add, list_remove and list_clear refresh updated and change the list", "ok": true, "detail": "timestamps advanced, ['i2'] -> []", "impl": "product"}
+{"check": "preserved invariant: real list_clear on a retired list reasserts the key", "ok": true, "detail": "retired=False value=[]", "impl": "product"}
+{"check": "preserved invariant: real list_add still routes one update alert to the watching subscriber", "ok": true, "detail": "update alerts=1", "impl": "product"}
