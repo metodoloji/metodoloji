@@ -1,0 +1,7 @@
+{"check": "a snapshot-only retired marker is drift", "ok": true, "detail": "in_sync=False", "impl": "product"}
+{"check": "a replay-only retired marker is drift", "ok": true, "detail": "in_sync=False", "impl": "product"}
+{"check": "a snapshot-only witness entry is drift", "ok": true, "detail": "in_sync=False", "impl": "product"}
+{"check": "a snapshot-only watcher entry is drift", "ok": true, "detail": "in_sync=False", "impl": "product"}
+{"check": "a snapshot-only contribution is drift", "ok": true, "detail": "in_sync=False", "impl": "product"}
+{"check": "preserved invariant: a fresh event-sourced board is in sync", "ok": true, "detail": "in_sync=True", "impl": "product"}
+{"check": "preserved invariant: an expired handoff stays in sync by TTL", "ok": true, "detail": "in_sync=True", "impl": "product"}

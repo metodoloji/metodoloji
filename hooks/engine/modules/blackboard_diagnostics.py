@@ -109,12 +109,20 @@ def _doctor_drift(paths: dict, board: dict) -> dict:
             if not (a.get("kind") == "handoff"
                     and now - float(a.get("ts", 0.0) or 0.0) > ttl)
         ]
-        return {"keys": keys, "tags": b["tags"], "canvases": b["canvases"],
+        # Every event-sourced plane belongs in the comparison; omitting the
+        # freshness, watcher or contribution planes hid snapshot loss there
+        # (E-335).
+        return {"keys": keys, "tags": b["tags"],
+                "contributions": b.get("contributions", []),
+                "canvases": b["canvases"],
                 "consumed": b.get("consumed", {}),
                 "open_handoffs": b.get("open_handoffs", {}),
                 "links": b["links"], "subscriptions": b["subscriptions"],
                 "alerts": alerts, "hot": b["hot"],
-                "hot_canvas": b["hot_canvas"]}
+                "hot_canvas": b["hot_canvas"],
+                "watchers": b.get("watchers", {}),
+                "witness": b.get("witness", {}),
+                "retired": b.get("retired", {})}
 
     in_sync = norm(replay) == norm(board)
     return {"in_sync": in_sync, "status": "ok" if in_sync else "warn"}

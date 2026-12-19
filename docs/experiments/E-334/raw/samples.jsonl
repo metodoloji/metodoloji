@@ -1,0 +1,6 @@
+{"check": "read_board clears a hot key that is in the retired plane", "ok": true, "detail": "hot=None", "impl": "product"}
+{"check": "compact_context exposes no hot preview for a retired hot key", "ok": true, "detail": "hot_meta=None", "impl": "product"}
+{"check": "doctor focus reports no hot key for a retired hot key", "ok": true, "detail": "doctor_hot=None", "impl": "product"}
+{"check": "preserved invariant: a live hot key stays hot with its preview", "ok": true, "detail": "hot='story.1-2' meta={'type': 'state', 'updated': 1.0, 'preview': 'story.1-2 value'}", "impl": "product"}
+{"check": "preserved invariant: a retired non-hot key does not clear live hot", "ok": true, "detail": "hot='story.1-2'", "impl": "product"}
+{"check": "preserved invariant: a hot key missing from keys is still cleared", "ok": true, "detail": "hot=None", "impl": "product"}

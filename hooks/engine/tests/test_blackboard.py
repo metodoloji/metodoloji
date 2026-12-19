@@ -2470,6 +2470,18 @@ def test_doctor_drift_treats_an_expired_handoff_as_time_not_divergence(root):
     assert bb.doctor(root)["checks"]["drift"]["in_sync"] is True
 
 
+def test_doctor_drift_sees_retired_and_witness_plane_divergence(root):
+    bb.write_key(root, "story.1-1", "run", type_="state")
+    bb.retire(root, "story.1-1", reason="finished")
+    p = bb.board_paths(root)
+    snap = bb._read_snapshot(p)
+    snap["retired"] = {}
+    snap["witness"]["ghost.key"] = {
+        "commit": "abc", "tree": "t", "scope": "s", "ts": 1.0}
+    bb._write_snapshot_atomic(p, snap)
+    assert bb.doctor(root)["checks"]["drift"]["in_sync"] is False
+
+
 def test_doctor_drift_still_reports_a_true_snapshot_divergence(root):
     """E-117: TTL normalization must not turn the comparator into a blanket
     'in sync' — a snapshot-only key is still drift."""
@@ -3180,6 +3192,17 @@ def test_direction_key_survives_key_cap_eviction(root):
     assert len(board["keys"]) == bb.MAX_KEYS
     assert "direction" in board["keys"]
     assert "direction" in bb._BRIDGE_KEYS
+
+
+def test_read_board_clears_retired_hot_from_legacy_snapshot(root):
+    board = bb._empty_board()
+    board["keys"]["story.1-1"] = {"value": "run", "type": "state",
+                                   "updated": 1.0}
+    board["retired"]["story.1-1"] = {"reason": "finished", "ts": 1.0}
+    board["hot"] = "story.1-1"
+    bb._write_snapshot_atomic(bb.board_paths(root), board)
+    assert bb.read_board(root)["hot"] is None
+    assert bb.compact_context(root)["hot_meta"] is None
 
 
 def test_hot_write_does_not_resurrect_retired_status(root):
