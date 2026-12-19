@@ -1,0 +1,8 @@
+{"check": "an evicted retired canvas's marker is removed from the board retired plane", "ok": true, "detail": "retired_keys=[]", "impl": "product"}
+{"check": "retired_map omits the evicted canvas", "ok": true, "detail": "retired_map=[]", "impl": "product"}
+{"check": "rebuild from the event log after eviction derives the same cleanup", "ok": true, "detail": "rebuilt retired=[]", "impl": "product"}
+{"check": "preserved invariant: newest canvases remain on the board at the cap", "ok": true, "detail": "canvases=['c0', 'c1', 'c2', 'c3']", "impl": "product"}
+{"check": "preserved invariant: a kept retired canvas's marker remains", "ok": true, "detail": "retired_keys=['keep']", "impl": "product"}
+{"check": "preserved invariant: a retired key's marker remains when a canvas is evicted", "ok": true, "detail": "retired_keys=['prd.acme']", "impl": "product"}
+{"check": "preserved invariant: the focused canvas is still protected from eviction", "ok": true, "detail": "canvases=['hot', 'c1', 'c2', 'c3']", "impl": "product"}
+{"check": "preserved invariant: a fresh canvas created at the evicted name after eviction is live and unretired", "ok": true, "detail": "canvases=['c1', 'c2', 'c3', 'old']", "impl": "product"}

@@ -593,6 +593,13 @@ def _cap_canvases(board: dict) -> None:
             return  # never evict the focused canvas
         oldest = min(candidates, key=lambda n: board["canvases"][n].get("updated", 0.0))
         board["canvases"].pop(oldest)
+        # Cap eviction drops the canvas's freshness metadata too, same as key
+        # eviction (E-341): a marker or witness for an evicted canvas is a
+        # ghost (E-367).
+        if isinstance(board.get("retired"), dict):
+            board["retired"].pop(oldest, None)
+        if isinstance(board.get("witness"), dict):
+            board["witness"].pop(oldest, None)
 
 
 def key_eviction_order(board: dict) -> list[str]:
