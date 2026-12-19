@@ -1,0 +1,5 @@
+{"check": "an evicted key's retired marker is removed", "ok": true, "detail": "retired=[]", "impl": "product"}
+{"check": "an evicted key's witness anchor is removed", "ok": true, "detail": "witness=['decision.b', 'decision.c']", "impl": "product"}
+{"check": "preserved invariant: the newest keys remain on the board", "ok": true, "detail": "keys=['decision.b', 'decision.c']", "impl": "product"}
+{"check": "preserved invariant: a kept key's marker and witness remain", "ok": true, "detail": "keys=['decision.b', 'decision.c'] retired=['decision.b'] witness=['decision.b', 'decision.c']", "impl": "product"}
+{"check": "preserved invariant: a bridge key is still protected from eviction", "ok": true, "detail": "keys=['decision.b', 'status']", "impl": "product"}

@@ -509,6 +509,13 @@ def _cap_keys(board: dict) -> None:
         if oldest is None:
             return  # everything left is protected — never evict the bridge/focus
         board["keys"].pop(oldest)
+        # Cap eviction drops the key's freshness metadata too, same as
+        # key-forget: a marker or witness for an evicted key is a ghost
+        # (E-341).
+        if isinstance(board.get("retired"), dict):
+            board["retired"].pop(oldest, None)
+        if isinstance(board.get("witness"), dict):
+            board["witness"].pop(oldest, None)
 
 
 def _clear_hot_if_dangling(board: dict) -> None:

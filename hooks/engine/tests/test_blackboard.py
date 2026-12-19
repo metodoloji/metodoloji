@@ -571,6 +571,23 @@ def test_cli_full_lifecycle(tmp_path):
     assert json.loads(r.stdout)["keys"] == 1
 
 
+def test_cap_eviction_drops_evicted_freshness_metadata(monkeypatch):
+    board = bb._empty_board()
+    for key, ts in (("a", 1.0), ("b", 2.0), ("c", 3.0)):
+        board["keys"][key] = {"value": key, "type": "decision", "updated": ts}
+    board["retired"]["a"] = {"reason": "done", "ts": 1.0}
+    board["witness"]["a"] = {"commit": "abc", "tree": "t", "scope": "s",
+                               "ts": 1.0}
+    board["witness"]["b"] = {"commit": "abc", "tree": "t", "scope": "s",
+                               "ts": 2.0}
+    monkeypatch.setattr(bb, "MAX_KEYS", 2)
+    bb._cap_keys(board)
+    assert "a" not in board["keys"]
+    assert "a" not in board["retired"]
+    assert "a" not in board["witness"]
+    assert "b" in board["keys"] and "b" in board["witness"]
+
+
 def test_forget_removes_retired_marker_and_witness(root):
     bb.write_key(root, "decision.old", "old", type_="decision")
     bb.retire(root, "decision.old", reason="done")
