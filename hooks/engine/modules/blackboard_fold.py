@@ -161,7 +161,11 @@ def _apply_event(board: dict, ev: dict) -> None:
     elif kind == "hot":
         if ev.get("key"):
             _hot_key = str(ev["key"])[:200]
-            board["hot"] = (_hot_key if _hot_target_allowed(board, _hot_key)
+            # A focus names live state on the board: a missing or retired key
+            # cannot stay hot, so live read, replay and rebuild agree (E-372).
+            board["hot"] = (_hot_key
+                            if _hot_key in board["keys"]
+                            and _hot_target_allowed(board, _hot_key)
                             else None)
         elif ev.get("clear"):
             board["hot"] = None
@@ -331,8 +335,11 @@ def _apply_event(board: dict, ev: dict) -> None:
     elif kind == "canvas_focus":
         if ev.get("name"):
             _focus_name = str(ev["name"])[:_bb.MAX_CANVAS_NAME]
+            # A focus names live state on the board: a missing or retired
+            # canvas cannot stay hot (E-372).
             board["hot_canvas"] = (_focus_name
-                                   if _hot_canvas_allowed(board, _focus_name)
+                                   if _focus_name in board["canvases"]
+                                   and _hot_canvas_allowed(board, _focus_name)
                                    else None)
         elif ev.get("clear"):
             board["hot_canvas"] = None

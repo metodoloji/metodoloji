@@ -1,0 +1,8 @@
+{"check": "set_hot on a missing key stores no hot focus on the board", "ok": true, "detail": "hot=None", "impl": "product"}
+{"check": "doctor reports the board in sync and no drift warning after set_hot on a missing key", "ok": true, "detail": "in_sync=True warned=False", "impl": "product"}
+{"check": "rebuild after that set_hot keeps hot null and in sync", "ok": true, "detail": "rebuilt hot=None in_sync=True", "impl": "product"}
+{"check": "canvas_focus on a missing canvas stores no hot_canvas", "ok": true, "detail": "hot_canvas=None", "impl": "product"}
+{"check": "doctor reports the board in sync after canvas_focus on a missing canvas", "ok": true, "detail": "in_sync=True", "impl": "product"}
+{"check": "preserved invariant: set_hot on an active key stores hot and stays in sync across rebuild", "ok": true, "detail": "rebuilt hot='a' in_sync=True", "impl": "product"}
+{"check": "preserved invariant: canvas_focus on an active canvas stores hot_canvas and stays in sync across rebuild", "ok": true, "detail": "rebuilt hot_canvas='a' in_sync=True", "impl": "product"}
+{"check": "preserved invariant: focus clear and retired target refusal still leave no focus and in sync", "ok": true, "detail": "hot=None in_sync=True", "impl": "product"}
