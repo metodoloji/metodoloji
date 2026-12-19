@@ -955,6 +955,20 @@ _METHODOLOGY_MIRROR_KEYS = (
 )
 
 # --- alert routing ---------------------------------------------------------------
+def _alert_is_duplicate(board: dict, alert: dict, channel: str, kind: str,
+                        text: str) -> bool:
+    """True when *alert* is a LIVE duplicate for (channel, kind, text) (E-358).
+
+    A retired alert is withdrawn and stays on the board only for provenance;
+    it must not suppress a fresh identical alert.
+    """
+    if alert.get("channel") != channel or alert.get("kind") != kind \
+            or alert.get("text") != text:
+        return False
+    from .blackboard_handoff import _alert_retired
+    return not _alert_retired(alert, channel, board.get("retired") or {})
+
+
 def _route_alerts(paths: dict, board: dict, match: str, kind: str, text: str) -> None:
     """Route one alert to every subscription whose pattern matches `match`.
     Dedup identical (channel, kind, text) alerts; append as real events so
@@ -974,8 +988,8 @@ def _route_alerts(paths: dict, board: dict, match: str, kind: str, text: str) ->
             # A retired channel is withdrawn: routing there would create an
             # alert every reader hides (E-356).
             continue
-        if any(al.get("channel") == channel and al.get("kind") == kind
-               and al.get("text") == text for al in board["alerts"]):
+        if any(_alert_is_duplicate(board, al, channel, kind, text)
+               for al in board["alerts"]):
             continue
         ev = {"event": "alert", "channel": channel, "kind": kind, "text": text,
               "id": f"a{int(time.time() * 1000):013d}{len(board['alerts']) % 1000:03d}",
@@ -1885,8 +1899,9 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
                            "channel": event["channel"],
                            "error": f"channel '{event['channel']}' is retired"}
         if kind_str in _DEDUP_ALERT_KINDS and any(
-                a.get("channel") == event["channel"] and a.get("kind") == kind_str
-                and a.get("text") == event["text"] for a in board["alerts"]):
+                _alert_is_duplicate(board, a, event["channel"], kind_str,
+                                    event["text"])
+                for a in board["alerts"]):
             return board, {"ok": True, "channel": event["channel"],
                            "duplicate": True, "alerts": len(board["alerts"]),
                            "root": paths["root"]}

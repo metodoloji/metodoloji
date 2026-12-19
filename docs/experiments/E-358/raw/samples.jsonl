@@ -1,0 +1,8 @@
+{"check": "re-posting the same dedup-kind alert after retiring the first creates a live alert", "ok": true, "detail": "ack={'ok': True, 'channel': 'session', 'id': 'm1797694816510', 'alerts': 3, 'root': '/tmp/retired-alert-dedupe-awbj_xm_'} live=1", "impl": "product"}
+{"check": "the retired duplicate post is not reported as duplicate", "ok": true, "detail": "duplicate=None", "impl": "product"}
+{"check": "routing the same alert text after retiring the routed alert creates a new live alert", "ok": true, "detail": "live_routed=1", "impl": "product"}
+{"check": "preserved invariant: re-posting an identical active dedup-kind alert still reports duplicate true", "ok": true, "detail": "duplicate=True", "impl": "product"}
+{"check": "preserved invariant: an active duplicate adds no second alert", "ok": true, "detail": "stored=1", "impl": "product"}
+{"check": "preserved invariant: routing the same text twice while the first is active adds only one alert", "ok": true, "detail": "live_routed=1", "impl": "product"}
+{"check": "preserved invariant: a retired alert does not let a post bypass a retired channel", "ok": true, "detail": "ack={'ok': False, 'retired': True, 'channel': 'stop', 'error': \"channel 'stop' is retired\"}", "impl": "product"}
+{"check": "preserved invariant: an unrelated retired key does not affect dedupe", "ok": true, "detail": "ack={'ok': True, 'channel': 'session', 'id': 'm1797694816668', 'alerts': 2, 'root': '/tmp/retired-alert-dedupe-lfgjqzcu'} live=1", "impl": "product"}
