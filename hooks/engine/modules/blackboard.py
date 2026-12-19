@@ -1818,6 +1818,11 @@ _DEDUP_ALERT_KINDS = frozenset({AlertKind.RETIRED.value,
                                 AlertKind.STALE_SESSION.value,
                                 AlertKind.WITNESS_STALE.value})
 
+def _alert_channel_allowed(board: dict, channel: str) -> bool:
+    """True when *channel* is not retired and can receive an alert (E-355)."""
+    return str(channel) not in (board.get("retired") or {})
+
+
 def post_alert(project_root: str, channel: str, kind: str, text: str,
                *, sender: str | None = None) -> dict:
     """Manual alert injection (skills can notify the session/stop channels).
@@ -1854,6 +1859,12 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
 
     def mut(board):
         paths = board_paths(project_root)
+        if not _alert_channel_allowed(board, event["channel"]):
+            # A retired channel is withdrawn: every reader hides alerts on it,
+            # so posting would create a dead write (E-355).
+            return board, {"ok": False, "retired": True,
+                           "channel": event["channel"],
+                           "error": f"channel '{event['channel']}' is retired"}
         if kind_str in _DEDUP_ALERT_KINDS and any(
                 a.get("channel") == event["channel"] and a.get("kind") == kind_str
                 and a.get("text") == event["text"] for a in board["alerts"]):

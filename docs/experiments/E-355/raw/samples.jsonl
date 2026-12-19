@@ -1,0 +1,8 @@
+{"check": "post_alert to a retired channel is refused", "ok": true, "detail": "ack={'ok': False, 'retired': True, 'channel': 'stop', 'error': \"channel 'stop' is retired\"}", "impl": "product"}
+{"check": "a refused post adds no alert to the board", "ok": true, "detail": "alerts=0", "impl": "product"}
+{"check": "post_handoff to a retired handoff channel is refused", "ok": true, "detail": "ack={'ok': False, 'retired': True, 'channel': 'handoff.code-review', 'error': \"channel 'handoff.code-review' is retired\"}", "impl": "product"}
+{"check": "a refused handoff adds no alert", "ok": true, "detail": "alerts=0", "impl": "product"}
+{"check": "preserved invariant: post_alert to an active channel still posts", "ok": true, "detail": "alerts=1", "impl": "product"}
+{"check": "preserved invariant: post_handoff to an active channel still posts", "ok": true, "detail": "alerts=1", "impl": "product"}
+{"check": "preserved invariant: retiring an alert by id does not block posting to its channel", "ok": true, "detail": "alerts=1", "impl": "product"}
+{"check": "preserved invariant: an unrelated retired key does not block posting to an active channel", "ok": true, "detail": "alerts=1", "impl": "product"}
