@@ -1,0 +1,8 @@
+{"check": "no-op canvas_remove on a retired canvas routes no canvas alert", "ok": true, "detail": "canvas alerts=0", "impl": "product"}
+{"check": "the canvas stays retired after that no-op and its board has no canvas alert", "ok": true, "detail": "retired=True alerts=0", "impl": "product"}
+{"check": "rebuild from the event log after that no-op keeps the retired canvas and no canvas alert", "ok": true, "detail": "rebuilt retired=True alerts=0", "impl": "product"}
+{"check": "canvas_remove of an existing cell on a retired canvas re-asserts it and routes one canvas alert", "ok": true, "detail": "retired=False alerts=1", "impl": "product"}
+{"check": "preserved invariant: canvas_remove of an existing cell on an active canvas removes it and routes one alert", "ok": true, "detail": "alerts=1", "impl": "product"}
+{"check": "preserved invariant: canvas_set on a retired canvas re-asserts it and routes one canvas alert", "ok": true, "detail": "retired=False alerts=1", "impl": "product"}
+{"check": "preserved invariant: canvas_set on an active canvas still routes one canvas alert", "ok": true, "detail": "alerts=1", "impl": "product"}
+{"check": "preserved invariant: a canvas alert is not routed to a subscription whose channel is retired", "ok": true, "detail": "alerts=0", "impl": "product"}

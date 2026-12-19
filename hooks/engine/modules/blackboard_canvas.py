@@ -146,8 +146,12 @@ def canvas_remove(project_root: str, name: str, cell: str) -> dict:
         paths = board_paths(project_root)
         _append_event(paths, event)
         _apply_event(board, event)
-        _route_alerts(paths, board, f"canvas:{name}", "canvas",
-                      f"canvas '{name}' cell '{event['cell']}' removed")
+        if not _board_api._retired_node(board, f"canvas:{name}"):
+            # A no-op remove leaves a retired canvas withdrawn; announcing a
+            # removed cell for it would route a live alert for dead state
+            # (E-368).
+            _route_alerts(paths, board, f"canvas:{name}", "canvas",
+                          f"canvas '{name}' cell '{event['cell']}' removed")
         return board, {"ok": True, "canvas": event["name"], "cell": event["cell"]}
 
     return _mutate(project_root, mut)
