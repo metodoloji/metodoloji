@@ -2010,9 +2010,12 @@ def record_watcher(project_root: str, watcher: str) -> dict:
 
 # --- context & stats --------------------------------------------------------------------
 def _memory_scope_nodes(board: dict, key: str) -> list[str]:
-    """Bounded link closure around a memory key, skipping retired nodes (E-346)."""
-    retired = board.get("retired") or {}
-    if key in retired:
+    """Bounded link closure around a memory key, skipping retired nodes (E-346).
+
+    A retired canvas is a withdrawn node like a retired key, and its graph node
+    is spelled ``canvas:<name>`` while the marker is the bare name (E-370).
+    """
+    if _retired_node(board, key):
         return []
     links = [l for l in (board.get("links") or []) if isinstance(l, dict)]
     nodes: list[str] = []
@@ -2024,7 +2027,8 @@ def _memory_scope_nodes(board: dict, key: str) -> list[str]:
             for link in links:
                 a, b = link.get("a"), link.get("b")
                 other = b if a == current else (a if b == current else None)
-                if (not other or other in seen or other in retired):
+                if (not other or other in seen
+                        or _retired_node(board, other)):
                     continue
                 seen.add(other)
                 nodes.append(other)

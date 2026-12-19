@@ -1,0 +1,8 @@
+{"check": "_memory_scope_nodes omits a retired canvas linked to the memory key", "ok": true, "detail": "nodes=[]", "impl": "product"}
+{"check": "the memory key linked through a retired canvas to a scoped record inherits no scope", "ok": true, "detail": "scope=''", "impl": "product"}
+{"check": "rebuild from the event log keeps the retired canvas out of the closure", "ok": true, "detail": "rebuilt nodes=[] scope=''", "impl": "product"}
+{"check": "preserved invariant: an active canvas stays in the closure and passes the linked record scope", "ok": true, "detail": "nodes=['canvas:m', 'E-900'] scope='src/core.py'", "impl": "product"}
+{"check": "preserved invariant: a direct link from the memory key to a scoped record yields its scope", "ok": true, "detail": "scope='src/core.py'", "impl": "product"}
+{"check": "preserved invariant: a live memory-key chain to a scoped record yields the scope", "ok": true, "detail": "scope='src/core.py'", "impl": "product"}
+{"check": "preserved invariant: a retired memory key returns no nodes or scope", "ok": true, "detail": "nodes=[] scope=''", "impl": "product"}
+{"check": "preserved invariant: a retired key in the closure still stops traversal", "ok": true, "detail": "nodes=[] scope=''", "impl": "product"}
