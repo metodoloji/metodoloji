@@ -291,10 +291,11 @@ def _apply_event(board: dict, ev: dict) -> None:
         if cv is not None:
             cell = str(ev.get("cell", ""))[:_bb.MAX_CELL_ID]
             if cell in cv["cells"]:
-                # A mutating canvas edit re-asserts a retired canvas (E-365).
+                # A mutating canvas edit re-asserts a retired canvas (E-365)
+                # and only a real edit refreshes updated (E-371).
                 _reassert_key(board, name)
                 cv["cells"].pop(cell, None)
-            cv["updated"] = ev.get("ts", 0.0)
+                cv["updated"] = ev.get("ts", 0.0)
     elif kind == "canvas_move":
         name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
         cv = board["canvases"].get(name)
@@ -318,14 +319,13 @@ def _apply_event(board: dict, ev: dict) -> None:
             new_grid = grid if isinstance(grid, list) and len(grid) == 2 else None
             if cv.get("grid") != new_grid:
                 _reassert_key(board, name)
-            cv["grid"] = new_grid
-            cv["updated"] = ev.get("ts", 0.0)
+                cv["grid"] = new_grid
+                cv["updated"] = ev.get("ts", 0.0)
     elif kind == "canvas_clear":
         name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
         cv = board["canvases"].get(name)
-        if cv is not None:
-            if cv["cells"]:
-                _reassert_key(board, name)
+        if cv is not None and cv["cells"]:
+            _reassert_key(board, name)
             cv["cells"] = {}
             cv["updated"] = ev.get("ts", 0.0)
     elif kind == "canvas_focus":
