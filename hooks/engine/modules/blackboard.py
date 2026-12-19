@@ -673,14 +673,10 @@ def _read_board_unchecked(project_root: str) -> dict:
         # like every other plane, so the version marker needs no rebuild.
         if board.get("version", 2) < 4:
             board["version"] = 4
-    # A retired key is withdrawn: an older snapshot can still name it as the
-    # hot focus (E-330 clears it on fold, this repairs existing snapshots).
-    if (board.get("hot")
-            and (board["hot"] not in board["keys"]
-                 or board["hot"] in (board.get("retired") or {}))):
-        board["hot"] = None
-    if board.get("hot_canvas") and board["hot_canvas"] not in board["canvases"]:
-        board["hot_canvas"] = None
+    # A retired key or canvas is withdrawn: an older snapshot can still name
+    # it as the hot focus (the fold clears it, this repairs existing snapshots;
+    # E-330 keys, E-361 canvases).
+    _clear_hot_if_dangling(board)
     return board
 
 

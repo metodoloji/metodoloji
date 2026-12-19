@@ -36,6 +36,11 @@ def _hot_target_allowed(board: dict, key: str) -> bool:
     return key not in (board.get("retired") or {})
 
 
+def _hot_canvas_allowed(board: dict, name: str) -> bool:
+    """A retired canvas cannot be the live focus (E-361)."""
+    return name not in (board.get("retired") or {})
+
+
 def _withdraw_open_handoff(board: dict, target: str) -> None:
     """Remove a withdrawn hand-off from the open_handoffs ledger (E-359).
 
@@ -234,7 +239,7 @@ def _apply_event(board: dict, ev: dict) -> None:
         if name and name not in board["canvases"]:
             board["canvases"][name] = {
                 "grid": ev.get("grid"), "cells": {}, "watch": [], "updated": ev.get("ts", 0.0)}
-            if ev.get("focus"):
+            if ev.get("focus") and _hot_canvas_allowed(board, name):
                 board["hot_canvas"] = name
             _bb._cap_canvases(board)
     elif kind == "canvas_cell":
@@ -285,7 +290,10 @@ def _apply_event(board: dict, ev: dict) -> None:
             cv["updated"] = ev.get("ts", 0.0)
     elif kind == "canvas_focus":
         if ev.get("name"):
-            board["hot_canvas"] = str(ev["name"])[:_bb.MAX_CANVAS_NAME]
+            _focus_name = str(ev["name"])[:_bb.MAX_CANVAS_NAME]
+            board["hot_canvas"] = (_focus_name
+                                   if _hot_canvas_allowed(board, _focus_name)
+                                   else None)
         elif ev.get("clear"):
             board["hot_canvas"] = None
     elif kind == "canvas_watch":
@@ -458,6 +466,9 @@ def _apply_event(board: dict, ev: dict) -> None:
             # Fold it here so a replay derives the same board (E-330).
             if board.get("hot") == target:
                 board["hot"] = None
+            if (board.get("hot_canvas") == target
+                    and not _hot_canvas_allowed(board, target)):
+                board["hot_canvas"] = None
 
 
 def _cap_witness(board: dict) -> None:
@@ -627,5 +638,7 @@ def _clear_hot_if_dangling(board: dict) -> None:
     if board.get("hot") and (board["hot"] not in board["keys"]
                              or not _hot_target_allowed(board, board["hot"])):
         board["hot"] = None
-    if board.get("hot_canvas") and board["hot_canvas"] not in board["canvases"]:
+    if board.get("hot_canvas") and (
+            board["hot_canvas"] not in board["canvases"]
+            or not _hot_canvas_allowed(board, board["hot_canvas"])):
         board["hot_canvas"] = None

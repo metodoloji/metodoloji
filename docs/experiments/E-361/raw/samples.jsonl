@@ -1,0 +1,8 @@
+{"check": "retiring the focused canvas clears stored hot_canvas", "ok": true, "detail": "stored=None", "impl": "product"}
+{"check": "canvas_focus on a retired canvas leaves stored hot_canvas empty", "ok": true, "detail": "stored=None", "impl": "product"}
+{"check": "rebuild from the event log after retiring then focusing keeps hot_canvas empty", "ok": true, "detail": "rebuilt=None", "impl": "product"}
+{"check": "read_board repairs a legacy snapshot naming a retired hot_canvas", "ok": true, "detail": "read=None", "impl": "product"}
+{"check": "canvas_focus on a retired canvas clears a previously hot active canvas", "ok": true, "detail": "stored=None", "impl": "product"}
+{"check": "preserved invariant: focusing an active canvas sets stored hot_canvas and read_canvas focused", "ok": true, "detail": "stored='a'", "impl": "product"}
+{"check": "preserved invariant: canvas_create with focus on a new active canvas sets hot_canvas", "ok": true, "detail": "stored='fresh'", "impl": "product"}
+{"check": "preserved invariant: compact_context and doctor report no hot_canvas after the focused canvas is retired", "ok": true, "detail": "compact/doctor cleared", "impl": "product"}
