@@ -1674,8 +1674,17 @@ def unsubscribe(project_root: str, watcher: str, pattern: str, *,
     return _mutate(project_root, mut)
 
 def pending_alerts(project_root: str, channel: str | None = None) -> list:
-    """Read-only: alerts awaiting a channel (all channels when None)."""
-    alerts = read_board(project_root)["alerts"]
+    """Read-only: live alerts awaiting a channel (all channels when None).
+
+    A retired alert is withdrawn, not waiting (E-353): the same predicate
+    replace_handoff uses (alert id, channel or cited key in the retired
+    plane) filters the shared read used by the CLI and the session edges.
+    """
+    board = read_board(project_root)
+    markers = board.get("retired") or {}
+    from .blackboard_handoff import _alert_retired
+    alerts = [a for a in board["alerts"]
+              if not _alert_retired(a, str(a.get("channel", "")), markers)]
     if channel:
         return [a for a in alerts if a["channel"] == channel]
     return list(alerts)

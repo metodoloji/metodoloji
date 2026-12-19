@@ -1,0 +1,8 @@
+{"check": "an alert retired by id is not pending", "ok": true, "detail": "alerts=[]", "impl": "product"}
+{"check": "an alert on a retired channel is not pending", "ok": true, "detail": "alerts=[]", "impl": "product"}
+{"check": "a handoff alert citing a retired key is not pending", "ok": true, "detail": "alerts=[]", "impl": "product"}
+{"check": "preserved invariant: an active alert is still pending", "ok": true, "detail": "alerts=[{'id': 'm1797689565502', 'channel': 'stop', 'kind': 'info', 'text': 'live note', 'ts': 1797689565.5022957}]", "impl": "product"}
+{"check": "preserved invariant: an unrelated retirement leaves active alerts pending", "ok": true, "detail": "alerts=[{'id': 'm1797689565506', 'channel': 'stop', 'kind': 'info', 'text': 'live note', 'ts': 1797689565.5062952}]", "impl": "product"}
+{"check": "the CLI alerts command omits a retired alert", "ok": true, "detail": "alerts=[] rc=0", "impl": "product"}
+{"check": "preserved invariant: pending_alerts on a missing project stays empty", "ok": true, "detail": "missing=empty", "impl": "product"}
+{"check": "preserved invariant: consume still clears the channel's alerts", "ok": true, "detail": "taken=1 alerts=[]", "impl": "product"}
