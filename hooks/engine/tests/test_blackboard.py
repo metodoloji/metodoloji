@@ -571,6 +571,19 @@ def test_cli_full_lifecycle(tmp_path):
     assert json.loads(r.stdout)["keys"] == 1
 
 
+def test_consume_drops_alert_freshness_metadata():
+    board = bb._empty_board()
+    board["alerts"] = [{"id": "a1", "channel": "handoff.test",
+                        "kind": "handoff", "text": "E-1: x", "ts": 1.0}]
+    board["witness"]["a1"] = {"commit": "abc", "tree": "t", "scope": "s",
+                               "ts": 1.0}
+    board["retired"]["a1"] = {"reason": "withdrawn", "ts": 1.0}
+    bb._apply_event(board, {"event": "consume", "channel": "handoff.test",
+                            "ts": 2.0})
+    assert "a1" not in board["witness"]
+    assert "a1" not in board["retired"]
+
+
 def test_cap_eviction_drops_evicted_freshness_metadata(monkeypatch):
     board = bb._empty_board()
     for key, ts in (("a", 1.0), ("b", 2.0), ("c", 3.0)):

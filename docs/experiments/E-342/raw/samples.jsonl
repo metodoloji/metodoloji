@@ -1,0 +1,5 @@
+{"check": "consuming a channel removes its alert's witness anchor", "ok": true, "detail": "alert='m1797678595540' witness=[]", "impl": "product"}
+{"check": "consuming a channel removes its alert's retired marker", "ok": true, "detail": "alert='m1797678595667' retired=[]", "impl": "product"}
+{"check": "preserved invariant: an unrelated key's witness and marker remain", "ok": true, "detail": "witness=['decision.keep'] retired=['decision.keep']", "impl": "product"}
+{"check": "TTL cleanup removes an expired handoff alert's witness and marker", "ok": true, "detail": "witness=['aalive'] retired=['aalive']", "impl": "product"}
+{"check": "alert cap eviction removes the evicted witness and keeps the newest", "ok": true, "detail": "first='m1797678595993' second='m1797678596025' witness=['m1797678596025']", "impl": "product"}

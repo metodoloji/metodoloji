@@ -12,6 +12,19 @@ import time
 from . import blackboard as _bb
 
 
+def _drop_alert_metadata(board: dict, alert_ids) -> None:
+    """Drop freshness metadata for alerts that left the board (E-342)."""
+    retired = board.get("retired")
+    witness = board.get("witness")
+    for aid in alert_ids:
+        if not aid:
+            continue
+        if isinstance(retired, dict):
+            retired.pop(aid, None)
+        if isinstance(witness, dict):
+            witness.pop(aid, None)
+
+
 def _apply_event(board: dict, ev: dict) -> None:
     kind = ev.get("event")
     if kind == "write":
@@ -279,7 +292,10 @@ def _apply_event(board: dict, ev: dict) -> None:
                 _tally.setdefault(_sender, {})
                 _tally[_sender][_receiver] = _tally[_sender].get(_receiver, 0) + 1
             _bb._cap_consumed(board)
+        _dropped = [a.get("id") for a in board["alerts"]
+                    if a.get("channel") == chan]
         board["alerts"] = [a for a in board["alerts"] if a["channel"] != chan]
+        _drop_alert_metadata(board, _dropped)
     elif kind == "alert":
         alert = {
             "id": ev.get("id", ""),
@@ -315,7 +331,8 @@ def _apply_event(board: dict, ev: dict) -> None:
                     float(alert.get("ts", 0.0) or 0.0)])
                 _bb._cap_open_handoffs(board)
         while len(board["alerts"]) > _bb.MAX_ALERTS:
-            board["alerts"].pop(0)
+            _evicted = board["alerts"].pop(0)
+            _drop_alert_metadata(board, [_evicted.get("id")])
         # NEW: Clean up stale handoff signals (CRITICAL #4)
         _bb._cleanup_stale_handoffs(board)
     elif kind == "alert-edit":
@@ -435,11 +452,15 @@ def _cleanup_stale_handoffs(board: dict) -> None:
     """
     now = time.time()
     initial_count = len(board["alerts"])
-    board["alerts"] = [
-        a for a in board["alerts"]
-        if not (a.get("kind") == "handoff" and
-                (now - (a.get("ts", 0.0))) > _bb.HANDOFF_SIGNAL_TTL_SECONDS)
-    ]
+    kept, dropped_ids = [], []
+    for a in board["alerts"]:
+        if (a.get("kind") == "handoff"
+                and (now - (a.get("ts", 0.0))) > _bb.HANDOFF_SIGNAL_TTL_SECONDS):
+            dropped_ids.append(a.get("id"))
+        else:
+            kept.append(a)
+    board["alerts"] = kept
+    _drop_alert_metadata(board, dropped_ids)
     stale_removed = initial_count - len(board["alerts"])
     if stale_removed > 0:
         # Log that stale signals were cleaned up (for diagnostics)
