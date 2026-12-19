@@ -1,0 +1,8 @@
+{"check": "guide title and intro keep opt-in but state the required advisory call site", "ok": true, "detail": "guide intro aligned with active-call contract", "impl": "product"}
+{"check": "guide availability table labels shipped surfaces required and unshipped ones callerless", "ok": true, "detail": "rows={'record-preflight': True, 'review-second-opinion': True, 'deferred-dedupe': True, 'eval-grading': True, 'story-advisory': True, 'external-claims': True}", "impl": "product"}
+{"check": "guide eval-runner paragraph says required-when-active pre-pass, never optional", "ok": true, "detail": "eval-runner call site described as required when active", "impl": "product"}
+{"check": "README keeps off-by-default advisory framing and names the required call site", "ok": true, "detail": "README blurb aligned", "impl": "product"}
+{"check": "implementation plan grades integration says required when active", "ok": true, "detail": "eval-grading integration aligned", "impl": "product"}
+{"check": "implementation plan skill-text and file rows drop optional call-site wording", "ok": true, "detail": "plan skill-text instructions aligned", "impl": "product"}
+{"check": "boundary tests pin the active-contract contradiction phrases", "ok": true, "detail": "boundary guard present", "impl": "product"}
+{"check": "guide surface table still matches each owner's required-when-active text", "ok": true, "detail": "mismatch=[]", "impl": "product"}

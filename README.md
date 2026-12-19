@@ -4,7 +4,7 @@
 
 # metodoloji
 
-![version](https://img.shields.io/badge/version-0.4.13-00E5FF?style=flat-square&labelColor=080C14) ![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square&labelColor=080C14) ![python](https://img.shields.io/badge/python-3.11%2B-38BDF8?style=flat-square&labelColor=080C14) ![tests](https://img.shields.io/badge/tests-2%2C881-10B981?style=flat-square&labelColor=080C14) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-64748B?style=flat-square&labelColor=080C14)
+![version](https://img.shields.io/badge/version-0.4.14-00E5FF?style=flat-square&labelColor=080C14) ![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square&labelColor=080C14) ![python](https://img.shields.io/badge/python-3.11%2B-38BDF8?style=flat-square&labelColor=080C14) ![tests](https://img.shields.io/badge/tests-2%2C881-10B981?style=flat-square&labelColor=080C14) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-64748B?style=flat-square&labelColor=080C14)
 
 **Mechanical approval gates for coding agents — enforced at the runtime hook boundary.**
 
@@ -132,7 +132,7 @@ python3 {metodoloji-root}/scripts/external-context.py check --project-root . --s
 
 The seven checks above (pytest plus the six audits) are the local gate every change must clear before landing. Negative gate checks run via `{metodoloji-root}/scripts/check-plugin.sh --negtest` and `{metodoloji-root}/scripts/check-custom.sh --negtest`.
 
-> **Optional Jev review:** Off by default (`[jev] enabled = false`), advisory-only, and never on a hook path (`hooks/scripts/jev_runtime.py`). See [`docs/JEV.md`](docs/JEV.md).
+> **Jev review (off by default):** Opt-in per project (`[jev] enabled = false`), advisory-only, and never on a hook path (`hooks/scripts/jev_runtime.py`). Once a project lists a surface, its owning skill's call site is required — an advisory answer, never a gate. See [`docs/JEV.md`](docs/JEV.md).
 
 ---
 

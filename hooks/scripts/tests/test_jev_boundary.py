@@ -106,3 +106,24 @@ def test_operator_guide_maps_active_surfaces_to_required_call_sites():
     for surface in ("record-preflight", "review-second-opinion",
                     "deferred-dedupe", "eval-grading"):
         assert surface in guide
+
+
+def test_active_contract_docs_do_not_call_sites_optional():
+    """Guide, README and implementation plan agree with the active-call contract."""
+    guide = (PLUGIN / "docs" / "JEV.md").read_text(encoding="utf-8")
+    readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
+    plan = (PLUGIN / "docs" / "specs" / "spec-jev-integration" /
+            "implementation.md").read_text(encoding="utf-8")
+    lowered_guide = guide.lower()
+    for stale in ("optional semantic review", "optional\ntool you run by hand",
+                  "optional pre-pass", "available (opt-in) |"):
+        assert stale not in lowered_guide, f"docs/JEV.md still says {stale!r}"
+    assert "required call site when listed" in lowered_guide
+    assert "required-when-active pre-pass" in lowered_guide
+    assert "optional jev review" not in readme.lower()
+    assert "call site is required" in readme.lower()
+    assert "makes the call optional" not in plan.lower()
+    assert "it is optional" not in plan.lower()
+    assert "optional pre-flight subsection" not in plan.lower()
+    assert "makes the call required when the surface is active" in \
+        " ".join(plan.lower().split())

@@ -1,4 +1,4 @@
-# Jev — optional semantic review
+# Jev — opt-in advisory semantic review
 
 Jev (TypeSafe System One) is a **decision model**, not a language model. It
 answers typed questions about a text you send it and returns probabilities. It
@@ -11,9 +11,10 @@ is recorded as an **advisory** signal. It never becomes `APPROVED`, `DENY`, a
 gate token, or `Gate Evidence`.
 
 > **Jev is not a check.** The repository's checks (`pytest`, `check-plugin.sh`,
-> `check-methodology.sh`) stay offline and credential-free. Jev is an optional
-> tool you run by hand; when it is unavailable, every gate behaves exactly as
-> before.
+> `check-methodology.sh`) stay offline and credential-free. Jev is off by
+> default and opt-in per project; once a project enables it and lists a
+> surface, that surface's call site is required while the answer stays
+> advisory. When it is unavailable, every gate behaves exactly as before.
 
 Spec: `docs/specs/spec-jev-integration/SPEC.md`.
 
@@ -25,14 +26,14 @@ Spec: `docs/specs/spec-jev-integration/SPEC.md`.
 |---|---|---|
 | `jev.py status` | — | available |
 | `jev.py cache purge` | — | available |
-| `jev.py check-record` | `record-preflight` | available (opt-in) |
-| `jev.py check-story` | `story-advisory` | available (opt-in; calibrated by E-258) |
-| `jev.py review` | `review-second-opinion` | available (opt-in; E-259 calibrated, phase 3 acceptance amended, wired into code review) |
-| `jev.py dedupe` | `deferred-dedupe` | available (opt-in; E-262 15/16, precision 1.00, small-sample caveat) |
-| `jev.py check-source` | `external-claims` | available (opt-in; E-264 20/20, verify genuine) |
-| `jev.py grade` | `eval-grading` | available (opt-in; E-270 20/20 on concrete expectations with the single-question request; E-267 rejected on vague ones, G-02 retired) |
+| `jev.py check-record` | `record-preflight` | available (opt-in; required call site when listed) |
+| `jev.py check-story` | `story-advisory` | available (opt-in; no shipped call site; calibrated by E-258) |
+| `jev.py review` | `review-second-opinion` | available (opt-in; required call site when listed; E-259 calibrated, phase 3 acceptance amended, wired into code review) |
+| `jev.py dedupe` | `deferred-dedupe` | available (opt-in; required call site when listed; E-262 15/16, precision 1.00, small-sample caveat) |
+| `jev.py check-source` | `external-claims` | available (opt-in; no shipped call site; E-264 20/20, verify genuine) |
+| `jev.py grade` | `eval-grading` | available (opt-in; required call site when listed; E-270 20/20 on concrete expectations with the single-question request; E-267 rejected on vague ones, G-02 retired) |
 
-`eval-runner` calls `grade` as an optional pre-pass: `skills/eval-runner/scripts/prepass_cases.py` reads a completed run folder and writes the cases file, and the grader still writes the only `grading.json`.
+`eval-runner` calls `grade` as a required-when-active pre-pass (advisory, never a grade): `skills/eval-runner/scripts/prepass_cases.py` reads a completed run folder and writes the cases file, and the grader still writes the only `grading.json`.
 
 **Reserved P2 designs — not built.** `handoff-alignment` (`implementation.md`
 §14.2) and `audit-batch` (§14.4) have input formats, question criteria and

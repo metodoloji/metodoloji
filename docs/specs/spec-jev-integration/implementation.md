@@ -777,9 +777,10 @@ look.
   run folder, and never substitutes for a grader error.
 - **Integration:** `skills/eval-runner/scripts/prepass_cases.py` reads a
   completed run folder (`prompt.txt`, `transcript.jsonl`, `cwd/`) and writes the
-  `grade-cases.json` the command needs; `SKILL.md` makes the call optional,
-  treats exit `3` as "pre-pass unavailable", and passes the sidecars to the
-  grader as pointers only.
+  `grade-cases.json` the command needs; `SKILL.md` makes the call required
+  when the surface is active (advisory, never a grade), treats exit `3` as
+  "pre-pass unavailable", and passes the sidecars to the grader as pointers
+  only.
 - **Why no `grading.json`:** a wrong advisory verdict that lands in the canonical
   file is indistinguishable from a real grade, and the eval record would carry
   it forever.
@@ -1154,7 +1155,7 @@ all six classes.
 | `config.toml` | commented `[jev]` default block |
 | `docs/config.toml` | `[jev] enabled = false` |
 | `.gitignore` | no change needed: the existing `.metodoloji/` rule already ignores `jev-key`, `jev-cache/`, `jev-budget.json`, and `jev-state.json`; verify, do not duplicate |
-| `skills/research-experiment/SKILL.md` | optional pre-flight subsection after the create-record block |
+| `skills/research-experiment/SKILL.md` | required-when-active pre-flight subsection after the create-record block |
 | `skills/quality-record/SKILL.md` | optional `Semantic Review` subsection before `## Decision`; checklist item |
 | `skills/code-review/steps/step-03-triage.md` | new rule 4b, second reader |
 | `skills/code-review/steps/step-04-present.md` | second-reader line in the per-layer report |
@@ -1168,8 +1169,9 @@ all six classes.
 - `skills/research-experiment/SKILL.md`, after the `create-record.py` example
   under "Record Kind": a paragraph plus the command
   `python3 {metodoloji-root}/hooks/scripts/jev.py check-record --record docs/experiments/E-<n>.md --artifact auto`.
-  State three things: it is optional, its output is advisory, and exit 3 means
-  "skip and continue".
+  State three things: it is required when the project lists the surface, its
+  output stays advisory and never changes a gate decision, and exit 3 means
+  "note unavailable once and continue".
 - `skills/quality-record/SKILL.md`, before `## Decision`: read artifacts under
   `docs/experiments/.semantic/` and `docs/development/.semantic/` for the story's
   `E`/`S` ids, copy each note line into `## Semantic Review`, and record
