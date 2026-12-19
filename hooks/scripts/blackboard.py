@@ -101,8 +101,16 @@ def cmd_read(args) -> int:
         if entry is None:
             _emit({"ok": True, "key": args.key, "value": None})
         else:
-            _emit({"ok": True, "key": args.key, "value": entry.get("value"),
-                   "type": entry.get("type"), "updated": entry.get("updated")})
+            marker = (board.get("retired") or {}).get(args.key)
+            if marker is not None:
+                # A retired claim is withdrawn, not live value (E-338).
+                _emit({"ok": True, "key": args.key, "value": None,
+                       "type": entry.get("type"), "updated": entry.get("updated"),
+                       "retired": True,
+                       "retired_reason": marker.get("reason", "")})
+            else:
+                _emit({"ok": True, "key": args.key, "value": entry.get("value"),
+                       "type": entry.get("type"), "updated": entry.get("updated")})
         return 0
     _emit({"ok": True, "hot": board.get("hot"), "hot_canvas": board.get("hot_canvas"),
            "keys": board["keys"], "tags": board["tags"],

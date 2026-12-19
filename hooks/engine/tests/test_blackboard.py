@@ -239,6 +239,24 @@ def test_doctor_warns_on_blocked_tag(root):
     assert bb.doctor(root)["verdict"] == "HEALTHY"
 
 
+def test_neighbors_hide_retired_keys(root):
+    bb.write_key(root, "decision.live", "live", type_="decision")
+    bb.write_key(root, "decision.old", "old", type_="decision")
+    bb.link(root, "decision.live", "decision.old", relation="related")
+    bb.retire(root, "decision.old", reason="superseded")
+    assert bb.neighbors(root, "decision.live") == []
+    assert bb.neighbors(root, "decision.old") == []
+
+
+def test_doctor_reports_retired_link_endpoint_as_orphan(root):
+    bb.write_key(root, "decision.live", "live", type_="decision")
+    bb.write_key(root, "decision.old", "old", type_="decision")
+    bb.link(root, "decision.live", "decision.old", relation="related")
+    bb.retire(root, "decision.old", reason="superseded")
+    graph = bb.doctor(root)["checks"]["graph"]
+    assert graph["orphans"] == ["decision.old"]
+
+
 def test_doctor_reports_orphan_link_endpoints_without_failing(root):
     # A forward edge legitimately precedes its downstream run key (the run
     # lands at the next close-out), so orphans are informational — the
@@ -551,6 +569,16 @@ def test_cli_full_lifecycle(tmp_path):
     assert json.loads(r.stdout)["ok"] is True
     r = _run_cli(str(tmp_path), "stats")
     assert json.loads(r.stdout)["keys"] == 1
+
+
+def test_cli_read_retired_key_is_withdrawn(tmp_path):
+    bb.write_key(str(tmp_path), "decision.old", "old", type_="decision")
+    bb.retire(str(tmp_path), "decision.old", reason="superseded")
+    r = _run_cli(str(tmp_path), "read", "--key", "decision.old")
+    out = json.loads(r.stdout)
+    assert out["value"] is None
+    assert out["retired"] is True
+    assert out["retired_reason"] == "superseded"
 
 
 def test_cli_read_missing_key_ok(tmp_path):

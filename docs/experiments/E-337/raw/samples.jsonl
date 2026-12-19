@@ -1,0 +1,5 @@
+{"check": "an edge from an active key to a retired neighbor is excluded", "ok": true, "detail": "neighbors=[]", "impl": "product"}
+{"check": "neighbors of a retired node are empty", "ok": true, "detail": "neighbors=[]", "impl": "product"}
+{"check": "preserved invariant: an active neighbor is returned", "ok": true, "detail": "neighbors=['decision.b']", "impl": "product"}
+{"check": "preserved invariant: the relation filter still applies", "ok": true, "detail": "neighbors=['decision.b']", "impl": "product"}
+{"check": "preserved invariant: both edge directions are still returned", "ok": true, "detail": "neighbors=['decision.b', 'decision.c']", "impl": "product"}

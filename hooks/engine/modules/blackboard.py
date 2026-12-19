@@ -1424,8 +1424,14 @@ def unlink(project_root: str, a: str, b: str, relation: str | None = None) -> di
 def neighbors(project_root: str, node: str, relation: str | None = None) -> list:
     """One-hop neighborhood (both link directions), optionally filtered."""
     node = str(node).strip()[:200]
+    board = read_board(project_root)
+    retired_plane = board.get("retired") or {}
+    # A retired key is withdrawn: it has no live neighborhood, and an edge to
+    # a retired neighbor is not live relation (E-337).
+    if node in retired_plane:
+        return []
     out, seen = [], set()
-    for l in read_board(project_root)["links"]:
+    for l in board["links"]:
         if relation and l["relation"] != relation:
             continue
         if l["a"] == node:
@@ -1433,6 +1439,8 @@ def neighbors(project_root: str, node: str, relation: str | None = None) -> list
         elif l["b"] == node:
             other, direction = l["a"], "in"
         else:
+            continue
+        if other in retired_plane:
             continue
         if other not in seen:
             seen.add(other)

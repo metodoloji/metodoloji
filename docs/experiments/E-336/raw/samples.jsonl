@@ -1,0 +1,5 @@
+{"check": "an edge to a retired key reports that endpoint as an orphan", "ok": true, "detail": "orphans=['decision.old'] expected=['decision.old']", "impl": "product"}
+{"check": "an edge between two retired keys reports both endpoints as orphans", "ok": true, "detail": "orphans=['decision.old1', 'decision.old2'] expected=['decision.old1', 'decision.old2']", "impl": "product"}
+{"check": "preserved invariant: an edge between active keys has no orphan", "ok": true, "detail": "orphans=[] expected=[]", "impl": "product"}
+{"check": "preserved invariant: a mixed edge reports only the retired endpoint", "ok": true, "detail": "orphans=['decision.old'] expected=['decision.old']", "impl": "product"}
+{"check": "preserved invariant: a board with no links has no orphans", "ok": true, "detail": "orphans=[] expected=[]", "impl": "product"}

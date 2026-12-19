@@ -1,0 +1,5 @@
+{"check": "a retired key read returns a null value", "ok": true, "detail": "value=None", "impl": "product"}
+{"check": "a retired key read reports its retired flag and reason", "ok": true, "detail": "retired=True reason='superseded'", "impl": "product"}
+{"check": "preserved invariant: an active key read still returns its value", "ok": true, "detail": "value='live decision' key_retired=False", "impl": "product"}
+{"check": "preserved invariant: a missing key read is unchanged", "ok": true, "detail": "value=None key_retired=False", "impl": "product"}
+{"check": "preserved invariant: a full board read still keeps the stored value", "ok": true, "detail": "stored={'value': 'old decision', 'type': 'decision', 'updated': 1797676272.6131978}", "impl": "product"}
