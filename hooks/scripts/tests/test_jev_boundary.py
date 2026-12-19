@@ -67,3 +67,42 @@ def test_skill_jev_instructions_point_at_plugin_guide():
                 if prefix != "{metodoloji-root}/":
                     offenders.append(f"{rel}: points at non-plugin docs/JEV.md")
     assert offenders == [], "stale Jev guide paths in skills:\n" + "\n".join(offenders)
+
+
+CALL_SITES = {
+    "skills/research-experiment/SKILL.md":
+        ("record-preflight", "jev.py check-record"),
+    "skills/code-review/steps/step-03-triage.md":
+        ("review-second-opinion", "jev.py review"),
+    "skills/code-review/steps/step-04-present.md":
+        ("deferred-dedupe", "jev.py dedupe"),
+    "skills/eval-runner/SKILL.md":
+        ("eval-grading", "jev.py grade"),
+}
+
+
+def test_jev_call_sites_cannot_be_marked_optional():
+    """An enabled surface is a required workflow call site, not an optional extra."""
+    for rel, (surface, command) in CALL_SITES.items():
+        text = (PLUGIN / rel).read_text(encoding="utf-8")
+        lowered = text.lower()
+        assert surface in text, f"{rel}: missing surface {surface}"
+        assert command in text, f"{rel}: missing command {command}"
+        assert "required when active" in lowered, \
+            f"{rel}: must state the call site is required when active"
+        assert "{metodoloji-root}/docs/JEV.md" in text, \
+            f"{rel}: missing plugin guide path"
+        for stale in ("optional second opinion", "optional jev pre-pass",
+                      "optional semantic pre-flight",
+                      "optional duplicate check"):
+            assert stale not in lowered, f"{rel}: still says {stale!r}"
+
+
+def test_operator_guide_maps_active_surfaces_to_required_call_sites():
+    guide = (PLUGIN / "docs" / "JEV.md").read_text(encoding="utf-8")
+    assert "advisory" in guide.lower() and "required workflow" in guide.lower()
+    for rel in CALL_SITES:
+        assert rel in guide, f"guide does not name call site {rel}"
+    for surface in ("record-preflight", "review-second-opinion",
+                    "deferred-dedupe", "eval-grading"):
+        assert surface in guide

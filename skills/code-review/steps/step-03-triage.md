@@ -38,12 +38,32 @@
    - `medium` -- tolerable
    - `high` -- intolerable
 
-   **Optional second opinion.** When `{project-root}/docs/config.toml` has
-   `[jev] enabled = true` and lists `review-second-opinion`, write the
-   normalized list to `{implementation_artifacts}/review-findings.json`
-   as `metodoloji.findings/v1` (1–40 findings), then enrich it. The operator
-   guide is `{metodoloji-root}/docs/JEV.md`; run this once per review, do not
-   skip it silently:
+   **Persist the normalized findings.** When at least one finding was
+   normalized, write the list (with `triage_severity` assigned) to
+   `{implementation_artifacts}/review-findings.json` as `metodoloji.findings/v1`
+   before routing. If this run already uses a story-scoped name such as
+   `{implementation_artifacts}/review-findings-<story-key>.json`, use that same
+   path consistently in the command below and write the enriched copy to its
+   sibling `.jev.json`. Shape: top-level `schema`, `review_id`, `review_mode`,
+   `findings`; each finding carries `id`, `title`, `detail`,
+   `triage_severity` (`low|medium|high`), plus optional `category`,
+   `location`, and `ac`. A file that omits or misspells these fields makes
+   `jev.py review` exit `4` — fix the JSON, not the schema.
+
+   **Second opinion — required when active (advisory only).** When
+   `{project-root}/docs/config.toml` has `[jev] enabled = true` and lists
+   `review-second-opinion` (the orientation digest also shows it in
+   `jev.surfaces`), run this once per review on the findings file you just
+   wrote. An enabled surface is a required workflow call site, not an optional
+   extra: do not skip it silently, and only a recorded exit `3`
+   (`second reader: unavailable`) may replace the run. The operator guide is
+   `{metodoloji-root}/docs/JEV.md`.
+
+   Use the same findings path in `--findings` and a sibling `.jev.json` path in
+   `--out`; the default names are shown (with a story-scoped file, substitute
+   `review-findings-<story-key>.json` and
+   `review-findings-<story-key>.jev.json`). Flags only — there is no positional
+   findings argument or `review-consistency` command:
 
    ```bash
    python3 {metodoloji-root}/hooks/scripts/jev.py review \

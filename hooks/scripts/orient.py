@@ -721,17 +721,18 @@ def jev_readiness(project_root: pathlib.Path, config: dict) -> dict:
     """
     jev = config.get("jev")
     if not isinstance(jev, dict):
-        return {"enabled": False, "ready": False, "issues": []}
+        return {"enabled": False, "ready": False, "issues": [], "surfaces": []}
     enabled = jev.get("enabled", False)
     if enabled is False:
-        return {"enabled": False, "ready": False, "issues": []}
+        return {"enabled": False, "ready": False, "issues": [], "surfaces": []}
     runtime = _jev_runtime()
     try:
         parsed, _warnings = runtime.config_from_raw(jev)
     except runtime.ConfigError:
-        return {"enabled": True, "ready": False, "issues": ["config-error"]}
+        return {"enabled": True, "ready": False, "issues": ["config-error"],
+                "surfaces": []}
     if not parsed.enabled:
-        return {"enabled": False, "ready": False, "issues": []}
+        return {"enabled": False, "ready": False, "issues": [], "surfaces": []}
     issues = []
     if parsed.egress == "off":
         issues.append("egress is off")
@@ -740,7 +741,8 @@ def jev_readiness(project_root: pathlib.Path, config: dict) -> dict:
     key, _source, key_error = runtime.load_key(project_root)
     if not key:
         issues.append(key_error or "key absent")
-    return {"enabled": True, "ready": not issues, "issues": issues}
+    return {"enabled": True, "ready": not issues, "issues": issues,
+            "surfaces": list(parsed.surfaces)}
 
 
 def build(project_root: pathlib.Path) -> dict:
@@ -1174,7 +1176,9 @@ def _print_text(digest: dict) -> None:
     if jev.get("enabled"):
         state = "ready" if jev.get("ready") else \
             "NOT ready — " + ", ".join(jev.get("issues") or [])
-        print(f"  jev             : enabled ({state})")
+        surfaces = ", ".join(jev.get("surfaces") or [])
+        print(f"  jev             : enabled ({state})"
+              + (f" — surfaces: {surfaces}" if surfaces else ""))
     for step in digest["next_steps"]:
         print(f"  NEXT            : {step}")
     if not digest["next_steps"]:

@@ -82,7 +82,7 @@ import another harness's schema:
 
 ### Step 1: Run the Orientation Digest
 
-Run: `python3 {metodoloji-root}/hooks/scripts/orient.py --project-root {project-root}` — one read-only call, before anything else. It carries both roots, the core config this run reads (`{user_name}`, `{communication_language}`, `{document_output_language}`, `{project_name}`, `{date}` as `today`), every resolved output path, the record inventory, the board's live focus (with a `STALE` flag when a hot run still claims `complete`), the chain's progress, **waiting hand-offs addressed to you**, and skeleton/gate state. Read it once; never re-run it "for clean output" — it is small by construction. On failure, fall through to the config step's neutral defaults.
+Run: `python3 {metodoloji-root}/hooks/scripts/orient.py --project-root {project-root}` — one read-only call, before anything else. It carries both roots, the core config this run reads (`{user_name}`, `{communication_language}`, `{document_output_language}`, `{project_name}`, `{date}` as `today`), every resolved output path, the record inventory, the board's live focus (with a `STALE` flag when a hot run still claims `complete`), the chain's progress, **waiting hand-offs addressed to you**, and skeleton/gate state. Read the digest's `jev` block too: when enabled, `jev.surfaces` lists the active advisory call sites for this run (`record-preflight` applies here before measurement) — a listed surface is required where its stage says (run it or record the documented exit-`3` unavailable line), never skipped silently, though Jev is never a gate. Guide: `{metodoloji-root}/docs/JEV.md`. Read it once; never re-run it "for clean output" — it is small by construction. On failure, fall through to the config step's neutral defaults.
 
 ### Step 1b: Exploration loop guard (mechanical, not advice)
 
@@ -161,17 +161,20 @@ python3 {metodoloji-root}/scripts/create-record.py --kind contract --id E-<n> --
   --raw-samples docs/experiments/E-<n>/raw/samples.jsonl
 ```
 
-**Optional semantic pre-flight.** When `{project-root}/docs/config.toml` has
-`[jev] enabled = true` and lists `record-preflight`, run this once on the draft
-before measurement. The operator guide is `{metodoloji-root}/docs/JEV.md`.
+**Semantic pre-flight — required when active (advisory only).** When
+`{project-root}/docs/config.toml` has `[jev] enabled = true` and lists
+`record-preflight` (the orientation digest also shows it in `jev.surfaces`),
+run this once on the draft before measurement. An enabled surface is a
+required workflow call site, not an optional extra; do not skip it silently.
+The operator guide is `{metodoloji-root}/docs/JEV.md`.
 
 ```bash
 python3 {metodoloji-root}/hooks/scripts/jev.py check-record \
   --record docs/experiments/E-<n>.md --artifact auto --note-out -
 ```
 
-It is optional and advisory: it never edits the record and never changes the
-gate's decision. Show the returned `- **Semantic Review:** ...` line in the
+It is advisory: it never edits the record and never changes the gate's
+decision. Show the returned `- **Semantic Review:** ...` line in the
 conversation; if the command exits `3`, note `Semantic Review: unavailable`
 once and continue. `--dry-run` previews the request with no key and no network.
 

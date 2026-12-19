@@ -59,7 +59,7 @@ These map directly onto the script CLIs below; anything not listed there (case s
 
 ## On Activation
 
-1. Resolve config with one targeted call — `--key` is repeatable and names exactly the keys this run reads; a module dump is never the substitute: `python3 {metodoloji-root}/hooks/scripts/resolve_config.py --project-root {project-root} --key core.user_name --key core.communication_language --key modules.bmb.metodoloji_builder_reports`, and apply `{user_name}`, `{communication_language}`, `{builder_reports}` through the session.
+1. Resolve config with one targeted call — `--key` is repeatable and names exactly the keys this run reads; a module dump is never the substitute: `python3 {metodoloji-root}/hooks/scripts/resolve_config.py --project-root {project-root} --key core.user_name --key core.communication_language --key modules.bmb.metodoloji_builder_reports --key jev`, and apply `{user_name}`, `{communication_language}`, `{builder_reports}` (and the `[jev]` active surfaces for the grading pre-pass) through the session.
 
 2. If `--headless` was passed, set `{headless_mode}=true`, skip every confirmation below, pick the safest defaults, and proceed.
 
@@ -100,7 +100,13 @@ It stages a synthetic skill where the runtime discovers skills, sends each query
 
 Grade each case two-tier where applicable: first the deterministic `checks` (if the case carries them) via `python3 <skill>/evals/grade_local.py --cases <cases-file> --run-dir <run-dir>` where `<run-dir>` is the dated run folder itself (the one containing `skill/` — not its parent output dir) — a FAIL here needs no second opinion; then, for judgments `checks` cannot express, spawn the LLM grader described in `references/grader.md` per case, passing the case's rubric, transcript path, artifacts dir (the case's `cwd/`), and a `grading_path` of `<case-folder>/grading.json`. The grader writes that file, gives no partial credit, and flags weak or non-discriminating assertions; relay that feedback. If a grader subagent errors, mark that case `grading_error` — never substitute a default verdict. Cases with only `checks` skip the LLM grader entirely. The full two-tier contract lives in `references/eval-format.md`.
 
-**Optional Jev pre-pass (never a grade).** When `{project-root}/docs/config.toml` has `[jev] enabled = true` and lists `eval-grading` (operator guide: `{metodoloji-root}/docs/JEV.md`), after the run folder exists and before spawning the grader, ask Jev where to look:
+**Jev pre-pass — required when active (advisory, never a grade).** When
+`{project-root}/docs/config.toml` has `[jev] enabled = true` and lists
+`eval-grading` (resolve it with
+`{metodoloji-root}/hooks/scripts/resolve_config.py --key jev` when needed;
+operator guide: `{metodoloji-root}/docs/JEV.md`), after the run folder exists
+and before spawning the grader, ask Jev where to look. An enabled surface is a
+required workflow call site, not an optional extra; do not skip it silently:
 
 ```
 python3 {skill-root}/scripts/prepass_cases.py \

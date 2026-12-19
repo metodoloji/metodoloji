@@ -995,8 +995,37 @@ def test_build_is_quiet_about_jev_when_ready_or_disabled(tmp_path, monkeypatch):
     _write_jev_key(tmp_path, mode=0o600)
     digest = orient.build(tmp_path)
     assert digest["jev"]["ready"] is True
+    assert digest["jev"]["surfaces"] == ["record-preflight"]
     assert not any("Jev is enabled" in step for step in digest["next_steps"])
     assert orient.build(tmp_path / "other")["jev"]["enabled"] is False
+    assert orient.build(tmp_path / "other")["jev"]["surfaces"] == []
+
+
+def test_build_lists_configured_jev_surfaces_for_the_workflow(tmp_path, monkeypatch):
+    _enable_jev(
+        tmp_path, monkeypatch,
+        '[jev]\nenabled = true\negress = "redacted"\n'
+        'surfaces = ["record-preflight", "review-second-opinion", '
+        '"deferred-dedupe"]\n')
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["enabled"] is True
+    assert digest["jev"]["ready"] is False
+    assert digest["jev"]["surfaces"] == [
+        "record-preflight", "review-second-opinion", "deferred-dedupe"]
+
+    _write_jev_key(tmp_path, mode=0o600)
+    digest = orient.build(tmp_path)
+    assert digest["jev"]["ready"] is True
+    assert digest["jev"]["surfaces"] == [
+        "record-preflight", "review-second-opinion", "deferred-dedupe"]
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        orient._print_text(digest)
+    assert ("jev             : enabled (ready) — surfaces: "
+            "record-preflight, review-second-opinion, deferred-dedupe") \
+        in buf.getvalue()
 
 
 def test_build_accepts_jev_key_from_env_and_file_env(tmp_path, monkeypatch):

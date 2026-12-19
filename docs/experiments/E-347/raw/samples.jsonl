@@ -1,0 +1,14 @@
+{"check": "operator guide states active surfaces are required call sites while advisory", "ok": true, "detail": "required workflow call site contract present", "impl": "product"}
+{"check": "operator guide maps every shipped surface to command and owning skill", "ok": true, "detail": "missing=[]", "impl": "product"}
+{"check": "orient JSON exposes active jev.surfaces when ready", "ok": true, "detail": "jev={'enabled': True, 'ready': True, 'issues': [], 'surfaces': ['record-preflight', 'review-second-opinion']}", "impl": "product"}
+{"check": "orient JSON reports an empty surface list when disabled", "ok": true, "detail": "jev={'enabled': False, 'ready': False, 'issues': [], 'surfaces': []}", "impl": "product"}
+{"check": "orient JSON still exposes surfaces when readiness is blocked", "ok": true, "detail": "jev={'enabled': True, 'ready': False, 'issues': ['key absent'], 'surfaces': ['record-preflight', 'review-second-opinion']}", "impl": "product"}
+{"check": "orient human digest prints configured surfaces when enabled", "ok": true, "detail": "line='jev             : enabled (ready) — surfaces: record-preflight, review-second-opinion'", "impl": "product"}
+{"check": "orient human digest omits surfaces when Jev is disabled", "ok": true, "detail": "disabled digest has no surface suffix", "impl": "product"}
+{"check": "research-experiment requires active record-preflight before measurement", "ok": true, "detail": "record-preflight call site required", "impl": "product"}
+{"check": "code-review triage requires active review-second-opinion with schema/flags", "ok": true, "detail": "review-second-opinion call site/schema coherent", "impl": "product"}
+{"check": "code-review presentation requires active deferred-dedupe", "ok": true, "detail": "deferred-dedupe call site required", "impl": "product"}
+{"check": "eval-runner requires active eval-grading and roots resolve_config", "ok": true, "detail": "eval-grading call site required with rooted helper", "impl": "product"}
+{"check": "code-review orient step reads jev.surfaces as required-when-active", "ok": true, "detail": "orient digest guidance present", "impl": "product"}
+{"check": "shipped Jev call-site commands use rooted script paths", "ok": true, "detail": "unrooted=[]", "impl": "product"}
+{"check": "Jev stays advisory and hooks import no network client", "ok": true, "detail": "network=[]", "impl": "product"}

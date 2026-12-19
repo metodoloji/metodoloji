@@ -42,10 +42,12 @@ python3 {metodoloji-root}/skills/code-review/scripts/deferred-work.py \
 
 **Fallback:** If `{deferred_work_file}`'s parent directory does not exist, skip the deferred-work write and note to the user that deferred findings are only in the story file (or the conversation if no spec file was provided).
 
-**Optional duplicate check (advisory).** If at least one defer finding was
-written and `{project-root}/docs/config.toml` has `[jev] enabled = true` with
-`deferred-dedupe` in `surfaces`, run once (guide:
-`{metodoloji-root}/docs/JEV.md`):
+**Deferred duplicate check — required when active (advisory only).** If at
+least one defer finding was written and `{project-root}/docs/config.toml` has
+`[jev] enabled = true` with `deferred-dedupe` in `surfaces` (the orientation
+digest also shows it in `jev.surfaces`), run once (guide:
+`{metodoloji-root}/docs/JEV.md`). An enabled surface is a required workflow
+call site, not an optional extra; do not skip it silently:
 
 ```bash
 python3 {metodoloji-root}/hooks/scripts/jev.py dedupe \
@@ -60,10 +62,11 @@ once and continue.
 
 ### 3. Present summary
 
-When findings carry advisory `jev` metadata, add one `Second opinion` paragraph
-after the counts: list each re-check note appended in step 3, state that no
-severity or routing changed, and name any finding whose AC evidence the reader
-flagged. If none disagreed, say the reader agreed with triage.
+When the second-opinion command ran, add one `Second opinion` paragraph after
+the counts: list each re-check note appended in step 3, state that no severity
+or routing changed, and name any finding whose AC evidence the reader flagged.
+If none disagreed, say the reader agreed with triage. If it exited `3`, record
+`second reader: unavailable` once instead.
 
 Announce what was written:
 

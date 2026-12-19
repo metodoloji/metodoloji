@@ -89,14 +89,38 @@ may be used to improve the service. A project that needs ZDR, a DPA, or a
 specific processing location must arrange that with TypeSafe before it enables
 this feature.
 
-`surfaces` is an allowlist. An empty list means no surface, even when enabled.
-Enable only surfaces that have a call site in a skill or command; a configured
-surface with no caller is dead config. The operator guide lives at
+`surfaces` is an allowlist and the active-call contract: once a project sets
+`enabled = true` and lists a surface, that surface's call site becomes a
+required workflow step. "Advisory" describes the authority of the answer — it
+never changes a decision — not whether the call may be skipped: the owning
+skill must run the command on each applicable invocation or record the
+documented exit-`3` unavailable line. An activation whose listed surface is
+never called is a workflow defect even while every gate stays green. Enable only
+surfaces that have a call site in a skill or command; a configured surface with
+no caller is dead config. The operator guide lives at
 `{metodoloji-root}/docs/JEV.md` — the project only carries `docs/config.toml`.
+
+Shipped call sites (a listed surface with none of these must stay off):
+
+| Surface | Command | Owning call site |
+|---|---|---|
+| `record-preflight` | `jev.py check-record` | `skills/research-experiment/SKILL.md` — once on the draft before measurement |
+| `review-second-opinion` | `jev.py review` | `skills/code-review/steps/step-03-triage.md` — once per review on the normalized `metodoloji.findings/v1` file |
+| `deferred-dedupe` | `jev.py dedupe` | `skills/code-review/steps/step-04-present.md` — once when defer findings were written |
+| `eval-grading` | `jev.py grade` | `skills/eval-runner/SKILL.md` — once before spawning the LLM grader |
+
+`story-advisory` (`check-story`) and `external-claims` (`check-source`) have no
+shipped skill call site; listing them alone does not place them on a workflow
+path. `orient.py` prints the configured surfaces beside readiness
+(`jev : enabled (ready) — surfaces: ...`) and exposes the same list as
+`jev.surfaces` in its JSON digest, so a skill can tell which call sites apply
+without re-reading config.
 
 ### Project activation checklist
 
-Run these from `{project-root}` after setting `[jev]` in `docs/config.toml`:
+Run these from `{project-root}` after setting `[jev]` in `docs/config.toml`;
+`orient.py` then prints `jev : enabled (ready) — surfaces: ...` with the active
+call sites:
 
 ```bash
 # 1. Key: prefer the private file, readable by owner only
@@ -350,6 +374,8 @@ the budget in `.metodoloji/jev-budget.json`.
 ## What this is not
 
 - Not a gate, not a check, not an approval.
+- Not optional once a project lists a surface: skipping an active call site
+  silently is a workflow defect, even though the answer stays advisory.
 - Not a code generator, summarizer, or fixer.
 - Not a replacement for the human who owns the record.
 - Not allowed in a hook: hooks keep their 10 s / 2 s / 5 s budgets and make no
