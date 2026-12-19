@@ -1401,10 +1401,25 @@ def list_remove(project_root: str, key: str, *, item: str | None = None,
     return _mutate(project_root, mut)
 
 # --- graph links -------------------------------------------------------------------
-def _link_retired_endpoint(board: dict, a: str, b: str) -> str | None:
+def _retired_node(board: dict, node: str) -> str | None:
+    """Return *node* when it names retired state, else None (E-363).
+
+    Keys retire under their own name; a canvas node is ``canvas:<name>`` while
+    its retirement marker is the bare canvas name, so both spellings resolve.
+    """
     retired = board.get("retired") or {}
+    if not node:
+        return None
+    if node in retired:
+        return node
+    if node.startswith("canvas:") and node[len("canvas:"):] in retired:
+        return node
+    return None
+
+
+def _link_retired_endpoint(board: dict, a: str, b: str) -> str | None:
     for end in (a, b):
-        if end in retired:
+        if _retired_node(board, end):
             return end
     return None
 
@@ -1451,10 +1466,9 @@ def neighbors(project_root: str, node: str, relation: str | None = None) -> list
     """One-hop neighborhood (both link directions), optionally filtered."""
     node = str(node).strip()[:200]
     board = read_board(project_root)
-    retired_plane = board.get("retired") or {}
-    # A retired key is withdrawn: it has no live neighborhood, and an edge to
-    # a retired neighbor is not live relation (E-337).
-    if node in retired_plane:
+    # A retired key or canvas is withdrawn: it has no live neighborhood, and
+    # an edge to a retired neighbor is not live relation (E-337/E-363).
+    if _retired_node(board, node):
         return []
     out, seen = [], set()
     for l in board["links"]:
@@ -1466,7 +1480,7 @@ def neighbors(project_root: str, node: str, relation: str | None = None) -> list
             other, direction = l["a"], "in"
         else:
             continue
-        if other in retired_plane:
+        if _retired_node(board, other):
             continue
         if other not in seen:
             seen.add(other)

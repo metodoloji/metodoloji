@@ -1,0 +1,8 @@
+{"check": "link from an active key to a retired canvas is refused", "ok": true, "detail": "ok=False", "impl": "product"}
+{"check": "link from a retired canvas to an active key is refused", "ok": true, "detail": "ok=False", "impl": "product"}
+{"check": "a refused link adds no edge", "ok": true, "detail": "links=0", "impl": "product"}
+{"check": "neighbors of an active key omits a retired canvas previously linked by owns", "ok": true, "detail": "neighbors=[]", "impl": "product"}
+{"check": "neighbors of a retired canvas is empty", "ok": true, "detail": "neighbors=[]", "impl": "product"}
+{"check": "doctor reports the leftover edge to a retired canvas as a graph orphan", "ok": true, "detail": "orphans=['canvas:m']", "impl": "product"}
+{"check": "preserved invariant: linking an active key to an active canvas succeeds and neighbors includes it", "ok": true, "detail": "ok=True", "impl": "product"}
+{"check": "preserved invariant: doctor reports no orphan for an edge to an active canvas", "ok": true, "detail": "orphans=[]", "impl": "product"}

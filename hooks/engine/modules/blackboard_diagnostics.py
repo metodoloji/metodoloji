@@ -591,11 +591,15 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
     # names the endpoints so the operator can tell a pending downstream apart
     # from a mis-slugged key (e.g. a literal `<slug>` pasted from a template).
     # Bounded to keep doctor bounded.
-    # A retired key is withdrawn, so an edge to it is dangling just like an
-    # edge to a key that never existed (E-336).
+    # A retired key or canvas is withdrawn, so an edge to it is dangling just
+    # like an edge to a key that never existed (E-336/E-363).
     _nodes = set(board["keys"]) - set(retired_plane)
-    _nodes.update(board["canvases"])
-    _nodes.update(f"canvas:{n}" for n in board["canvases"])
+    _live_canvases = [
+        n for n in board["canvases"]
+        if not _board_api._retired_node(board, f"canvas:{n}")
+    ]
+    _nodes.update(_live_canvases)
+    _nodes.update(f"canvas:{n}" for n in _live_canvases)
     _orphans: list = []
     for _l in board["links"]:
         for _end in (_l.get("a"), _l.get("b")):
