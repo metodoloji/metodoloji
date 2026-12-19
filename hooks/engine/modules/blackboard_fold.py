@@ -36,6 +36,47 @@ def _hot_target_allowed(board: dict, key: str) -> bool:
     return key not in (board.get("retired") or {})
 
 
+def _withdraw_open_handoff(board: dict, target: str) -> None:
+    """Remove a withdrawn hand-off from the open_handoffs ledger (E-359).
+
+    A retired signal must not be tallied as a completed handshake by a later
+    consume: retiring its alert id removes that entry, and retiring a
+    handoff.<skill> channel clears that receiver's ledger. Key retirements
+    reach this through the alert-id retire events `_retire_events` expands.
+    """
+    ledger = board.get("open_handoffs")
+    if not isinstance(ledger, dict):
+        return
+    if target.startswith("handoff."):
+        ledger.pop(target[len("handoff."):], None)
+        return
+    alert = next((a for a in board.get("alerts", [])
+                  if isinstance(a, dict) and a.get("id") == target), None)
+    if not alert or alert.get("kind") != "handoff":
+        return
+    channel = str(alert.get("channel", ""))
+    if not channel.startswith("handoff."):
+        return
+    receiver = channel[len("handoff."):]
+    entries = ledger.get(receiver)
+    if not isinstance(entries, list):
+        return
+    sender = _bb._signal_sender(str(alert.get("text", "")),
+                                explicit=alert.get("sender"))
+    try:
+        ts = float(alert.get("ts", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        ts = 0.0
+    for idx, entry in enumerate(entries):
+        if (isinstance(entry, (list, tuple)) and len(entry) >= 2
+                and str(entry[0]) == str(sender)
+                and abs(float(entry[1] or 0.0) - ts) < 1e-9):
+            entries.pop(idx)
+            break
+    if not entries:
+        ledger.pop(receiver, None)
+
+
 def _apply_event(board: dict, ev: dict) -> None:
     kind = ev.get("event")
     if kind == "write":
@@ -393,6 +434,7 @@ def _apply_event(board: dict, ev: dict) -> None:
         # (age stays truthful) but stops being delivered as live work.
         target = str(ev.get("target", ""))[:200]
         if target:
+            _withdraw_open_handoff(board, target)
             board["retired"][target] = {
                 "reason": str(ev.get("reason", ""))[:_bb.MAX_ALERT_TEXT],
                 "ts": float(ev.get("ts", 0.0) or 0.0),

@@ -1,0 +1,9 @@
+{"check": "retiring a hand-off by id removes its open_handoffs entry", "ok": true, "detail": "open=0", "impl": "product"}
+{"check": "consume after retiring by id does not add to the consumed tally", "ok": true, "detail": "consumed=0", "impl": "product"}
+{"check": "chain_health reports no consumed handshake for the retired signal", "ok": true, "detail": "chain_consumed=0", "impl": "product"}
+{"check": "retiring a handoff channel clears its receiver's open ledger", "ok": true, "detail": "open=0", "impl": "product"}
+{"check": "retiring the cited key withdraws the hand-off ledger entry", "ok": true, "detail": "open=0", "impl": "product"}
+{"check": "preserved invariant: consuming an active hand-off still tallies one consumed handshake", "ok": true, "detail": "consumed=1 open=0", "impl": "product"}
+{"check": "with two hand-offs on one receiver, retiring one leaves only the live one and consume tallies exactly one", "ok": true, "detail": "consumed=1 open=0", "impl": "product"}
+{"check": "preserved invariant: an unrelated retirement leaves the open hand-off ledger intact", "ok": true, "detail": "consumed=1", "impl": "product"}
+{"check": "rebuilding from the event log derives the same ledger withdrawal", "ok": true, "detail": "rebuilt_open=0", "impl": "product"}
