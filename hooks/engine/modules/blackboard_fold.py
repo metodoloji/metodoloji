@@ -265,15 +265,22 @@ def _apply_event(board: dict, ev: dict) -> None:
                     cv["cells"].pop(oldest)
                 cv["updated"] = ev.get("ts", 0.0)
     elif kind == "canvas_remove":
-        cv = board["canvases"].get(str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME])
+        name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
+        cv = board["canvases"].get(name)
         if cv is not None:
-            cv["cells"].pop(str(ev.get("cell", ""))[:_bb.MAX_CELL_ID], None)
+            cell = str(ev.get("cell", ""))[:_bb.MAX_CELL_ID]
+            if cell in cv["cells"]:
+                # A mutating canvas edit re-asserts a retired canvas (E-365).
+                _reassert_key(board, name)
+                cv["cells"].pop(cell, None)
             cv["updated"] = ev.get("ts", 0.0)
     elif kind == "canvas_move":
-        cv = board["canvases"].get(str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME])
+        name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
+        cv = board["canvases"].get(name)
         if cv is not None:
             src, dst = str(ev.get("cell", ""))[:_bb.MAX_CELL_ID], str(ev.get("to", ""))[:_bb.MAX_CELL_ID]
             if src in cv["cells"] and dst and dst != src:
+                _reassert_key(board, name)
                 moved = dict(cv["cells"].pop(src))
                 moved["updated"] = ev.get("ts", 0.0)
                 if ev.get("x") is not None:
@@ -283,14 +290,21 @@ def _apply_event(board: dict, ev: dict) -> None:
                 cv["cells"][dst] = moved
                 cv["updated"] = moved["updated"]
     elif kind == "canvas_resize":
-        cv = board["canvases"].get(str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME])
+        name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
+        cv = board["canvases"].get(name)
         if cv is not None:
             grid = ev.get("grid")
-            cv["grid"] = grid if isinstance(grid, list) and len(grid) == 2 else None
+            new_grid = grid if isinstance(grid, list) and len(grid) == 2 else None
+            if cv.get("grid") != new_grid:
+                _reassert_key(board, name)
+            cv["grid"] = new_grid
             cv["updated"] = ev.get("ts", 0.0)
     elif kind == "canvas_clear":
-        cv = board["canvases"].get(str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME])
+        name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
+        cv = board["canvases"].get(name)
         if cv is not None:
+            if cv["cells"]:
+                _reassert_key(board, name)
             cv["cells"] = {}
             cv["updated"] = ev.get("ts", 0.0)
     elif kind == "canvas_focus":

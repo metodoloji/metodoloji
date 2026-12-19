@@ -1,0 +1,8 @@
+{"check": "canvas_remove of an existing cell on a retired canvas clears its retirement marker", "ok": true, "detail": "retired=False", "impl": "product"}
+{"check": "canvas_move of an existing cell on a retired canvas clears its retirement marker", "ok": true, "detail": "retired=False", "impl": "product"}
+{"check": "canvas_resize on a retired canvas clears its retirement marker and allows a later focus", "ok": true, "detail": "retired=False hot='m'", "impl": "product"}
+{"check": "canvas_clear of a non-empty retired canvas clears its retirement marker", "ok": true, "detail": "retired=False", "impl": "product"}
+{"check": "rebuild from the event log after a retired-canvas clear keeps it unretired", "ok": true, "detail": "rebuilt retired=False", "impl": "product"}
+{"check": "preserved invariant: canvas_remove of an absent cell on a retired canvas leaves it retired", "ok": true, "detail": "retired=True", "impl": "product"}
+{"check": "preserved invariant: canvas_clear of an empty retired canvas leaves it retired", "ok": true, "detail": "retired=True", "impl": "product"}
+{"check": "preserved invariant: canvas_move, canvas_resize and canvas_clear on an active canvas keep their changes and stay unretired", "ok": true, "detail": "active edits kept", "impl": "product"}
