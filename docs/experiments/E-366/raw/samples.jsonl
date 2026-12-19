@@ -1,0 +1,8 @@
+{"check": "canvas_create with focus on an existing active canvas stores hot_canvas", "ok": true, "detail": "hot='a'", "impl": "product"}
+{"check": "its ack reports focused true", "ok": true, "detail": "focused=True", "impl": "product"}
+{"check": "rebuild from the event log after that focus keeps hot_canvas", "ok": true, "detail": "rebuilt hot='a'", "impl": "product"}
+{"check": "canvas_create with focus on an existing retired canvas reasserts and focuses it", "ok": true, "detail": "retired=False hot='a'", "impl": "product"}
+{"check": "preserved invariant: canvas_create with focus on a new canvas focuses it", "ok": true, "detail": "hot='new'", "impl": "product"}
+{"check": "preserved invariant: canvas_create without focus on an existing canvas keeps the current focus", "ok": true, "detail": "hot='other'", "impl": "product"}
+{"check": "preserved invariant: an existing canvas focused under a hot key still derives the owns edge", "ok": true, "detail": "owns edge derived", "impl": "product"}
+{"check": "preserved invariant: canvas_create on an existing canvas remains idempotent without duplicating the canvas", "ok": true, "detail": "canvases=['a']", "impl": "product"}

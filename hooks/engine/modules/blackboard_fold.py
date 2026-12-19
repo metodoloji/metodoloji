@@ -239,11 +239,17 @@ def _apply_event(board: dict, ev: dict) -> None:
         # A mutating canvas write re-asserts a retired canvas, like a key
         # write (E-350/E-362), before the focus guard reads its marker.
         _reassert_key(board, name)
+        created = False
         if name and name not in board["canvases"]:
             board["canvases"][name] = {
                 "grid": ev.get("grid"), "cells": {}, "watch": [], "updated": ev.get("ts", 0.0)}
-            if ev.get("focus") and _hot_canvas_allowed(board, name):
-                board["hot_canvas"] = name
+            created = True
+        # focus=True focuses an existing canvas like a new one (E-366); before
+        # this the flag was silently dropped on a retrieve-existing call.
+        if (name and name in board["canvases"] and ev.get("focus")
+                and _hot_canvas_allowed(board, name)):
+            board["hot_canvas"] = name
+        if created:
             _bb._cap_canvases(board)
     elif kind == "canvas_cell":
         name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
