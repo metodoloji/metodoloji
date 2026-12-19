@@ -30,6 +30,18 @@ def post_handoff(project_root: str, to_skill: str, from_key: str, note: str = ""
     return post_alert(project_root, f"handoff.{to_skill}", "handoff",
                       f"{from_key}: {str(note).strip()}", sender=sender)
 
+def _alert_retired(alert: dict, channel: str, markers: dict) -> bool:
+    """True when the alert, its channel or its cited key is retired (E-344)."""
+    aid = str(alert.get("id", ""))
+    if aid and aid in markers:
+        return True
+    if channel in markers:
+        return True
+    from . import freshness as fr
+    key = fr.key_of(alert.get("text", ""))
+    return bool(key and key in markers)
+
+
 def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str = "",
                     *, sender: str | None = None) -> dict:
     """Correct the note on a WAITING hand-off signal without dropping it.
@@ -67,9 +79,19 @@ def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str =
         return {"ok": False, "error": "empty --from-key"}
     channel = f"handoff.{to_skill}"
     new_text = f"{from_key}: {str(note).strip()}"
-    waiting = [a for a in read_board(project_root)["alerts"]
-               if a.get("channel") == channel and a.get("kind") == "handoff"
-               and str(a.get("text", "")).startswith(f"{from_key}:")]
+    board0 = read_board(project_root)
+    markers0 = board0.get("retired") or {}
+    matching = [a for a in board0["alerts"]
+                if a.get("channel") == channel and a.get("kind") == "handoff"
+                and str(a.get("text", "")).startswith(f"{from_key}:")]
+    live = [a for a in matching if not _alert_retired(a, channel, markers0)]
+    if matching and not live:
+        # A retired signal is withdrawn, not waiting; editing it would report
+        # success while downstream readers still see no live work (E-344).
+        return {"ok": False, "replaced": False, "retired": True,
+                "error": f"signal from '{from_key}' is retired and cannot be replaced",
+                "channel": channel}
+    waiting = live
     if not waiting:
         # No waiting signal from this key: a correction is a first write.
         # (A consumed handshake stays consumed — never resurrect it.)
@@ -79,9 +101,11 @@ def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str =
 
     def mut(board):
         replaced = 0
+        markers = board.get("retired") or {}
         for a in board["alerts"]:
             if (a.get("channel") == channel and a.get("kind") == "handoff"
-                    and str(a.get("text", "")).startswith(f"{from_key}:") and a.get("id")):
+                    and str(a.get("text", "")).startswith(f"{from_key}:")
+                    and a.get("id") and not _alert_retired(a, channel, markers)):
                 ev = {"event": "alert-edit", "id": a["id"], "channel": channel,
                       "kind": "handoff", "text": new_text, "ts": time.time()}
                 if sender and _SENDER_RE.match(str(sender).strip()):
@@ -89,8 +113,8 @@ def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str =
                 _append_event(board_paths(project_root), ev)
                 _apply_event(board, ev)
                 replaced += 1
-        return board, {"ok": replaced > 0, "replaced": True, "count": replaced,
-                       "channel": channel,
+        return board, {"ok": replaced > 0, "replaced": replaced > 0,
+                       "count": replaced, "channel": channel,
                        "root": board_paths(project_root)["root"]}
 
     return _mutate(project_root, mut)

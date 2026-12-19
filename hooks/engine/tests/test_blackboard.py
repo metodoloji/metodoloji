@@ -2427,6 +2427,17 @@ def test_cli_chain_health(tmp_path):
 # v2.2 — doctor (one-glance diagnostic)
 # ==============================================================================
 # --- handoff-replace: correct a waiting signal's note WITHOUT dropping it ----
+def test_replace_handoff_refuses_a_retired_signal(root):
+    bb.post_handoff(root, "ux", "prd.acme", "draft")
+    aid = bb.read_board(root)["alerts"][0]["id"]
+    bb.retire(root, aid, reason="withdrawn")
+    ack = bb.replace_handoff(root, "ux", "prd.acme", "corrected")
+    assert ack["ok"] is False and ack["retired"] is True
+    assert ack["replaced"] is False
+    alert = [a for a in bb.read_board(root)["alerts"] if a["id"] == aid][0]
+    assert alert["text"] == "prd.acme: draft"
+
+
 def test_replace_handoff_corrects_note_in_place(root):
     """The 2026-09-30 opencode session corrected a close-out note by consuming
     the channel and re-posting — the bridge silently disappeared for every
