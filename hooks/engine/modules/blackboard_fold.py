@@ -25,6 +25,12 @@ def _drop_alert_metadata(board: dict, alert_ids) -> None:
             witness.pop(aid, None)
 
 
+def _reassert_key(board: dict, key: str) -> None:
+    """A mutating write to *key* clears its retirement marker (E-350)."""
+    if key and isinstance(board.get("retired"), dict):
+        board["retired"].pop(key, None)
+
+
 def _apply_event(board: dict, ev: dict) -> None:
     kind = ev.get("event")
     if kind == "write":
@@ -114,27 +120,36 @@ def _apply_event(board: dict, ev: dict) -> None:
             entry["updated"] = ev.get("ts", 0.0)
             while len(entry["value"]) > _bb.MAX_LIST_ITEMS:
                 entry["value"].pop(0)
+            _reassert_key(board, key)
             _bb._cap_keys(board)
     elif kind == "list_remove":
         key = str(ev.get("key", ""))[:200]
         entry = board["keys"].get(key)
         if entry and isinstance(entry.get("value"), list):
+            changed = False
             if ev.get("index") is not None:
                 try:
                     entry["value"].pop(int(ev["index"]))
+                    changed = True
                 except (IndexError, ValueError, TypeError):
                     pass
             elif ev.get("item") is not None:
                 item = str(ev["item"])
                 if item in entry["value"]:
                     entry["value"].remove(item)
+                    changed = True
             entry["updated"] = ev.get("ts", 0.0)
+            if changed:
+                _reassert_key(board, key)
     elif kind == "list_clear":
         key = str(ev.get("key", ""))[:200]
         entry = board["keys"].get(key)
         if entry and isinstance(entry.get("value"), list):
+            had = bool(entry["value"])
             entry["value"] = []
             entry["updated"] = ev.get("ts", 0.0)
+            if had:
+                _reassert_key(board, key)
     elif kind == "link":
         a, b = str(ev.get("a", ""))[:200], str(ev.get("b", ""))[:200]
         rel = str(ev.get("relation", "related"))[:50]

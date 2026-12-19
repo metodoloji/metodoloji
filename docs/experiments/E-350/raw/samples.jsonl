@@ -1,0 +1,7 @@
+{"check": "list-add on a retired key clears its retirement marker and makes the item visible", "ok": true, "detail": "value=['old', 'new'] retired=False", "impl": "product"}
+{"check": "rebuild from the event log keeps that reassertion", "ok": true, "detail": "value=['old', 'new'] retired=False", "impl": "product"}
+{"check": "preserved invariant: list-add on an active key still appends", "ok": true, "detail": "value=['old', 'new']", "impl": "product"}
+{"check": "preserved invariant: an untouched retired list key stays retired", "ok": true, "detail": "retired=True", "impl": "product"}
+{"check": "list-remove of an existing item on a retired key re-asserts the remaining list", "ok": true, "detail": "value=[] retired=False", "impl": "product"}
+{"check": "list-clear of a non-empty retired key re-asserts an empty list", "ok": true, "detail": "value=[] retired=False", "impl": "product"}
+{"check": "preserved invariant: list-remove of an absent item on a retired key leaves it retired", "ok": true, "detail": "retired=True", "impl": "product"}
