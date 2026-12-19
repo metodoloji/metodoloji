@@ -1,0 +1,8 @@
+{"check": "TTL cleanup removes the expired alert's open_handoffs entry", "ok": true, "detail": "ledger=0", "impl": "product"}
+{"check": "consume after an expired hand-off plus a fresh hand-off on the same receiver tallies exactly one", "ok": true, "detail": "consumed=1", "impl": "product"}
+{"check": "chain_health reports one consumed handshake for that mixed receiver", "ok": true, "detail": "chain_consumed=1", "impl": "product"}
+{"check": "preserved invariant: consuming a fresh hand-off still tallies one", "ok": true, "detail": "consumed=1", "impl": "product"}
+{"check": "preserved invariant: two fresh hand-offs on one receiver still tally two on consume", "ok": true, "detail": "consumed=2", "impl": "product"}
+{"check": "preserved invariant: TTL cleanup keeps the ledger entry of a fresh hand-off", "ok": true, "detail": "ledger=1", "impl": "product"}
+{"check": "preserved invariant: the expired alert is still absent after TTL cleanup", "ok": true, "detail": "expired alert absent", "impl": "product"}
+{"check": "rebuilding from the event log derives the same withdrawn ledger entry", "ok": true, "detail": "rebuilt_ledger=0", "impl": "product"}

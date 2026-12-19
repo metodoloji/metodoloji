@@ -109,6 +109,17 @@ def _doctor_drift(paths: dict, board: dict) -> dict:
             if not (a.get("kind") == "handoff"
                     and now - float(a.get("ts", 0.0) or 0.0) > ttl)
         ]
+        # TTL cleanup withdraws an expired hand-off's open_handoffs entry
+        # (E-360), so the same time rule normalizes the ledger here.
+        open_handoffs = {}
+        for _recv, _entries in (b.get("open_handoffs") or {}).items():
+            _kept = [
+                e for e in _entries
+                if not (isinstance(e, (list, tuple)) and len(e) >= 2
+                        and now - float(e[1] or 0.0) > ttl)
+            ]
+            if _kept:
+                open_handoffs[_recv] = _kept
         # Every event-sourced plane belongs in the comparison; omitting the
         # freshness, watcher or contribution planes hid snapshot loss there
         # (E-335).
@@ -116,7 +127,7 @@ def _doctor_drift(paths: dict, board: dict) -> dict:
                 "contributions": b.get("contributions", []),
                 "canvases": b["canvases"],
                 "consumed": b.get("consumed", {}),
-                "open_handoffs": b.get("open_handoffs", {}),
+                "open_handoffs": open_handoffs,
                 "links": b["links"], "subscriptions": b["subscriptions"],
                 "alerts": alerts, "hot": b["hot"],
                 "hot_canvas": b["hot_canvas"],

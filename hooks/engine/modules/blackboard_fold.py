@@ -54,8 +54,22 @@ def _withdraw_open_handoff(board: dict, target: str) -> None:
                   if isinstance(a, dict) and a.get("id") == target), None)
     if not alert or alert.get("kind") != "handoff":
         return
+    _withdraw_open_alert(board, alert)
+
+
+def _withdraw_open_alert(board: dict, alert: dict) -> None:
+    """Drop the open_handoffs entry matching one hand-off *alert* (E-359/E-360).
+
+    The ledger stores [sender, ts] per receiver; the alert carries the same
+    attribution and timestamp, so one match removes exactly one entry.
+    """
+    if not isinstance(alert, dict) or alert.get("kind") != "handoff":
+        return
     channel = str(alert.get("channel", ""))
     if not channel.startswith("handoff."):
+        return
+    ledger = board.get("open_handoffs")
+    if not isinstance(ledger, dict):
         return
     receiver = channel[len("handoff."):]
     entries = ledger.get(receiver)
@@ -521,6 +535,9 @@ def _cleanup_stale_handoffs(board: dict) -> None:
         if (a.get("kind") == "handoff"
                 and (now - (a.get("ts", 0.0))) > _bb.HANDOFF_SIGNAL_TTL_SECONDS):
             dropped_ids.append(a.get("id"))
+            # An expired hand-off is not a completed handshake; its ledger
+            # entry must not be folded into a later consume tally (E-360).
+            _withdraw_open_alert(board, a)
         else:
             kept.append(a)
     board["alerts"] = kept
