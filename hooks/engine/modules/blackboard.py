@@ -1704,8 +1704,17 @@ def consume_alerts(project_root: str, channel: str) -> list:
     Consumption is evented: replay folds consume after alert, so delivered
     alerts never resurrect from the event log."""
     def mut(board):
-        take = [a for a in board["alerts"] if a["channel"] == channel]
-        if take:
+        markers = board.get("retired") or {}
+        from .blackboard_handoff import _alert_retired
+        # A retired alert is withdrawn, not deliverable (E-357): the same
+        # retired predicate pending_alerts uses filters what the consumer gets.
+        on_channel = [a for a in board["alerts"] if a["channel"] == channel]
+        take = [a for a in on_channel
+                if not _alert_retired(a, channel, markers)]
+        if on_channel:
+            # Consume still clears the channel (including retired hidden
+            # alerts, so their freshness metadata is dropped per E-342), but
+            # only live alerts are returned for delivery (E-357).
             ev = {"event": "consume", "channel": channel, "ts": time.time()}
             _append_event(board_paths(project_root), ev)
             _apply_event(board, ev)

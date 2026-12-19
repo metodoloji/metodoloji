@@ -1,0 +1,9 @@
+{"check": "consume returns no alert retired by id", "ok": true, "detail": "taken=0", "impl": "product"}
+{"check": "consume returns no alert on a retired channel", "ok": true, "detail": "taken=0", "impl": "product"}
+{"check": "consume returns no handoff alert citing a retired key", "ok": true, "detail": "taken=0", "impl": "product"}
+{"check": "preserved invariant: consume returns an active alert", "ok": true, "detail": "taken=['live note']", "impl": "product"}
+{"check": "preserved invariant: on a mixed channel consume returns the live alert only", "ok": true, "detail": "taken=['live note']", "impl": "product"}
+{"check": "preserved invariant: consume clears the live alerts it delivered", "ok": true, "detail": "taken=1 pending=0", "impl": "product"}
+{"check": "the CLI consume command omits a retired alert", "ok": true, "detail": "alerts=[] rc=0", "impl": "product"}
+{"check": "preserved invariant: consuming a channel with only a retired alert still clears it from the board", "ok": true, "detail": "taken=0 alerts=[\"retired 'm1797692418514' — 1 waiting signal(s) no longer apply: withdrawn\"]", "impl": "product"}
+{"check": "preserved invariant: consume on a missing project stays empty", "ok": true, "detail": "taken=0", "impl": "product"}
