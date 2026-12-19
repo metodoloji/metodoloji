@@ -31,6 +31,11 @@ def _reassert_key(board: dict, key: str) -> None:
         board["retired"].pop(key, None)
 
 
+def _hot_target_allowed(board: dict, key: str) -> bool:
+    """A retired key cannot be the live focus (E-352)."""
+    return key not in (board.get("retired") or {})
+
+
 def _apply_event(board: dict, ev: dict) -> None:
     kind = ev.get("event")
     if kind == "write":
@@ -80,7 +85,9 @@ def _apply_event(board: dict, ev: dict) -> None:
             _bb._cap_keys(board)
     elif kind == "hot":
         if ev.get("key"):
-            board["hot"] = str(ev["key"])[:200]
+            _hot_key = str(ev["key"])[:200]
+            board["hot"] = (_hot_key if _hot_target_allowed(board, _hot_key)
+                            else None)
         elif ev.get("clear"):
             board["hot"] = None
     elif kind == "tag":
@@ -558,7 +565,8 @@ def _clear_hot_if_dangling(board: dict) -> None:
     """After a write flood, the hot key/canvas may have been expired in a
     previous snapshot generation while later 'hot' events re-set it. Never
     surface a hot key or canvas that is not on the board."""
-    if board.get("hot") and board["hot"] not in board["keys"]:
+    if board.get("hot") and (board["hot"] not in board["keys"]
+                             or not _hot_target_allowed(board, board["hot"])):
         board["hot"] = None
     if board.get("hot_canvas") and board["hot_canvas"] not in board["canvases"]:
         board["hot_canvas"] = None

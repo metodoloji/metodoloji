@@ -1,0 +1,8 @@
+{"check": "set_hot on a retired key leaves the stored snapshot hot empty", "ok": true, "detail": "stored_hot=None", "impl": "product"}
+{"check": "set_hot on a retired key acknowledges no hot focus", "ok": true, "detail": "ack={'ok': True, 'hot': None}", "impl": "product"}
+{"check": "a rebuild from the event log after retiring then setting hot keeps hot empty", "ok": true, "detail": "stored_hot=None", "impl": "product"}
+{"check": "set_hot on a retired key clears a previously hot active key", "ok": true, "detail": "stored_hot=None", "impl": "product"}
+{"check": "preserved invariant: set_hot on an active key sets stored hot", "ok": true, "detail": "stored_hot='story.1-2'", "impl": "product"}
+{"check": "preserved invariant: retiring the hot key still clears focus", "ok": true, "detail": "stored_hot=None", "impl": "product"}
+{"check": "preserved invariant: set_hot with no key clears focus", "ok": true, "detail": "stored_hot=None", "impl": "product"}
+{"check": "preserved invariant: rewriting a retired key with hot sets focus", "ok": true, "detail": "stored_hot='story.1-1'", "impl": "product"}
