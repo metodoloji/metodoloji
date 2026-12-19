@@ -162,7 +162,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
                            if not _quick_ok(tree, path.parent))
         triggers_quick_bad = not _quick_ok(tree, triggers)
         add(PROBE_NAMES[0],
-            not quick_bad and not triggers_quick_bad and len(shipped) == 48,
+            not quick_bad and not triggers_quick_bad and len(shipped) == 49,
             f"shipped_quick_bad={quick_bad[:4]} shipped_n={len(shipped)} "
             f"fixture_quick_bad={int(triggers_quick_bad)}")
 
@@ -170,7 +170,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
                                 if _path_frontmatter(tree, path.parent))
         triggers_fm_bad = len(_path_frontmatter(tree, triggers))
         add(PROBE_NAMES[1],
-            not shipped_fm_bad and not triggers_fm_bad and len(shipped) == 48,
+            not shipped_fm_bad and not triggers_fm_bad and len(shipped) == 49,
             f"shipped_fm_bad={shipped_fm_bad[:4]} shipped_n={len(shipped)} "
             f"fixture_fm_bad={triggers_fm_bad}")
 

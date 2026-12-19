@@ -1,6 +1,7 @@
 """Tests for hooks/engine/modules/audit.py — trail redaction + bridge check."""
 
 import pathlib
+import subprocess
 import sys
 from pathlib import Path
 
@@ -1452,3 +1453,115 @@ def test_inject_counts_the_unanchored_keys_it_hides(tmp_path, monkeypatch):
     ctx = res["additionalContext"]
     assert "4 of them carry no code-state anchor" in ctx
     assert "UNKNOWN: E-001, E-002, E-003, … (+1 more key)" in ctx
+
+
+# --- typed memory + proven-fix recall -----------------------------------------
+def test_application_failure_signatures_are_anchored_diagnostics():
+    for payload, kind in (
+        ("ERROR:  deadlock detected\nDETAIL:  Process 12 waits for ShareLock; blocked by process 4.",
+         "db_deadlock"),
+        ("ERROR 1213 (40001): Deadlock found when trying to get lock; try restarting transaction",
+         "db_deadlock"),
+        ('psql: error: connection to server at "localhost" (127.0.0.1), port 5432 failed: Connection refused',
+         "db_connection_refused"),
+        ("ERROR 2002 (HY000): Can't connect to local MySQL server through socket '/tmp/mysql.sock' (2)",
+         "db_connection_refused"),
+        ("Error: listen EADDRINUSE: address already in use :::3000",
+         "port_in_use"),
+        ("OSError: [Errno 98] Address already in use",
+         "port_in_use"),
+        ("sqlite3.OperationalError: database is locked", "db_deadlock"),
+        ("sqlalchemy.exc.OperationalError: (psycopg2.errors.DeadlockDetected) "
+         "deadlock detected", "db_deadlock"),
+        ("psycopg2.OperationalError: connection to server at \"localhost\" "
+         "(127.0.0.1), port 5432 failed: Connection refused",
+         "db_connection_refused"),
+        ("Error: connect ECONNREFUSED 127.0.0.1:5432",
+         "db_connection_refused"),
+        ("mysql.connector.errors.InterfaceError: Can't connect to MySQL server "
+         "on 'localhost'", "db_connection_refused"),
+    ):
+        got = command_failure("terminal", payload)
+        assert got and got[0] == kind, (payload, got)
+
+
+def test_application_failure_prose_and_source_stay_silent():
+    source = pathlib.Path(__file__).resolve().parents[1] / "modules" / "audit.py"
+    for payload in (
+        {"stdout": source.read_text(encoding="utf-8")},
+        {"stdout": "The docs mention deadlock detected and Connection refused and address already in use."},
+        {"stdout": "port_in_use: fix.db_deadlock"},  # key names, not diagnostics
+    ):
+        assert command_failure("terminal", payload) is None, payload
+
+
+def _audit_terminal(tmp_path, monkeypatch, command, output):
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    return audit({"tool_name": "Bash", "tool_input": {"command": command},
+                  "tool_response": {"stdout": "", "stderr": output}})
+
+
+def test_audit_recalls_proven_fix_before_hardcoded_hint(tmp_path, monkeypatch):
+    from modules import blackboard as bb
+    from modules import freshness as fr
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.email=t@example.invalid",
+                    "-c", "user.name=t", "commit", "--allow-empty", "-qm", "baseline"],
+                   check=True)
+    fr.reset_cache()
+    bb.write_key(str(tmp_path), "fix.port_in_use",
+                 "Kill the process on :3000, then restart",
+                 type_="fix")
+    res = _audit_terminal(tmp_path, monkeypatch, "python app.py",
+                          "Error: listen EADDRINUSE: address already in use :::3000")
+    warnings = res.get("methodology_warnings") or []
+    assert warnings[0].startswith("This failure was solved before:")
+    assert "Kill the process on :3000" in warnings[0]
+    assert any("already bound" in w for w in warnings[1:])
+
+
+def test_audit_does_not_use_retired_fix(tmp_path, monkeypatch):
+    from modules import blackboard as bb
+    bb.write_key(str(tmp_path), "fix.port_in_use", "old path", type_="fix")
+    bb.retire(str(tmp_path), "fix.port_in_use", reason="wrong")
+    res = _audit_terminal(tmp_path, monkeypatch, "python app.py",
+                          "Error: listen EADDRINUSE: address already in use :::3000")
+    warnings = res.get("methodology_warnings") or []
+    assert not any("solved before" in w for w in warnings)
+    assert any("already bound" in w for w in warnings)
+
+
+def test_audit_keeps_hardcoded_hint_without_a_fix(tmp_path, monkeypatch):
+    res = _audit_terminal(tmp_path, monkeypatch, "python app.py",
+                          "Error: listen EADDRINUSE: address already in use :::3000")
+    warnings = res.get("methodology_warnings") or []
+    assert not any("solved before" in w for w in warnings)
+    assert warnings and "already bound" in warnings[0]
+
+
+def test_audit_does_not_read_board_without_a_failure(tmp_path, monkeypatch):
+    from modules import blackboard as bb
+
+    def boom(*args, **kwargs):
+        raise AssertionError("read_board must not run when no failure is classified")
+
+    monkeypatch.setattr(bb, "read_board", boom)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    res = audit({"tool_name": "terminal",
+                 "tool_input": {"command": "echo hi > src/out.txt"},
+                 "tool_output": "ok"})
+    assert res["decision"] == "allow"
+
+
+def test_session_start_injects_bounded_memory(tmp_path, monkeypatch):
+    from modules import blackboard as bb
+    from modules.audit import session_start
+    bb.write_key(str(tmp_path), "decision.use-sqlite",
+                 "SQLite is the board backend", type_="decision")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    ctx = session_start({"cwd": str(tmp_path)})["additionalContext"]
+    assert "Memory —" in ctx
+    assert "decision.use-sqlite" in ctx

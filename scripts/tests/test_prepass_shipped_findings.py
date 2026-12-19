@@ -87,7 +87,7 @@ def test_builder_docs_state_overview_and_trigger_variants():
 def test_shipped_skills_produce_no_prepass_findings():
     module = _load_prepass()
     skills = sorted((ROOT / "skills").glob("*/SKILL.md"))
-    assert len(skills) == 48
+    assert len(skills) == 49
     for path in skills:
         result = module.scan_workflow_integrity(path.parent)
         assert result["issues"] == [], f"{path.parent.name}: {result['issues']}"

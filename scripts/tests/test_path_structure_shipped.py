@@ -20,7 +20,7 @@ def _load():
 def test_shipped_skills_have_no_root_prompt_file():
     module = _load()
     shipped = sorted((ROOT / "skills").glob("*/SKILL.md"))
-    assert len(shipped) == 48
+    assert len(shipped) == 49
     for path in shipped:
         findings = module.scan_skill(path.parent, skip_fenced=True)["findings"]
         bad = [f for f in findings if f["category"] == "structure"]

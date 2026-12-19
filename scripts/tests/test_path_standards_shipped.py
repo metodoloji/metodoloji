@@ -41,7 +41,7 @@ def test_documented_home_paths_pass_and_other_home_paths_are_flagged(tmp_path):
 def test_shipped_skills_have_no_absolute_relative_or_cross_dir_findings():
     module = _load()
     shipped = sorted((ROOT / "skills").glob("*/SKILL.md"))
-    assert len(shipped) == 48
+    assert len(shipped) == 49
     for path in shipped:
         findings = module.scan_skill(path.parent, skip_fenced=True)["findings"]
         bad = [f for f in findings

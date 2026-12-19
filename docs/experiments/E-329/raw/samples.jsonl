@@ -1,0 +1,6 @@
+{"check": "doctor does not warn about a retired record key with no file", "ok": true, "detail": "orphan_warnings=0", "impl": "product"}
+{"check": "doctor omits a retired run key from methodology progress", "ok": true, "detail": "progress=[]", "impl": "product"}
+{"check": "compact_context omits a retired run key from methodology and freshness", "ok": true, "detail": "methodology=[] freshness=[]", "impl": "product"}
+{"check": "orient.chain_runs omits a retired run key", "ok": true, "detail": "stages=[]", "impl": "product"}
+{"check": "preserved invariant: doctor still warns about an active record key with no file", "ok": true, "detail": "orphan_warnings=1", "impl": "product"}
+{"check": "preserved invariant: an active run key still appears in doctor, compact and orient", "ok": true, "detail": "doctor=True compact=True fresh=True orient=True", "impl": "product"}

@@ -165,6 +165,40 @@ _COMMAND_FAILURES = (
      "that nothing relies on a shell variable from an earlier tool call "
      "(every call is a fresh shell: run commands self-contained with literal "
      "paths)."),
+    # Application-level failures below follow the E-177/E-180 rule: each is a
+    # PROGRAM DIAGNOSTIC anchored to a line start / client prefix / error code,
+    # never a bare phrase. This module's own source and tests must stay silent
+    # when read as output.
+    ("db_deadlock",
+     re.compile(r"(?m)^\s*(?:ERROR|FATAL):\s+deadlock detected\b"
+                r"|^\s*DETAIL:\s+Process \d+ waits for .*; blocked by process\b"
+                r"|^\s*ERROR 1213 \(40001\):\s*Deadlock found when trying to get lock\b"
+                r"|^\s*(?:sqlite3\.OperationalError|sqlite3\.DatabaseError):\s*database is locked\b"
+                r"|^\s*Error:\s*database is locked\b"
+                r"|^\s*Msg 1205, Level 13, State 51\b"
+                r"|^\s*Transaction \(Process ID \d+\) was deadlocked\b"
+                r"|^\s*[\w.]*(?:DeadlockDetected|OperationalError|DatabaseError):\s*(?:\([^)\n]*\)\s*)?deadlock detected\b"
+                r"|^\s*(?:pymysql|MySQLdb)\.\w+: \((?:1213|40001), ['\"]Deadlock found when trying to get lock"),
+     "The database transaction deadlocked — order writes consistently and "
+     "retry the transaction with backoff; for SQLite set a busy_timeout and "
+     "use BEGIN IMMEDIATE. Do not blindly repeat the same transaction shape."),
+    ("db_connection_refused",
+     re.compile(r"(?m)^\s*(?:psql: error: connection to server at .* failed: Connection refused"
+                r"|(?<!\w)could not connect to server: Connection refused"
+                r"|ERROR 2002 \(HY000\):\s*Can't connect to local MySQL server"
+                r"|(?:psql|pg_isready|mysql|maria|mysqldump|redis-cli|mongosh):.*(?:Connection refused|Can't connect))\b"
+                r"|^\s*[\w.]*(?:OperationalError|InterfaceError|ConnectionError):\s*(?:\([^)\n]*\)\s*)?(?:connection to server at .* failed: Connection refused|could not connect to server: Connection refused|Can't connect to (?:local )?(?:MySQL|PostgreSQL|server))\b"
+                r"|^\s*(?:Error|AggregateError):\s*connect ECONNREFUSED\b"),
+     "The database server is not accepting connections — confirm the service "
+     "is running, the host/port are right, and credentials or a socket path "
+     "did not shift before retrying the command."),
+    ("port_in_use",
+     re.compile(r"(?m)^\s*Error:\s*listen EADDRINUSE: address already in use\b"
+                r"|^\s*OSError:\s*\[Errno (?:48|98|10048)\]\s*Address already in use\b"
+                r"|^\s*java\.net\.BindException:.*Address already in use\b"
+                r"|^\s*listen tcp\S*\s+.*bind: address already in use\b"),
+     "The port is already bound — find and stop the process holding it (or "
+     "pick another port) instead of retrying the same bind."),
 )
 
 
@@ -787,6 +821,29 @@ def session_start(json_in: dict) -> dict:
             # would read as `… .` and make the bound look like a typo.
             context += (f" Chain progress — {chain_s}"
                         + ("" if chain_s.endswith("…") else "."))
+        # Typed memory (project-memory): active decisions, proven fixes, ideas
+        # and the declared direction ride the session edge so a resumed session
+        # does not re-litigate a settled choice. Bounded to 8 entries; an
+        # UNKNOWN verdict stays silent under the configured unknown policy.
+        _mem = compact.get("memory") or {}
+        _mem_parts: list = []
+        for _typ in getattr(bb, "MEMORY_TYPES",
+                            ("direction", "decision", "procedure", "fix", "idea")):
+            for _item in (_mem.get(_typ) or []):
+                _verdict = _item.get("verdict")
+                _label = ""
+                if (_verdict not in (None, fr.CURRENT)
+                        and (_verdict != fr.UNKNOWN or announce_unknown)):
+                    _label = f" [{_item.get('label') or _verdict}]"
+                _mem_parts.append(
+                    f"{_typ} {_item.get('key')}: "
+                    f"{brief_text(_item.get('preview', ''), 80)}{_label}")
+                if len(_mem_parts) >= 8:
+                    break
+            if len(_mem_parts) >= 8:
+                break
+        if _mem_parts:
+            context += " Memory — " + "; ".join(_mem_parts) + "."
         # Graph peek (blackboard full-integration P1): the hot run's
         # neighborhood grounds a resumed session in what the run is wired
         # to (decision map, upstream spec, downstream consumer). Read-only,
@@ -951,10 +1008,37 @@ def audit(json_in: dict) -> dict:
 
     warnings = _check_kopru_consumption(tool_name, tool_input, root)
     if failure:
+        # Project-specific proven fix before the generic correction (evidence
+        # beats a general hint). Board I/O happens ONLY on a classified
+        # failure — the read-only and clean-success paths stay board-free.
+        solved = None
+        try:
+            from . import blackboard as _bb
+            from . import freshness as _fr
+            board = _bb.read_board(root)
+            fkey = f"fix.{failure[0]}"
+            entry = (board.get("keys") or {}).get(fkey)
+            if (isinstance(entry, dict)
+                    and fkey not in (board.get("retired") or {})):
+                val = str(entry.get("value") or "").strip()
+                if val:
+                    # A proven fix is evidence only while the code state still
+                    # matches its witness. A linked record lends the key its
+                    # Code Scope; without a current verdict the generic hint
+                    # is safer than repeating a procedure the code moved past.
+                    ann = _fr.annotate(
+                        root, fkey,
+                        stored=(board.get("witness") or {}).get(fkey),
+                        scope=_bb._memory_scope(root, fkey, board) or None)
+                    if ann.get("verdict") == _fr.CURRENT:
+                        solved = brief_text(val, 200)
+        except Exception:
+            solved = None
         # One bounded correction per failing call; main.py feeds warnings to
         # the model as additionalContext — the fact arrives where the session
         # is, right after the error the agent just saw.
-        warnings = [failure[1]] + warnings
+        ordered = ([f"This failure was solved before: {solved}"] if solved else [])
+        warnings = ordered + [failure[1]] + warnings
 
     if warnings:
         record["methodology_warnings"] = warnings

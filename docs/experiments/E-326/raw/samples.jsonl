@@ -1,0 +1,6 @@
+{"check": "a retired direction is not reported present", "ok": true, "detail": "present=False status=ok", "impl": "product"}
+{"check": "a retired direction produces no stale warning", "ok": true, "detail": "stale_warnings=[]", "impl": "product"}
+{"check": "a retired direction produces no drift warning beside a hot run", "ok": true, "detail": "drift_warnings=[]", "impl": "product"}
+{"check": "preserved invariant: an active stale direction still reports present and warns", "ok": true, "detail": "present=True status=warn stale=True", "impl": "product"}
+{"check": "preserved invariant: an active direction linked to the hot run clears drift", "ok": true, "detail": "linked_to_hot=True drift=False", "impl": "product"}
+{"check": "preserved invariant: rewriting a retired direction reasserts it and checks run again", "ok": true, "detail": "present=True stale=True", "impl": "product"}

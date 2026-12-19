@@ -58,7 +58,7 @@ def test_scan_path_standards_frontmatter_accepts_triggers_and_flags_extra(tmp_pa
 
 def test_shipped_skills_pass_quick_validate():
     shipped = sorted((ROOT / "skills").glob("*/SKILL.md"))
-    assert len(shipped) == 48
+    assert len(shipped) == 49
     for path in shipped:
         proc = subprocess.run(
             [sys.executable, str(QUICK_VALIDATE), str(path.parent)],
@@ -70,7 +70,7 @@ def test_shipped_skills_pass_quick_validate():
 def test_shipped_skills_have_no_path_frontmatter_findings():
     module = _load("scan_path_standards", PATH_STANDARDS)
     shipped = sorted((ROOT / "skills").glob("*/SKILL.md"))
-    assert len(shipped) == 48
+    assert len(shipped) == 49
     for path in shipped:
         findings = module.scan_skill(path.parent, skip_fenced=True)["findings"]
         bad = [f for f in findings if f["category"] == "frontmatter"]

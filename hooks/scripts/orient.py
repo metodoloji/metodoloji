@@ -523,9 +523,12 @@ def chain_runs(project_root: pathlib.Path) -> dict:
     except Exception:
         return {}
     runs: dict = {}
+    retired_plane = board.get("retired") or {}
     for name, entry in (board.get("keys") or {}).items():
         if name.startswith("methodology.") or not isinstance(entry, dict):
             continue
+        if name in retired_plane:
+            continue  # E-329: retired run key is withdrawn, not live progress
         for prefix, stage in _STAGE_PREFIXES:
             if not name.startswith(prefix):
                 continue
@@ -544,7 +547,7 @@ def chain_runs(project_root: pathlib.Path) -> dict:
     # run key's own stamp stays the freshness reference.
     for stage, mirror_key in _STAGE_MIRROR_KEYS.items():
         entry = (board.get("keys") or {}).get(mirror_key)
-        if not isinstance(entry, dict) or stage not in runs:
+        if mirror_key in retired_plane or not isinstance(entry, dict) or stage not in runs:
             continue
         mirrored = str(entry.get("value") or "").strip()
         if mirrored:
@@ -643,12 +646,12 @@ def board_digest(project_root: pathlib.Path) -> dict:
     bb = _engine()
     if bb is None:
         return {"available": False, "chain_values": {}, "verdict_stale": [],
-                "plan_progress": []}
+                "plan_progress": [], "memory": {}}
     try:
         ctx = bb.compact_context(str(project_root))
     except Exception:
         return {"available": False, "chain_values": {}, "verdict_stale": [],
-                "plan_progress": []}
+                "plan_progress": [], "memory": {}}
     status = str((ctx.get("focus") or {}).get("status", "")).strip()
     hot = ctx.get("hot")
     # The untruncated run-key values + their stamps: compact_context's 80-char
@@ -664,6 +667,8 @@ def board_digest(project_root: pathlib.Path) -> dict:
         "focus": ctx.get("focus") or {},
         "priority": ctx.get("priority"),
         "chain_progress": ctx.get("methodology") or {},
+        # Typed memory: active decisions, procedures, fixes, ideas, direction.
+        "memory": ctx.get("memory") or {},
         # Open Implementation Plans (E-068): the board peek carries the same
         # derived progress the session edge does. Read-only — the peek writes
         # NOTHING to the board it peeks at.
@@ -962,6 +967,19 @@ def build(project_root: pathlib.Path) -> dict:
     }
 
 
+def _memory_line(memory: dict) -> str:
+    """One bounded text line for active typed memory, with non-current labels."""
+    rows = []
+    for typ in memory or {}:
+        for item in (memory.get(typ) or [])[:2]:
+            verdict = str(item.get("verdict") or "").upper()
+            label = str(item.get("label") or verdict or "")
+            suffix = f" [{label}]" if verdict and verdict != "CURRENT" else ""
+            rows.append(f"{typ} {item.get('key')}: "
+                        f"{_clip(item.get('preview', ''))}{suffix}")
+    return " | ".join(rows[:8])
+
+
 def _print_text(digest: dict) -> None:
     print(f"METODOLOJI orient — plugin v{digest['plugin_version']}")
     print(f"  {{metodoloji-root}}: {digest['plugin_root']}")
@@ -1055,6 +1073,9 @@ def _print_text(digest: dict) -> None:
         if chain_source:
             chain = " | ".join(f"{k}: {_clip(v)}" for k, v in chain_source.items())
             print(f"                    chain: {chain}")
+        _mem_line = _memory_line(board.get("memory") or {})
+        if _mem_line:
+            print(f"                    memory: {_mem_line}")
         for sv in board.get("verdict_stale") or []:
             print(f"                    stale verdict: {sv['key']} = {sv['verdict']} "
                   f"({sv['verdict_age']} ago) but {sv['newer_path']} changed "

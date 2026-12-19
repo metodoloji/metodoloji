@@ -1,0 +1,6 @@
+{"check": "a linked memory key written while an unrelated file is dirty reads CURRENT", "ok": true, "detail": "verdict=CURRENT", "impl": "product"}
+{"check": "preserved invariant: an in-scope uncommitted edit marks the linked key STALE", "ok": true, "detail": "verdict=STALE", "impl": "product"}
+{"check": "preserved invariant: an in-scope commit marks the linked key STALE", "ok": true, "detail": "verdict=STALE", "impl": "product"}
+{"check": "preserved invariant: an out-of-scope commit leaves the linked key CURRENT", "ok": true, "detail": "verdict=CURRENT", "impl": "product"}
+{"check": "preserved invariant: an unlinked key still reads STALE on an uncommitted edit", "ok": true, "detail": "verdict=STALE", "impl": "product"}
+{"check": "preserved invariant: audit recalls a current linked fix written with an unrelated dirty file", "ok": true, "detail": "recalled=True", "impl": "product"}

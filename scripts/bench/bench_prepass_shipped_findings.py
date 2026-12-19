@@ -236,7 +236,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
     fixture_section_bad = (len(_section_findings(goal_flow))
                            + len(_section_findings(template)))
     add(PROBE_NAMES[0],
-        not shipped_section_bad and not fixture_section_bad and len(shipped) == 48,
+        not shipped_section_bad and not fixture_section_bad and len(shipped) == 49,
         f"shipped_section_bad={shipped_section_bad[:4]} shipped_n={len(shipped)} "
         f"fixture_section_bad={fixture_section_bad}")
 
@@ -247,7 +247,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
     trigger_fixture_bad = len(_trigger_findings(trigger))
     add(PROBE_NAMES[1],
         not shipped_trigger_bad and not shipped_language_bad
-        and not trigger_fixture_bad and len(shipped) == 48,
+        and not trigger_fixture_bad and len(shipped) == 49,
         f"shipped_trigger_bad={shipped_trigger_bad[:4]} "
         f"shipped_language_bad={shipped_language_bad[:4]} "
         f"fixture_trigger_bad={trigger_fixture_bad}")
@@ -263,7 +263,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
                                if _stage_findings(issues))
     add(PROBE_NAMES[2],
         bool(overview_flagged) and bool(activation_flagged) and bool(trigger_flagged)
-        and not shipped_progress_bad and not shipped_stage_bad and len(shipped) == 48,
+        and not shipped_progress_bad and not shipped_stage_bad and len(shipped) == 49,
         f"missing_overview_flagged={len(overview_flagged)} "
         f"missing_activation_flagged={len(activation_flagged)} "
         f"missing_trigger_flagged={len(trigger_flagged)} "

@@ -184,7 +184,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
         root_flagged = _by_category(_findings(tree, root_prompt), "structure")
         add(PROBE_NAMES[0],
             not shipped_structure_bad and bool(root_flagged)
-            and len(shipped) == 48,
+            and len(shipped) == 49,
             f"shipped_structure_bad={shipped_structure_bad[:4]} "
             f"shipped_n={len(shipped)} root_flagged={len(root_flagged)}")
 
@@ -219,7 +219,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
                                        "frontmatter")
         add(PROBE_NAMES[2],
             not quick_bad and not prepass_bad and bool(unknown_flagged)
-            and len(shipped) == 48,
+            and len(shipped) == 49,
             f"quick_bad={quick_bad[:4]} prepass_bad={prepass_bad[:4]} "
             f"unknown_flagged={len(unknown_flagged)}")
     finally:

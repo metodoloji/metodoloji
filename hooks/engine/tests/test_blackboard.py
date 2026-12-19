@@ -3119,3 +3119,132 @@ def test_a_second_channel_is_a_new_entry_and_can_evict(root, capsys):
     assert channels == ["session", "stop"]     # the new entry survived
     assert "cap-w0" not in [s["watcher"] for s in bb.read_board(root)["subscriptions"]]
 
+
+
+# --- typed memory + recall layer ------------------------------------------------
+def test_compact_context_memory_lists_active_typed_keys(root):
+    bb.write_key(root, "direction", "ship the recall layer", type_="direction")
+    bb.write_key(root, "decision.use-sqlite", "SQLite is the board backend",
+                 type_="decision")
+    bb.write_key(root, "proc.run-tests", "Run pytest before commit",
+                 type_="procedure")
+    bb.write_key(root, "fix.port_in_use", "Stop the old server first",
+                 type_="fix")
+    bb.write_key(root, "idea.cache", "Cache the digest", type_="idea")
+    bb.write_key(root, "note.random", "not memory", type_="note")
+    mem = bb.compact_context(root)["memory"]
+    assert set(mem) == {"direction", "decision", "procedure", "fix", "idea"}
+    assert mem["direction"][0]["key"] == "direction"
+    assert mem["decision"][0]["preview"] == "SQLite is the board backend"
+    assert mem["procedure"][0]["key"] == "proc.run-tests"
+    assert mem["fix"][0]["key"] == "fix.port_in_use"
+    assert mem["idea"][0]["key"] == "idea.cache"
+    assert all(e["key"] != "note.random" for entries in mem.values() for e in entries)
+
+
+def test_compact_context_memory_is_bounded_and_ordered_newest_first(root):
+    for i in range(bb.MAX_MEMORY_PER_TYPE + 3):
+        bb.write_key(root, f"decision.d{i}", f"decision {i}", type_="decision")
+    mem = bb.compact_context(root)["memory"]["decision"]
+    assert len(mem) == bb.MAX_MEMORY_PER_TYPE
+    assert mem[0]["key"] == f"decision.d{bb.MAX_MEMORY_PER_TYPE + 2}"
+    assert len(mem[0]["preview"]) <= bb.MEMORY_PREVIEW_LEN
+
+
+def test_retired_memory_key_drops_from_compact_context(root):
+    bb.write_key(root, "decision.old", "old decision", type_="decision")
+    bb.write_key(root, "fix.db_deadlock", "retry with backoff", type_="fix")
+    assert bb.compact_context(root)["memory"]["decision"][0]["key"] == "decision.old"
+    bb.retire(root, "decision.old", reason="superseded")
+    bb.retire(root, "fix.db_deadlock", reason="better path")
+    mem = bb.compact_context(root)["memory"]
+    assert mem["decision"] == []
+    assert mem["fix"] == []
+
+
+def test_rewriting_a_retired_key_reasserts_it(root):
+    bb.write_key(root, "fix.db_deadlock", "old fix", type_="fix")
+    bb.retire(root, "fix.db_deadlock", reason="replaced")
+    assert bb.compact_context(root)["memory"]["fix"] == []
+    bb.write_key(root, "fix.db_deadlock", "new proven fix", type_="fix")
+    assert "fix.db_deadlock" not in bb.retired_map(root)
+    mem = bb.compact_context(root)["memory"]["fix"]
+    assert mem and mem[0]["preview"] == "new proven fix"
+
+
+def test_direction_key_survives_key_cap_eviction(root):
+    bb.write_key(root, "direction", "north", type_="direction")
+    for i in range(bb.MAX_KEYS + 5):
+        bb.write_key(root, f"fill{i:03d}", "x")
+    board = bb.read_board(root)
+    assert len(board["keys"]) == bb.MAX_KEYS
+    assert "direction" in board["keys"]
+    assert "direction" in bb._BRIDGE_KEYS
+
+
+def test_hot_write_does_not_resurrect_retired_status(root):
+    bb.write_key(root, "status", "done", type_="state")
+    bb.retire(root, "status", reason="finished")
+    bb.write_key(root, "story.1-1", "in progress", type_="state", hot=True)
+    board = bb.read_board(root)
+    assert "status" in board["retired"]
+    assert board["keys"]["status"]["value"] == "done"
+    assert "status" not in (bb.compact_context(root).get("focus") or {})
+
+
+def test_retired_focus_and_mirror_keys_leave_compact_and_doctor(root):
+    bb.write_key(root, "status", "in-progress", type_="state")
+    bb.retire(root, "status", reason="done")
+    assert "status" not in (bb.compact_context(root).get("focus") or {})
+    bb.write_key(root, "E-900", "APPROVED — raw", type_="state")
+    bb.write_key(root, "methodology.last_experiment",
+                 "E-900: APPROVED — mirrored", type_="state")
+    bb.retire(root, "methodology.last_experiment", reason="stale")
+    ctx = bb.compact_context(root)
+    assert "E" not in (ctx.get("methodology") or {})
+    assert "E" not in (ctx.get("methodology_freshness") or {})
+    doc = bb.doctor(root)
+    assert "E" not in ((doc.get("checks") or {}).get("methodology") or {}).get("progress", {})
+
+
+def test_retiring_hot_key_clears_focus_and_survives_rebuild(root):
+    bb.write_key(root, "story.1-1", "in progress", type_="state", hot=True)
+    bb.retire(root, "story.1-1", reason="done")
+    assert bb.read_board(root)["hot"] is None
+    ctx = bb.compact_context(root)
+    assert ctx["hot"] is None and ctx["hot_meta"] is None
+    assert bb.doctor(root)["checks"]["focus"]["hot"] is None
+    bb.rebuild(root)
+    assert bb.read_board(root)["hot"] is None
+
+
+def test_retired_run_key_drops_from_chain_progress_and_orphan_check(root):
+    bb.write_key(root, "E-900", "APPROVED — fixture", type_="state")
+    bb.write_key(root, "methodology.last_experiment",
+                 "E-900: APPROVED — fixture", type_="state")
+    bb.retire(root, "E-900", reason="superseded")
+    ctx = bb.compact_context(root)
+    assert "E" not in (ctx.get("methodology") or {})
+    assert "E" not in (ctx.get("methodology_freshness") or {})
+    doc = bb.doctor(root)
+    assert "E" not in ((doc.get("checks") or {}).get("methodology") or {}).get("progress", {})
+    assert not any("names a record" in w for w in doc.get("warnings") or [])
+
+
+def test_doctor_reports_direction_drift_and_staleness(root, monkeypatch):
+    old = 1_000_000_000.0
+    monkeypatch.setattr(bb.time, "time", lambda: old)
+    bb.write_key(root, "direction", "ship memory", type_="direction")
+    monkeypatch.setattr(bb.time, "time", lambda: old + 31 * 86400)
+    bb.write_key(root, "story.1-1", "in progress", type_="state", hot=True)
+    doc = bb.doctor(root)
+    assert doc["checks"]["direction"]["present"] is True
+    # Stale wins over drift: a warning must not be downgraded to info.
+    assert doc["checks"]["direction"]["status"] == "warn"
+    assert any("direction drift" in w for w in doc["signal_warnings"])
+    assert any("direction set but not updated" in w for w in doc["warnings"])
+    # Linking the hot run to the direction clears the drift finding.
+    bb.link(root, "story.1-1", "direction", relation="informs")
+    doc2 = bb.doctor(root)
+    assert not any("direction drift" in w for w in doc2["signal_warnings"])
+    assert doc2["checks"]["direction"]["linked_to_hot"] is True

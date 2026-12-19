@@ -486,3 +486,55 @@ def test_lifecycle_alert_kinds_are_written_through_the_enum():
     assert annotated, "the taxonomy lost its producer annotations"
     for name in annotated:
         assert f"AlertKind.{name}.value" in source, f"AlertKind.{name} has no producer"
+
+
+def test_memory_key_linked_to_record_inherits_its_scope(tmp_path):
+    """A typed memory key is not a record id; linking it to a record borrows
+    that record's Code Scope so a later scoped commit marks it STALE instead of
+    falling back to UNKNOWN."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "src" / "a.py").write_text("# a\n", encoding="utf-8")
+    (tmp_path / "lib" / "b.py").write_text("# b\n", encoding="utf-8")
+    _record(tmp_path, "E-900", "src/**")
+    _record(tmp_path, "E-901", "lib/**")
+    _git(tmp_path, "init", "-q")
+    _commit(tmp_path, "baseline")
+    bb.write_key(str(tmp_path), "decision.scoped", "uses src", type_="decision")
+    bb.link(str(tmp_path), "decision.scoped", "E-900", relation="informs")
+    bb.write_key(str(tmp_path), "decision.scoped-other", "uses lib",
+                 type_="decision")
+    bb.link(str(tmp_path), "decision.scoped-other", "E-901",
+            relation="informs")
+    bb.write_key(str(tmp_path), "decision.unlinked", "no linked record",
+                 type_="decision")
+    (tmp_path / "src" / "a.py").write_text("# a v2\n", encoding="utf-8")
+    _commit(tmp_path, "engine moves on")
+    fr.reset_cache()
+    ctx = bb.compact_context(str(tmp_path))
+    items = {i["key"]: i for rows in ctx["memory"].values() for i in rows}
+    assert items["decision.scoped"]["verdict"] == fr.STALE
+    assert items["decision.scoped-other"]["verdict"] == fr.CURRENT
+    assert items["decision.unlinked"]["verdict"] == fr.UNKNOWN
+
+
+def test_linked_memory_key_ignores_unrelated_dirty_files(tmp_path):
+    """E-328: the stored tree digest covers the scope at write time (none for a
+    memory key). After linking inherits the record's scope, an unrelated dirty
+    file must not turn the key STALE — while an in-scope edit still does."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.py").write_text("# a\n", encoding="utf-8")
+    _record(tmp_path, "E-900", "src/**")
+    _git(tmp_path, "init", "-q")
+    _commit(tmp_path, "baseline")
+    (tmp_path / "other.py").write_text("# unrelated\n", encoding="utf-8")
+    bb.write_key(str(tmp_path), "decision.scoped", "uses src",
+                 type_="decision")
+    bb.link(str(tmp_path), "decision.scoped", "E-900", relation="informs")
+    fr.reset_cache()
+    assert bb.compact_context(str(tmp_path))["memory"]["decision"][0][
+        "verdict"] == fr.CURRENT
+    (tmp_path / "src" / "a.py").write_text("# a v2\n", encoding="utf-8")
+    fr.reset_cache()
+    assert bb.compact_context(str(tmp_path))["memory"]["decision"][0][
+        "verdict"] == fr.STALE

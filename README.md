@@ -4,11 +4,11 @@
 
 # metodoloji
 
-![version](https://img.shields.io/badge/version-0.4.2-00E5FF?style=flat-square&labelColor=080C14) ![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square&labelColor=080C14) ![python](https://img.shields.io/badge/python-3.11%2B-38BDF8?style=flat-square&labelColor=080C14) ![tests](https://img.shields.io/badge/tests-2%2C881-10B981?style=flat-square&labelColor=080C14) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-64748B?style=flat-square&labelColor=080C14)
+![version](https://img.shields.io/badge/version-0.4.3-00E5FF?style=flat-square&labelColor=080C14) ![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square&labelColor=080C14) ![python](https://img.shields.io/badge/python-3.11%2B-38BDF8?style=flat-square&labelColor=080C14) ![tests](https://img.shields.io/badge/tests-2%2C881-10B981?style=flat-square&labelColor=080C14) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-64748B?style=flat-square&labelColor=080C14)
 
 **Mechanical approval gates for coding agents — enforced at the runtime hook boundary.**
 
-`metodoloji` replaces prompt-only reminders with deterministic runtime hooks across **Claude Code `[CC]`**, **OpenHands**, **OpenCode (v2)**, and **Hermes Agent**. It ships **48 skills**, **42 customization TOMLs**, a **6-stage record chain** (`E → IR → SP → S → QR → PR`), a **SQLite WAL blackboard**, and a declared workflow engine.
+`metodoloji` replaces prompt-only reminders with deterministic runtime hooks across **Claude Code `[CC]`**, **OpenHands**, **OpenCode (v2)**, and **Hermes Agent**. It ships **49 skills**, **42 customization TOMLs**, a **6-stage record chain** (`E → IR → SP → S → QR → PR`), a **SQLite WAL blackboard**, and a declared workflow engine.
 
 ---
 
@@ -143,7 +143,7 @@ metodoloji/
 ├── hooks/engine/        # shared Python hook engine & 26 gate/policy modules
 ├── hooks/hooks.json     # generated dispatch manifest ({metodoloji-root}/scripts/sync-hooks-json.py --write)
 ├── hooks/workflow/      # deterministic workflow state machine & builtin specs
-├── skills/              # 48 skills + 42 customization TOMLs
+├── skills/              # 49 skills + 42 customization TOMLs
 ├── templates/           # record templates (_template_E..PR, STRUCT, README, external-context)
 ├── commands/            # /metodoloji:init, gate-setup, verify, audit, add
 ├── opencode-plugin/     # OpenCode v2 TypeScript bridge

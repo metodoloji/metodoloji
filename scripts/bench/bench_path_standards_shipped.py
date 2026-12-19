@@ -158,7 +158,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
         bad_home_flagged = _by_category(_findings(tree, bad_home), "absolute-path")
         add(PROBE_NAMES[0],
             not shipped_abs_bad and not allowed_home_bad and bool(bad_home_flagged)
-            and len(shipped) == 48,
+            and len(shipped) == 49,
             f"shipped_abs_bad={shipped_abs_bad[:4]} shipped_n={len(shipped)} "
             f"fixture_allowed_bad={len(allowed_home_bad)} "
             f"bad_home_flagged={len(bad_home_flagged)}")
@@ -172,7 +172,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
         bad_cross = _by_category(bad_path_findings, "cross-dir-dot-slash")
         add(PROBE_NAMES[1],
             not shipped_path_bad and bool(bad_rel) and bool(bad_cross)
-            and len(shipped) == 48,
+            and len(shipped) == 49,
             f"shipped_path_bad={shipped_path_bad[:4]} shipped_n={len(shipped)} "
             f"fixture_rel_flagged={len(bad_rel)} fixture_cross_flagged={len(bad_cross)}")
 
@@ -186,7 +186,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
             if not _run_json(tree, QUICK_VALIDATE_REL, path.parent).get("ok"))
         add(PROBE_NAMES[2],
             not shipped_fm_bad and bool(unknown_flagged) and bool(root_flagged)
-            and not quick_bad and len(shipped) == 48,
+            and not quick_bad and len(shipped) == 49,
             f"shipped_fm_bad={shipped_fm_bad[:4]} unknown_flagged={len(unknown_flagged)} "
             f"root_flagged={len(root_flagged)} quick_bad={quick_bad[:4]}")
     finally:

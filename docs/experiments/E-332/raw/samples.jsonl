@@ -1,0 +1,6 @@
+{"check": "a CURRENT memory row carries no verdict suffix", "ok": true, "detail": "line='decision decision.scoped: uses src'", "impl": "product"}
+{"check": "a STALE linked memory row carries a STALE label", "ok": true, "detail": "line='decision decision.scoped: uses src [STALE (0.0h)]'", "impl": "product"}
+{"check": "an UNKNOWN memory row carries an UNKNOWN label", "ok": true, "detail": "line='decision decision.unlinked: no record [UNKNOWN (0.0h)]'", "impl": "product"}
+{"check": "a retired memory key produces no text row", "ok": true, "detail": "line=''", "impl": "product"}
+{"check": "memory rows stay bounded to two per type and eight overall", "ok": true, "detail": "rows=8 line='direction direction.2: direction item 2 | direction direction.1: direction item '", "impl": "product"}
+{"check": "preserved invariant: an empty memory summary yields an empty line", "ok": true, "detail": "line=''", "impl": "product"}

@@ -198,7 +198,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
                                if _stage_issues(issues))
     steps_bad = _stage_issues(steps)
     add(PROBE_NAMES[0],
-        not shipped_stage_bad and not steps_bad and len(shipped) == 48,
+        not shipped_stage_bad and not steps_bad and len(shipped) == 49,
         f"shipped_bad={shipped_stage_bad[:4]} shipped_n={len(shipped)} "
         f"steps_fixture_bad={len(steps_bad)}")
 
@@ -217,7 +217,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
                                   if _progress_findings(issues))
     add(PROBE_NAMES[2],
         bool(missing_flagged) and bool(unknown_flagged)
-        and not shipped_progress_bad and len(shipped) == 48,
+        and not shipped_progress_bad and len(shipped) == 49,
         f"missing_stage_flagged={len(missing_flagged)} "
         f"unknown_field_flagged={len(unknown_flagged)} "
         f"shipped_progress_bad={shipped_progress_bad[:4]}")

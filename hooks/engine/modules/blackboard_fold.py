@@ -22,6 +22,11 @@ def _apply_event(board: dict, ev: dict) -> None:
                 "type": ev.get("type", "note"),
                 "updated": ev.get("ts", 0.0),
             }
+            # A write re-asserts the key: an older retirement marker for the
+            # same key must not hide the new claim (a superseded fix or a
+            # refreshed direction is written under the same stable name).
+            if isinstance(board.get("retired"), dict):
+                board["retired"].pop(key, None)
             if ev.get("hot"):
                 board["hot"] = key
             _bb._cap_keys(board)
@@ -348,6 +353,10 @@ def _apply_event(board: dict, ev: dict) -> None:
                 "ts": float(ev.get("ts", 0.0) or 0.0),
             }
             _bb._cap_retired(board)
+            # A retired claim is withdrawn, so it cannot stay the live focus.
+            # Fold it here so a replay derives the same board (E-330).
+            if board.get("hot") == target:
+                board["hot"] = None
 
 
 def _cap_witness(board: dict) -> None:

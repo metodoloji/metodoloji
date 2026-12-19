@@ -123,6 +123,16 @@ When a code is ambiguous, never print the bare code: qualify it
 skill name for the invocation, because the user's own module decides which one
 they mean. Never infer which module the user wants from the code alone.
 
+## Typed project memory
+
+`project-memory` (`MEM`) is an anytime skill for the board's typed memory layer.
+It writes `decision.<slug>` (`decision`), `proc.<slug>` (`procedure`),
+`fix.<audit-class>` (`fix`), `idea.<slug>` (`idea`), and the single protected
+`direction` key (`direction`). The `compact_context()` summary exposes active
+(non-retired) entries as `memory`; session start injects a bounded summary, and
+the audit hook looks up `fix.<command_failed-class>` before its generic hint.
+Retire replaced records instead of leaving both active.
+
 ## Waiting batons outrank the catalog
 
 A recommendation engine that ignores live state recommends stale work. The

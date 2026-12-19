@@ -1,0 +1,6 @@
+{"check": "compact_context omits a retired focus key from focus", "ok": true, "detail": "focus_keys=[]", "impl": "product"}
+{"check": "compact_context omits a retired methodology mirror key from methodology and freshness", "ok": true, "detail": "methodology=[] freshness=[]", "impl": "product"}
+{"check": "doctor omits a retired methodology mirror key from progress", "ok": true, "detail": "progress=[]", "impl": "product"}
+{"check": "doctor treats a retired status key as absent", "ok": true, "detail": "bridge_status='' warning=False", "impl": "product"}
+{"check": "orient.chain_runs ignores a retired mirror and keeps the active raw run value", "ok": true, "detail": "value='APPROVED — raw'", "impl": "product"}
+{"check": "preserved invariant: active focus, mirror and raw run keys still appear", "ok": true, "detail": "focus='in-progress' compact=True doctor=True orient=True", "impl": "product"}

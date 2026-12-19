@@ -1,0 +1,5 @@
+{"check": "a current fix is recalled before the generic hint", "ok": true, "detail": "recalled=True warnings=2", "impl": "product"}
+{"check": "a stale fix with a scoped commit is not recalled", "ok": true, "detail": "recalled=False generic=True", "impl": "product"}
+{"check": "an unknown fix after an unscoped commit is not recalled", "ok": true, "detail": "recalled=False generic=True", "impl": "product"}
+{"check": "a retired fix is not recalled", "ok": true, "detail": "recalled=False generic=True", "impl": "product"}
+{"check": "preserved invariant: a failure with no fix keeps the hardcoded hint", "ok": true, "detail": "recalled=False first=The port is already bound — find and sto", "impl": "product"}

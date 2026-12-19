@@ -76,7 +76,7 @@ def test_unknown_frontmatter_field_is_still_flagged(tmp_path):
 def test_shipped_skills_have_no_stage_or_extra_field_findings():
     module = _load_prepass()
     skills = sorted((ROOT / "skills").glob("*/SKILL.md"))
-    assert len(skills) == 48
+    assert len(skills) == 49
     for path in skills:
         result = module.scan_workflow_integrity(path.parent)
         bad = [i for i in result["issues"]

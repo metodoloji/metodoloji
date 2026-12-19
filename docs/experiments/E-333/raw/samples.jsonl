@@ -1,0 +1,6 @@
+{"check": "a hot write keeps a retired done status retired", "ok": true, "detail": "retired=True", "impl": "product"}
+{"check": "a hot write does not resurrect a retired status into focus", "ok": true, "detail": "focus=[]", "impl": "product"}
+{"check": "a hot write does not rewrite the retired status value", "ok": true, "detail": "value='done'", "impl": "product"}
+{"check": "preserved invariant: an active done status still becomes in-progress", "ok": true, "detail": "value='in-progress' focus_status='in-progress'", "impl": "product"}
+{"check": "preserved invariant: an active in-progress status stays in-progress", "ok": true, "detail": "value='in-progress'", "impl": "product"}
+{"check": "preserved invariant: an absent status stays absent", "ok": true, "detail": "status_key=False", "impl": "product"}

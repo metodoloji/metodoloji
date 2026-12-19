@@ -1,0 +1,6 @@
+{"check": "retiring the hot key clears board hot", "ok": true, "detail": "hot=None", "impl": "product"}
+{"check": "compact_context has no hot or hot_meta after the hot key is retired", "ok": true, "detail": "hot=None hot_meta=None", "impl": "product"}
+{"check": "doctor focus no longer names the retired hot key", "ok": true, "detail": "doctor_focus=None", "impl": "product"}
+{"check": "rebuilding from the event log keeps the retired hot key cleared", "ok": true, "detail": "hot_after_rebuild=None", "impl": "product"}
+{"check": "preserved invariant: retiring a non-hot key leaves the hot key intact", "ok": true, "detail": "hot=story.1-1", "impl": "product"}
+{"check": "preserved invariant: rewriting the retired key with --hot sets focus again", "ok": true, "detail": "hot=story.1-1", "impl": "product"}

@@ -127,6 +127,13 @@ MAX_CONSUMED_SENDERS = 256    # distinct sender names in the folded 'consumed' t
 MAX_OPEN_HANDOFFS = 512       # entries in the folded open-handoff attribution ledger
 MAX_WITNESSES = 512           # code-state anchors (claims share a target's slot)
 MAX_RETIRED = 256             # explicit retirements (oldest retire marker expires)
+# --- typed memory (project-memory skill) --------------------------------------
+# The bounded compact_context() summary lists active (non-retired) keys of
+# these types, newest first, at most MAX_MEMORY_PER_TYPE per type. `direction`
+# is a single fixed key (see _BRIDGE_KEYS); the rest are namespaced slugs.
+MEMORY_TYPES = ("direction", "decision", "procedure", "fix", "idea")
+MAX_MEMORY_PER_TYPE = 5
+MEMORY_PREVIEW_LEN = 120
 
 
 def _bounds_notice(plane: str, used: int, cap: int,
@@ -920,8 +927,10 @@ def _replay_events(paths: dict) -> dict:
 # chain position (write_key stamps them from each stage's run key).
 # (The bridge.last_* entries were ghosts — no reader or writer ever existed —
 # and are removed; re-add a key here only when both sides of its contract ship.)
+# `direction` is the project's declared heading: its reader is the `memory`
+# section compact_context() builds in the same change, so both sides ship.
 _BRIDGE_KEYS = frozenset({
-    "scope", "status",
+    "scope", "status", "direction",
     "methodology.last_experiment", "methodology.last_ir", "methodology.last_sp",
     "methodology.last_story", "methodology.last_qr", "methodology.last_pr"
 })
@@ -1224,7 +1233,11 @@ def write_key(project_root: str, key: str, value, *, type_: str = "note",
         # always wins. A write to the bridge keys themselves never re-stamps.
         opened_status = None
         if hot and event["key"] not in _BRIDGE_KEYS:
-            current = board["keys"].get("status")
+            # A retired status is withdrawn, not a finished claim to correct:
+            # reactivating it here would rewrite it in-progress and drop the
+            # retirement marker (E-333).
+            current = (board["keys"].get("status")
+                       if "status" not in (board.get("retired") or {}) else None)
             current_val = str(current.get("value", "")).strip().lower() \
                 if isinstance(current, dict) else ""
             if current_val in ("complete", "done"):
@@ -1904,6 +1917,34 @@ def record_watcher(project_root: str, watcher: str) -> dict:
     return _mutate(project_root, mut)
 
 # --- context & stats --------------------------------------------------------------------
+def _memory_scope(project_root: str, key: str, board: dict) -> str:
+    """Code Scope inherited from records linked to a typed memory node.
+
+    A memory key is not a record id, so its own witness has no scope matcher;
+    before this, a committed change in the record it cites read UNKNOWN. When
+    the key is linked to a record (E-…, S-…), borrow that record's Code Scope
+    so a later scoped commit marks the memory STALE. Unlinked keys stay
+    UNKNOWN as before (no anchor is not the same as in scope).
+    """
+    nodes: list[str] = []
+    for link in board.get("links") or []:
+        if not isinstance(link, dict):
+            continue
+        a, b = link.get("a"), link.get("b")
+        other = b if a == key else (a if b == key else None)
+        if other and other not in nodes:
+            nodes.append(other)
+    scopes: list[str] = []
+    for node in nodes[:8]:
+        try:
+            sc = fr.record_scope(project_root, node)
+        except Exception:
+            sc = ""
+        if sc and sc not in scopes:
+            scopes.append(sc)
+    return ", ".join(scopes)
+
+
 def compact_context(project_root: str) -> dict:
     """The bounded-context summary hooks inject (never the whole board)."""
     board = read_board(project_root)
@@ -1936,10 +1977,13 @@ def compact_context(project_root: str) -> dict:
     # scope/status even when bootstrap's env snapshot predates a mid-session
     # skill write (see utils board-first ordering).
     focus = {}
+    retired_plane = board.get("retired") or {}
     for k in ("scope", "status", "priority", "focus_story"):  # NEW: Expanded context (PHASE 3 #6)
         entry = board["keys"].get(k)
-        if entry and isinstance(entry, dict) and str(entry.get("value", "")).strip():
-            focus[k] = str(entry.get("value"))[:120]
+        if (k in retired_plane or not (entry and isinstance(entry, dict)
+                and str(entry.get("value", "")).strip())):
+            continue
+        focus[k] = str(entry.get("value"))[:120]
 
     # Methodology chain progress: writing a stage's run key (the close-out
     # contract: `write --key E-001 --value "APPROVED …"`) mirrors
@@ -1956,8 +2000,13 @@ def compact_context(project_root: str) -> dict:
                            ("QR", "methodology.last_qr"),
                            ("PR", "methodology.last_pr")):
             entry = board["keys"].get(key)
-            if not (entry and isinstance(entry, dict)
-                    and str(entry.get("value", "")).strip()):
+            if (key in retired_plane or not (entry and isinstance(entry, dict)
+                    and str(entry.get("value", "")).strip())):
+                continue
+            # A retired run key is a withdrawn claim: the mirror may still
+            # name it, but it is not live relay progress (E-329).
+            cited = fr.key_of(str(entry.get("value", "")))
+            if cited and cited in retired_plane:
                 continue
             # E-187: a run value ends in its gate token; elide at a boundary
             # instead of slicing a verifiable token into an unverifiable stub.
@@ -1966,7 +2015,6 @@ def compact_context(project_root: str) -> dict:
             # cited run key's own witness (write_key stamped it) or its record's
             # commit. Without this the chain-progress sentence repeated history
             # as if it were present tense (F-02/F-03).
-            cited = fr.key_of(str(entry.get("value", "")))
             try:
                 ann = fr.annotate(
                     project_root, cited,
@@ -1977,6 +2025,51 @@ def compact_context(project_root: str) -> dict:
                 "verdict": ann["verdict"], "age_s": ann["age_s"],
                 "reason": ann["reason"], "run_key": ann["run_key"],
                 "label": fr.label(ann["verdict"], ann["age_s"])}
+
+    # Typed memory (project-memory): active (non-retired) decision /
+    # procedure / fix / idea / direction keys, bounded per type. A retired
+    # key keeps its value in board["keys"], so filtering by type alone would
+    # resurrect it; the retired plane is the exclusion. Freshness is derived
+    # from each key's stored witness (never stored as a verdict), and an
+    # unanchored or out-of-scope claim stays UNKNOWN rather than being read
+    # as current.
+    memory: dict[str, list] = {t: [] for t in MEMORY_TYPES}
+    witness_plane = board.get("witness") or {}
+    buckets: dict[str, list] = {t: [] for t in MEMORY_TYPES}
+    for _k, _entry in board["keys"].items():
+        if _k in retired_plane or not isinstance(_entry, dict):
+            continue
+        _type = str(_entry.get("type") or "")
+        if _type not in buckets:
+            continue
+        _val = _entry.get("value")
+        if isinstance(_val, list):
+            _text = f"list[{len(_val)}]"
+        else:
+            _text = str(_val or "").strip()
+        if not _text:
+            continue
+        buckets[_type].append((_entry.get("updated", 0.0), _k, _text))
+    selected: list[tuple[str, str, str, float]] = []
+    for _type in MEMORY_TYPES:
+        rows = sorted(buckets[_type], key=lambda r: r[0], reverse=True)
+        for _upd, _k, _text in rows[:MAX_MEMORY_PER_TYPE]:
+            selected.append((_type, _k, _text, _upd))
+    if selected:
+        with fr.batch():
+            for _type, _k, _text, _upd in selected:
+                item = {"key": _k, "updated": _upd,
+                        "preview": brief_text(_text, MEMORY_PREVIEW_LEN)}
+                try:
+                    ann = fr.annotate(
+                        project_root, _k,
+                        stored=witness_plane.get(_k),
+                        scope=_memory_scope(project_root, _k, board) or None)
+                    item["verdict"] = ann["verdict"]
+                    item["label"] = fr.label(ann["verdict"], ann.get("age_s"))
+                except Exception:
+                    pass
+                memory[_type].append(item)
 
     # NEW: Operator preferences and urgency (PHASE 3 #6)
     tags_list = list(board["tags"])
@@ -1993,6 +2086,7 @@ def compact_context(project_root: str) -> dict:
         "hot_meta": hot_value,
         "hot_canvas": canvas_summary,
         "focus": focus,
+        "memory": memory,
         "methodology": methodology,
         "methodology_freshness": methodology_freshness,
         "priority": priority,  # NEW (PHASE 3 #6)

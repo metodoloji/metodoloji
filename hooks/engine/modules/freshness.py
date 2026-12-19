@@ -1040,7 +1040,8 @@ def _uncommitted_verdict(root: str, scope: str, run_key: str, detail: dict,
 
 
 def classify(root: str, *, commit: str = "", scope: str = "",
-             tree: str = "", run_key: str = "", retired: bool = False) -> tuple[str, dict]:
+             tree: str = "", run_key: str = "", retired: bool = False,
+             tree_scope: str = "") -> tuple[str, dict]:
     """Three-valued freshness of one claim. Never raises.
 
     Returns ``(verdict, detail)``; detail always carries ``reason`` and, when
@@ -1077,9 +1078,17 @@ def classify(root: str, *, commit: str = "", scope: str = "",
     if commit == head_now and tree and tree != "none":
         # Same commit: the only way the code can still have moved is the dirty
         # work tree, and the stored tree digest answers that exactly — but only
-        # against a digest computed the same way. An older record carries the
-        # path-set digest, which cannot speak about content, so it is not
-        # compared; the dirty paths still are.
+        # against a digest computed over the same scope. A typed memory key
+        # stamped with no scope and later linked to a record inherits that
+        # record's Code Scope, so its stored digest covers a different path set
+        # (an unrelated dirty file at write time then read as STALE). Test the
+        # current dirty paths under this scope instead.
+        if (tree_scope and scope_digest_enabled()
+                and tree_scope != (scope_digest(scope) or "none")):
+            return _uncommitted_verdict(root, scope, run_key, detail,
+                                        dirty_files(root) or [])
+        # An older record carries the path-set digest, which cannot speak about
+        # content, so it is not compared; the dirty paths still are.
         now_tree = tree_digest(root, scope)
         if not tree.startswith(f"{TREE_DIGEST_SCHEME}:"):
             return _uncommitted_verdict(root, scope, run_key, detail,
@@ -1182,7 +1191,8 @@ def annotate_many(root: str, run_keys) -> dict[str, dict]:
 
 
 def annotate(root: str, run_key: str, *, stored: dict | None = None,
-             retired: bool = False, now: float | None = None) -> dict:
+             retired: bool = False, now: float | None = None,
+             scope: str | None = None) -> dict:
     """One claim's freshness annotation, once per read operation.
 
     A caller holding a batch gets the batch's answer for the same question; a
@@ -1191,14 +1201,17 @@ def annotate(root: str, run_key: str, *, stored: dict | None = None,
     so it is the one memoised — a caller that supplies its own witness or clock
     is asking a DIFFERENT question and must not be answered from this one (E-289).
     """
-    if _BATCH["depth"] == 0 or stored is not None or now is not None:
-        return _annotate(root, run_key, stored=stored, retired=retired, now=now)
+    if (_BATCH["depth"] == 0 or stored is not None or now is not None
+            or scope is not None):
+        return _annotate(root, run_key, stored=stored, retired=retired,
+                         now=now, scope=scope)
     return _cached(_ANNOTATION_CACHE, (str(root), str(run_key), bool(retired)),
                    lambda: _annotate(root, run_key, retired=retired))
 
 
 def _annotate(root: str, run_key: str, *, stored: dict | None = None,
-              retired: bool = False, now: float | None = None) -> dict:
+              retired: bool = False, now: float | None = None,
+              scope: str | None = None) -> dict:
     """Freshness annotation for one claim, keyed to its own record.
 
     The anchor is the DECISION's code state, not the moment the signal was
@@ -1229,9 +1242,12 @@ def _annotate(root: str, run_key: str, *, stored: dict | None = None,
     tree = str((stored or {}).get("tree", ""))
     # The record's own (token-bound) Code Scope is the matcher; a stored
     # witness only carries a digest of it, never the globs themselves.
-    scope = record_scope(root, run_key)
+    # A caller (e.g. typed memory linked to a record) may supply the scope
+    # explicitly; otherwise the run key's own record is the anchor.
+    scope = scope if scope else record_scope(root, run_key)
     verdict, detail = classify(root, commit=commit, scope=scope, tree=tree,
-                               run_key=run_key, retired=retired)
+                               run_key=run_key, retired=retired,
+                               tree_scope=str((stored or {}).get("scope") or ""))
     ts = (stored or {}).get("ts") or (derived or {}).get("ts") or 0.0
     try:
         age_s = max(0.0, ref - float(ts)) if float(ts) else None

@@ -28,6 +28,7 @@ Method,generate-project-context,Generate Project Context,GPC,Scan existing codeb
 Method,quick-dev,Quick Dev,QQ,Unified intent-in code-out workflow: clarify plan implement review and present.,,,anytime,,,false,implementation_artifacts,spec and project implementation
 Method,correct-course,Correct Course,CC,Navigate significant changes. May recommend start over update PRD redo architecture sprint planning or correct epics and stories.,,,anytime,,,false,planning_artifacts,change proposal
 Method,workflow,Declared Workflow,WF,Author a workflow from an intent and drive it stage by stage; the kernel computes each next stage from recorded evidence.,,,anytime,research-experiment,,false,{project-root}/.metodoloji/workflow,workflow spec and run state
+Method,project-memory,Project Memory,MEM,"Record and recall typed project memory on the blackboard — decisions, procedures, proven fixes, ideas, and the declared direction.",,,anytime,,,false,,typed memory keys on the blackboard
 Core,_meta,,,,,,,,,false,,
 Core,brainstorming,Brainstorming,BSP,Use early in ideation or when stuck generating ideas.,,,anytime,,,false,{output_folder}/brainstorming,brainstorming session
 Core,party-mode,Party Mode,PM,Orchestrate multi-agent discussions when you need multiple perspectives or want agents to collaborate.,,,anytime,,,false,,

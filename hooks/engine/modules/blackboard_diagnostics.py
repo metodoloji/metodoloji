@@ -8,6 +8,33 @@ from .utils import brief_text
 
 # --- doctor (one-glance diagnostic) ---------------------------------------------------
 _DOCTOR_CAP_WARN_PCT = 90  # warn when a plane is this close to its cap
+_DIRECTION_STALE_DAYS = 30  # a declared project direction older than this is stale
+
+
+def _linked_within(links: list, node: str, target: str, max_hops: int = 2) -> bool:
+    """True when `target` is reachable from `node` in the undirected link graph
+    within `max_hops` hops (bounded walk; never raises)."""
+    if not node or not target:
+        return False
+    seen = {node}
+    frontier = {node}
+    for _ in range(max_hops):
+        nxt = set()
+        for link in links or []:
+            if not isinstance(link, dict):
+                continue
+            a, b = link.get("a"), link.get("b")
+            if a in frontier and b and b not in seen:
+                nxt.add(b)
+            if b in frontier and a and a not in seen:
+                nxt.add(a)
+        if target in nxt:
+            return True
+        if not nxt:
+            return False
+        seen.update(nxt)
+        frontier = nxt
+    return False
 
 #: A run key named by date rather than by record number (`IR-2026-12-02`). The
 #: relay uses both spellings; only the record-number form names a file.
@@ -306,8 +333,13 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
     # reported.
     from . import state as _state
     from .utils import plugin_script_cmd as _plugin_cmd
+    retired_plane = board.get("retired") or {}
     record_orphans = []
     for _key in sorted(board["keys"]):
+        # A retired key keeps its value for provenance but is not live state;
+        # warning on it would ask the operator to drop what was already withdrawn (E-329).
+        if _key in retired_plane:
+            continue
         _id = _state.record_id_of_stem(_key)
         if not _id or _id in record_claims:
             continue
@@ -463,7 +495,8 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
     # write_key now corrects exactly this on the hot write, so the warning
     # catches boards written before that (or by a hand-edited event log).
     # An unset status is no claim at all — never warn on it.
-    bridge_entry = board["keys"].get("status")
+    bridge_entry = (board["keys"].get("status")
+                    if "status" not in retired_plane else None)
     bridge_status = str(bridge_entry.get("value", "")).strip() \
         if isinstance(bridge_entry, dict) else ""
     focus_stale = bool(board.get("hot")) and bridge_status.lower() in (
@@ -486,6 +519,51 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
             f"board tagged 'blocked' — run '{_hot_name}' is stalled; "
             f"clear with `untag --tag blocked` once it moves"
         )
+
+    # Direction liveness (typed memory): a declared `direction` is the project's
+    # heading. When a live run is hot but the link graph does not connect it to
+    # the direction, the board may be drifting; report it informationally
+    # (never part of the health verdict). A stale direction is an operator
+    # action — confirm or refresh it — so that one warns like focus_stale.
+    direction_entry = board["keys"].get("direction")
+    direction_info = {"present": False, "updated": None, "age_days": None,
+                      "linked_to_hot": None, "status": "ok"}
+    direction_drift = False
+    # A retired key keeps its value on the board for provenance, but retirement
+    # withdraws the claim: do not ask the operator to refresh or retire it again.
+    if (isinstance(direction_entry, dict)
+            and "direction" not in (board.get("retired") or {})
+            and str(direction_entry.get("value", "")).strip()):
+        _dupdated = float(direction_entry.get("updated") or 0.0)
+        _dage = max(0.0, time.time() - _dupdated) if _dupdated else 0.0
+        _dage_days = _dage / 86400.0
+        _hot = board.get("hot")
+        _dlinked = True
+        if _hot and _hot != "direction":
+            _dlinked = _linked_within(board.get("links") or [], _hot, "direction")
+        direction_info = {
+            "present": True, "updated": _dupdated,
+            "age_days": round(_dage_days, 1),
+            "linked_to_hot": _dlinked if (_hot and _hot != "direction") else None,
+            "status": "ok",
+        }
+        _dir_warnings: list = []
+        if _dupdated and _dage_days > _DIRECTION_STALE_DAYS:
+            direction_info["status"] = "warn"
+            warnings.append(
+                f"direction set but not updated for {int(_dage_days)}d "
+                f"(>{_DIRECTION_STALE_DAYS}d) — confirm it still holds; "
+                f"refresh with `write --key direction --value \"…\" "
+                f"--type direction` or retire it")
+        if _hot and _hot != "direction" and not _dlinked:
+            direction_drift = True
+            if direction_info["status"] != "warn":
+                direction_info["status"] = "info"
+            _dir_warnings.append(
+                f"direction drift: hot key '{_hot}' is not linked to "
+                f"'direction' — link it (`link --a {_hot} --b direction "
+                f"--relation informs`) or update direction")
+        chain_warnings.extend(_dir_warnings)
 
     # Graph orphans (blackboard full-integration, informational only): a link
     # endpoint with no key or canvas on the board. A forward edge legitimately
@@ -518,10 +596,16 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
                        ("QR", "methodology.last_qr"),
                        ("PR", "methodology.last_pr")):
         entry = board["keys"].get(key)
-        if entry and isinstance(entry, dict) and str(entry.get("value", "")).strip():
-            # E-187: same boundary-safe bound as compact_context — a gate token
-            # is quoted whole or not at all.
-            methodology[stage] = brief_text(entry.get("value"), 80)
+        if (key in retired_plane or not (entry and isinstance(entry, dict)
+                and str(entry.get("value", "")).strip())):
+            continue
+        # The mirror names a run key; a retired run is no longer live progress.
+        _cited = fr.key_of(str(entry.get("value", "")))
+        if _cited and _cited in retired_plane:
+            continue
+        # E-187: same boundary-safe bound as compact_context — a gate token
+        # is quoted whole or not at all.
+        methodology[stage] = brief_text(entry.get("value"), 80)
 
     # Freshness plane (E-053): the DERIVED verdict of every waiting claim, plus
     # the claims explicitly withdrawn. Informational by itself — a signal whose
@@ -580,6 +664,7 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
         "focus": {"hot": board.get("hot"), "hot_canvas": board.get("hot_canvas"),
                   "bridge_status": bridge_status,
                   "status": "warn" if focus_stale else "ok"},
+        "direction": direction_info,
         "drift": drift,
         "residue": {"tmp_files": tmp_files,
                     "status": "ok" if not tmp_files else "warn"},
