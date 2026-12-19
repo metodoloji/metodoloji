@@ -93,11 +93,12 @@ scope_digest = true       # true | false (false = commit-only classification)
 unknown_policy = "warn"   # "warn" | "silent" | "deny"
 max_digest_files = 2000   # bounded: above this the answer is UNKNOWN, not a guess
 
-# Jev — optional semantic review (docs/JEV.md). OFF by default: enabling it
-# sends artifact text to api.typesafe.ai. This block is a template; the
-# effective consent lives in {project-root}/docs/config.toml, the layer the
-# target project owns. `egress` defaults to "off", so uncommenting `enabled`
-# alone still sends nothing.
+# Jev — opt-in advisory semantic review (docs/JEV.md). OFF by default: enabling
+# it sends artifact text to api.typesafe.ai. Once a project lists a surface,
+# that surface's call site is required (an advisory answer, never a gate).
+# This block is a template; the effective consent lives in
+# {project-root}/docs/config.toml, the layer the target project owns.
+# `egress` defaults to "off", so uncommenting `enabled` alone still sends nothing.
 #
 # [jev]
 # enabled = false

@@ -147,10 +147,12 @@ key is removed. The key and budget checks apply on a miss, before the POST.
 `config.toml` gets a commented block, not a live policy:
 
 ```toml
-# [jev] — optional semantic review (see docs/JEV.md). Off by default: it sends
-# artifact text to api.typesafe.ai. A PROJECT enables it in {project-root}/docs/config.toml.
-# The values below are the recommended pair when a project opts in; an
-# uncomment of `enabled` alone still sends nothing because the default egress is "off".
+# [jev] — opt-in advisory semantic review (see docs/JEV.md). Off by default:
+# it sends artifact text to api.typesafe.ai. A PROJECT enables it in
+# {project-root}/docs/config.toml; once a project lists a surface, its call site is required
+# (advisory, never a gate). The values below are the recommended pair when a
+# project opts in; an uncomment of `enabled` alone still sends nothing because
+# the default egress is "off".
 # [jev]
 # enabled = false
 # surfaces = ["record-preflight"]
@@ -1160,7 +1162,7 @@ all six classes.
 | `skills/code-review/steps/step-03-triage.md` | new rule 4b, second reader |
 | `skills/code-review/steps/step-04-present.md` | second-reader line in the per-layer report |
 | `templates/_template_QR.md`, `docs/development/_template_QR.md`, `docs/quality/_template_QR.md` | optional `## Semantic Review` section (keep copies byte-identical) |
-| `README.md` | section distinguishing offline checks from the optional tool |
+| `README.md` | section distinguishing offline checks from the opt-in advisory tool whose listed call sites are required |
 | `SECURITY.md` | egress and key-handling subsection |
 | `docs/JEV.md` | operator guide (setup, cost, privacy, commands, troubleshooting) |
 

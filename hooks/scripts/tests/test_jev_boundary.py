@@ -127,3 +127,11 @@ def test_active_contract_docs_do_not_call_sites_optional():
     assert "optional pre-flight subsection" not in plan.lower()
     assert "makes the call required when the surface is active" in \
         " ".join(plan.lower().split())
+    for rel, text in (("config.toml", (PLUGIN / "config.toml").read_text(encoding="utf-8")),
+                      ("docs/config.toml", (PLUGIN / "docs" / "config.toml").read_text(encoding="utf-8"))):
+        lowered = text.lower()
+        assert "optional semantic review" not in lowered, f"{rel}: still optional"
+        assert "call site is required" in lowered, f"{rel}: missing required call site"
+    assert "optional semantic review" not in plan.lower()
+    assert "optional tool" not in plan.lower()
+    assert "whose listed call sites are required" in plan.lower()

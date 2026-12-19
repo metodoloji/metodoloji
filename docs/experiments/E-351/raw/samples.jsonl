@@ -1,0 +1,7 @@
+{"check": "config.toml default block keeps opt-in advisory wording and states the required call site", "ok": true, "detail": "config block aligned", "impl": "product"}
+{"check": "docs/config.toml default block keeps opt-in advisory wording and states the required call site", "ok": true, "detail": "config block aligned", "impl": "product"}
+{"check": "implementation plan default block comment matches the active-call contract", "ok": true, "detail": "plan config block aligned", "impl": "product"}
+{"check": "implementation plan file table no longer calls the tool optional", "ok": true, "detail": "plan README row aligned", "impl": "product"}
+{"check": "guide, README and plan still agree the listed surface's call site is required", "ok": true, "detail": "guide/README/plan coherent", "impl": "product"}
+{"check": "boundary tests pin the stale config and plan phrases", "ok": true, "detail": "boundary guard extended", "impl": "product"}
+{"check": "preserved invariant: default configs still parse and keep Jev off by default", "ok": true, "detail": "configs parse with Jev disabled", "impl": "product"}
