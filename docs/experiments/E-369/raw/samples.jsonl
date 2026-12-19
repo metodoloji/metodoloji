@@ -1,0 +1,8 @@
+{"check": "retiring a channel removes a subscription targeting it from the board subscription plane", "ok": true, "detail": "subs=0", "impl": "product"}
+{"check": "stats and compact_context count no subscription after the channel retire", "ok": true, "detail": "stats=0 ctx=0", "impl": "product"}
+{"check": "rebuild from the event log after the channel retire keeps the subscription withdrawn", "ok": true, "detail": "rebuilt subs=0", "impl": "product"}
+{"check": "retiring a channel removes every subscription targeting it", "ok": true, "detail": "subs=0", "impl": "product"}
+{"check": "preserved invariant: retiring a key or canvas keeps unrelated live subscriptions", "ok": true, "detail": "subs=1", "impl": "product"}
+{"check": "preserved invariant: an active channel subscription still routes its alert", "ok": true, "detail": "alerts=1", "impl": "product"}
+{"check": "preserved invariant: subscribe on an active channel still creates a watch and routes", "ok": true, "detail": "ok=True subs=2", "impl": "product"}
+{"check": "preserved invariant: retiring one channel leaves subscriptions on another channel intact", "ok": true, "detail": "subs=['other']", "impl": "product"}

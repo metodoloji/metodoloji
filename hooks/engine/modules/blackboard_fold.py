@@ -25,6 +25,21 @@ def _drop_alert_metadata(board: dict, alert_ids) -> None:
             witness.pop(aid, None)
 
 
+def _withdraw_channel_subscriptions(board: dict, target: str) -> None:
+    """Remove subscriptions that deliver to a retired channel (E-369).
+
+    A retired channel can never deliver (E-356), so a watch targeting it is a
+    dead entry that would otherwise consume the subscription cap and be counted
+    as live.
+    """
+    subs = board.get("subscriptions")
+    if not isinstance(subs, list) or not target:
+        return
+    board["subscriptions"] = [
+        s for s in subs if s.get("channel", "session") != target
+    ]
+
+
 def _reassert_key(board: dict, key: str) -> None:
     """A mutating write to *key* clears its retirement marker (E-350)."""
     if key and isinstance(board.get("retired"), dict):
@@ -482,6 +497,7 @@ def _apply_event(board: dict, ev: dict) -> None:
         target = str(ev.get("target", ""))[:200]
         if target:
             _withdraw_open_handoff(board, target)
+            _withdraw_channel_subscriptions(board, target)
             board["retired"][target] = {
                 "reason": str(ev.get("reason", ""))[:_bb.MAX_ALERT_TEXT],
                 "ts": float(ev.get("ts", 0.0) or 0.0),
