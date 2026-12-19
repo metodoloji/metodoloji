@@ -1,0 +1,5 @@
+{"check": "a link to a retired target is refused", "ok": true, "detail": "ok=False links=[] error=\"endpoint 'decision.old' is retired\"", "impl": "product"}
+{"check": "a link from a retired source is refused", "ok": true, "detail": "ok=False links=[] error=\"endpoint 'decision.old' is retired\"", "impl": "product"}
+{"check": "preserved invariant: a refusal adds no link", "ok": true, "detail": "ok=False links=[] error=\"endpoint 'decision.old' is retired\"", "impl": "product"}
+{"check": "preserved invariant: a link between active nodes still works", "ok": true, "detail": "ok=True links=[{'a': 'decision.live', 'b': 'decision.other', 'relation': 'related', 'ts': 1797680318.0937378}] error=None", "impl": "product"}
+{"check": "preserved invariant: a forward link to a not-yet-written node still works", "ok": true, "detail": "ok=True links=[{'a': 'decision.live', 'b': 'story.forward', 'relation': 'related', 'ts': 1797680318.1060276}] error=None", "impl": "product"}

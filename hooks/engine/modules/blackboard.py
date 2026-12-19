@@ -1387,6 +1387,14 @@ def list_remove(project_root: str, key: str, *, item: str | None = None,
     return _mutate(project_root, mut)
 
 # --- graph links -------------------------------------------------------------------
+def _link_retired_endpoint(board: dict, a: str, b: str) -> str | None:
+    retired = board.get("retired") or {}
+    for end in (a, b):
+        if end in retired:
+            return end
+    return None
+
+
 def link(project_root: str, a: str, b: str, relation: str = "related") -> dict:
     """Connect two nodes (key or canvas names) with a directed relation."""
     a, b = str(a).strip()[:200], str(b).strip()[:200]
@@ -1396,6 +1404,10 @@ def link(project_root: str, a: str, b: str, relation: str = "related") -> dict:
              "relation": str(relation).strip()[:50] or "related", "ts": time.time()}
 
     def mut(board):
+        retired_end = _link_retired_endpoint(board, a, b)
+        if retired_end:
+            return board, {"ok": False,
+                           "error": f"endpoint '{retired_end}' is retired"}
         paths = board_paths(project_root)
         _append_event(paths, event)
         _apply_event(board, event)

@@ -239,6 +239,15 @@ def test_doctor_warns_on_blocked_tag(root):
     assert bb.doctor(root)["verdict"] == "HEALTHY"
 
 
+def test_link_refuses_retired_endpoint(root):
+    bb.write_key(root, "decision.live", "live", type_="decision")
+    bb.write_key(root, "decision.old", "old", type_="decision")
+    bb.retire(root, "decision.old", reason="superseded")
+    ack = bb.link(root, "decision.live", "decision.old")
+    assert ack["ok"] is False
+    assert bb.read_board(root)["links"] == []
+
+
 def test_neighbors_hide_retired_keys(root):
     bb.write_key(root, "decision.live", "live", type_="decision")
     bb.write_key(root, "decision.old", "old", type_="decision")
