@@ -970,6 +970,10 @@ def _route_alerts(paths: dict, board: dict, match: str, kind: str, text: str) ->
         if not hit:
             continue
         channel = sub.get("channel", "session")
+        if not _alert_channel_allowed(board, channel):
+            # A retired channel is withdrawn: routing there would create an
+            # alert every reader hides (E-356).
+            continue
         if any(al.get("channel") == channel and al.get("kind") == kind
                and al.get("text") == text for al in board["alerts"]):
             continue
@@ -1638,6 +1642,12 @@ def subscribe(project_root: str, watcher: str, pattern: str, *,
         return {"ok": False, "error": "subscribe needs --watcher and --pattern"}
 
     def mut(board):
+        if not _alert_channel_allowed(board, event["channel"]):
+            # A retired channel is withdrawn: a watch on it could never
+            # deliver (E-356).
+            return board, {"ok": False, "retired": True,
+                           "channel": event["channel"],
+                           "error": f"channel '{event['channel']}' is retired"}
         # E-113: the fold expires the oldest watch when a NEW triple enters a
         # full plane, so the eviction is only visible by asking before the
         # apply — afterwards the plane is already back at the cap.

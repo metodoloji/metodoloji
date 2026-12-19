@@ -1,0 +1,8 @@
+{"check": "subscribe to a retired channel is refused", "ok": true, "detail": "ack={'ok': False, 'retired': True, 'channel': 'stop', 'error': \"channel 'stop' is retired\"}", "impl": "product"}
+{"check": "a refused subscribe adds no subscription", "ok": true, "detail": "subs=0", "impl": "product"}
+{"check": "a matching write after the subscription channel is retired adds no alert", "ok": true, "detail": "alerts=0", "impl": "product"}
+{"check": "a matching link on a retired subscription channel adds no alert", "ok": true, "detail": "alerts=0", "impl": "product"}
+{"check": "preserved invariant: subscribe to an active channel still routes one alert on a matching write", "ok": true, "detail": "alerts=1 pending=1", "impl": "product"}
+{"check": "preserved invariant: a repeat subscribe on an active channel still reports created false", "ok": true, "detail": "first=True second=False", "impl": "product"}
+{"check": "preserved invariant: unsubscribe still removes a subscription on a retired channel", "ok": true, "detail": "removed=1 remaining=0", "impl": "product"}
+{"check": "preserved invariant: an unrelated retired key does not block subscribing to an active channel", "ok": true, "detail": "ack={'ok': True, 'watcher': 'w', 'pattern': 'notes*', 'channel': 'stop', 'created': True}", "impl": "product"}
