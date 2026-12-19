@@ -1505,10 +1505,11 @@ def _audit_terminal(tmp_path, monkeypatch, command, output):
 def test_audit_recalls_proven_fix_before_hardcoded_hint(tmp_path, monkeypatch):
     from modules import blackboard as bb
     from modules import freshness as fr
-    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True,
+                   stdin=subprocess.DEVNULL)
     subprocess.run(["git", "-C", str(tmp_path), "-c", "user.email=t@example.invalid",
                     "-c", "user.name=t", "commit", "--allow-empty", "-qm", "baseline"],
-                   check=True)
+                   check=True, stdin=subprocess.DEVNULL)
     fr.reset_cache()
     bb.write_key(str(tmp_path), "fix.port_in_use",
                  "Kill the process on :3000, then restart",

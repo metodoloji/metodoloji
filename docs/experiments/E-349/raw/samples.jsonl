@@ -1,0 +1,8 @@
+{"check": "consistency checker reports no spawn without explicit stdin", "ok": true, "detail": "reported=None", "impl": "product"}
+{"check": "hooks/engine/tests/test_audit.py has no bare subprocess spawn", "ok": true, "detail": "bare=0", "impl": "product"}
+{"check": "scripts/tests/test_alert_removal_metadata.py has no bare subprocess spawn", "ok": true, "detail": "bare=0", "impl": "product"}
+{"check": "scripts/tests/test_cli_read_freshness_planes.py has no bare subprocess spawn", "ok": true, "detail": "bare=0", "impl": "product"}
+{"check": "scripts/tests/test_eviction_freshness_cleanup.py has no bare subprocess spawn", "ok": true, "detail": "bare=0", "impl": "product"}
+{"check": "scripts/tests/test_forget_retired_markers.py has no bare subprocess spawn", "ok": true, "detail": "bare=0", "impl": "product"}
+{"check": "checker still flags bare and hidden spawns and accepts stdin/input", "ok": true, "detail": "checker not weakened", "impl": "product"}
+{"check": "scan still covers hooks, scripts and skills over a non-empty set", "ok": true, "detail": "roots=('hooks', 'scripts', 'skills') scanned=256", "impl": "product"}

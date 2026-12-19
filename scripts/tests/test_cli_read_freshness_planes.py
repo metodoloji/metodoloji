@@ -40,11 +40,14 @@ def _read_full(root):
 def test_full_read_exposes_retired_and_witness(tmp_path):
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "a.py").write_text("# a\n", encoding="utf-8")
-    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
-    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True,
+                   stdin=subprocess.DEVNULL)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True,
+                   stdin=subprocess.DEVNULL)
     subprocess.run(
         ["git", "-C", str(tmp_path), "-c", "user.email=t@e.invalid",
-         "-c", "user.name=t", "commit", "-q", "-m", "base"], check=True)
+         "-c", "user.name=t", "commit", "-q", "-m", "base"], check=True,
+        stdin=subprocess.DEVNULL)
     bb.write_key(str(tmp_path), "decision.old", "old", type_="decision")
     bb.retire(str(tmp_path), "decision.old", reason="superseded")
     out = _read_full(tmp_path)
