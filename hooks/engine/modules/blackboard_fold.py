@@ -236,6 +236,9 @@ def _apply_event(board: dict, ev: dict) -> None:
                     and (unlink_relation is None or l["relation"] == unlink_relation))]
     elif kind == "canvas_create":
         name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
+        # A mutating canvas write re-asserts a retired canvas, like a key
+        # write (E-350/E-362), before the focus guard reads its marker.
+        _reassert_key(board, name)
         if name and name not in board["canvases"]:
             board["canvases"][name] = {
                 "grid": ev.get("grid"), "cells": {}, "watch": [], "updated": ev.get("ts", 0.0)}
@@ -243,10 +246,12 @@ def _apply_event(board: dict, ev: dict) -> None:
                 board["hot_canvas"] = name
             _bb._cap_canvases(board)
     elif kind == "canvas_cell":
-        cv = board["canvases"].get(str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME])
+        name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
+        cv = board["canvases"].get(name)
         if cv is not None:
             cell = str(ev.get("cell", ""))[:_bb.MAX_CELL_ID]
             if cell:
+                _reassert_key(board, name)
                 cv["cells"][cell] = {
                     "content": str(ev.get("content", ""))[:_bb.MAX_CELL_LEN],
                     "kind": str(ev.get("kind", "note"))[:20],

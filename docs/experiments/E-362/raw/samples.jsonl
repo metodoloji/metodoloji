@@ -1,0 +1,8 @@
+{"check": "canvas_create on a retired canvas clears its retirement marker", "ok": true, "detail": "retired=False", "impl": "product"}
+{"check": "canvas_create on a retired canvas makes it focusable via canvas_focus", "ok": true, "detail": "hot='m'", "impl": "product"}
+{"check": "rebuild from the event log after that re-assertion keeps focus and clears the marker", "ok": true, "detail": "retired=False", "impl": "product"}
+{"check": "canvas_set on a retired canvas clears its retirement marker and keeps the cell", "ok": true, "detail": "retired=False", "impl": "product"}
+{"check": "canvas_set on a retired canvas allows a later focus", "ok": true, "detail": "hot='m'", "impl": "product"}
+{"check": "preserved invariant: canvas_set on an active canvas keeps the cell and stays unretired", "ok": true, "detail": "active cell kept", "impl": "product"}
+{"check": "preserved invariant: canvas_create on an active canvas does not retire it", "ok": true, "detail": "active created", "impl": "product"}
+{"check": "preserved invariant: an untouched retired canvas stays retired and unfocused", "ok": true, "detail": "untouched retired stays retired", "impl": "product"}
