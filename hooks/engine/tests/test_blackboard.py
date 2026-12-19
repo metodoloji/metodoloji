@@ -593,6 +593,19 @@ def test_consume_drops_alert_freshness_metadata():
     assert "a1" not in board["retired"]
 
 
+def test_memory_scope_nodes_follow_live_links_and_skip_retired():
+    board = bb._empty_board()
+    board["links"] = [
+        {"a": "fix.x", "b": "decision.y", "relation": "informs"},
+        {"a": "decision.y", "b": "E-900", "relation": "informs"},
+        {"a": "fix.x", "b": "decision.old", "relation": "informs"},
+        {"a": "decision.old", "b": "E-901", "relation": "informs"},
+    ]
+    board["retired"]["decision.old"] = {"reason": "done", "ts": 1.0}
+    nodes = bb._memory_scope_nodes(board, "fix.x")
+    assert nodes == ["decision.y", "E-900"]
+
+
 def test_cap_eviction_drops_evicted_freshness_metadata(monkeypatch):
     board = bb._empty_board()
     for key, ts in (("a", 1.0), ("b", 2.0), ("c", 3.0)):

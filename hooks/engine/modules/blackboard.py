@@ -1941,23 +1941,46 @@ def record_watcher(project_root: str, watcher: str) -> dict:
     return _mutate(project_root, mut)
 
 # --- context & stats --------------------------------------------------------------------
+def _memory_scope_nodes(board: dict, key: str) -> list[str]:
+    """Bounded link closure around a memory key, skipping retired nodes (E-346)."""
+    retired = board.get("retired") or {}
+    if key in retired:
+        return []
+    links = [l for l in (board.get("links") or []) if isinstance(l, dict)]
+    nodes: list[str] = []
+    seen = {key}
+    frontier = [key]
+    for _hop in range(3):
+        nxt: list[str] = []
+        for current in frontier:
+            for link in links:
+                a, b = link.get("a"), link.get("b")
+                other = b if a == current else (a if b == current else None)
+                if (not other or other in seen or other in retired):
+                    continue
+                seen.add(other)
+                nodes.append(other)
+                nxt.append(other)
+                if len(nodes) >= 8:
+                    return nodes
+        frontier = nxt
+        if not frontier:
+            break
+    return nodes
+
+
 def _memory_scope(project_root: str, key: str, board: dict) -> str:
     """Code Scope inherited from records linked to a typed memory node.
 
     A memory key is not a record id, so its own witness has no scope matcher;
     before this, a committed change in the record it cites read UNKNOWN. When
     the key is linked to a record (E-…, S-…), borrow that record's Code Scope
-    so a later scoped commit marks the memory STALE. Unlinked keys stay
+    so a later scoped commit marks the memory STALE. A link through another
+    live memory node also carries the record scope (fix -> decision -> E-…),
+    within a bounded hop limit; retired nodes are ignored. Unlinked keys stay
     UNKNOWN as before (no anchor is not the same as in scope).
     """
-    nodes: list[str] = []
-    for link in board.get("links") or []:
-        if not isinstance(link, dict):
-            continue
-        a, b = link.get("a"), link.get("b")
-        other = b if a == key else (a if b == key else None)
-        if other and other not in nodes:
-            nodes.append(other)
+    nodes = _memory_scope_nodes(board, key)
     scopes: list[str] = []
     for node in nodes[:8]:
         try:

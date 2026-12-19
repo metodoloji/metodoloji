@@ -1,0 +1,5 @@
+{"check": "a direct linked record still supplies its scope", "ok": true, "detail": "verdict='CURRENT' expected='CURRENT'", "impl": "product"}
+{"check": "a memory key linked through one live memory node inherits the record scope", "ok": true, "detail": "verdict='CURRENT' expected='CURRENT'", "impl": "product"}
+{"check": "a memory key linked through two live memory nodes inherits the record scope", "ok": true, "detail": "verdict='CURRENT' expected='CURRENT'", "impl": "product"}
+{"check": "a retired intermediary supplies no scope", "ok": true, "detail": "verdict='STALE' expected='STALE'", "impl": "product"}
+{"check": "preserved invariant: an in-scope commit marks a transitive key STALE", "ok": true, "detail": "verdict='STALE' expected='STALE'", "impl": "product"}
