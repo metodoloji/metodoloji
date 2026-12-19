@@ -37,6 +37,12 @@ def _apply_event(board: dict, ev: dict) -> None:
         _fkey = str(ev.get("key", ""))[:200]
         if _fkey:
             board["keys"].pop(_fkey, None)
+            # Forget drops the key's freshness metadata too: a marker or
+            # witness for a key that no longer exists is a ghost (E-339).
+            if isinstance(board.get("retired"), dict):
+                board["retired"].pop(_fkey, None)
+            if isinstance(board.get("witness"), dict):
+                board["witness"].pop(_fkey, None)
     elif kind == "tool":
         # Audit tool-touch stamp (event-sourced): replay folds last_tool.*
         # back after a snapshot rebuild — no drift, unlike the old

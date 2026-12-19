@@ -1,0 +1,5 @@
+{"check": "a full board read includes the retired marker for a retired key", "ok": true, "detail": "retired={'decision.old': {'reason': 'superseded', 'ts': 1797677496.3282154}}", "impl": "product"}
+{"check": "a full board read includes the witness anchor for a witnessed key", "ok": true, "detail": "witness={'decision.old': {'commit': '4912a085bbef6e84d881e8e1201f282853c431c7', 'tree': 't2:e3b0c44298fc1c14', 'scope': 'none', 'ts': 1797677496.4156477}}", "impl": "product"}
+{"check": "preserved invariant: the stored key value is still returned", "ok": true, "detail": "value='old'", "impl": "product"}
+{"check": "preserved invariant: active keys and hot focus are still returned", "ok": true, "detail": "hot='story.1-1' live='live'", "impl": "product"}
+{"check": "preserved invariant: the other board planes are still returned", "ok": true, "detail": "planes=alerts,contributions,links,tags,watchers", "impl": "product"}

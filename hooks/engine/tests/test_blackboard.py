@@ -571,6 +571,25 @@ def test_cli_full_lifecycle(tmp_path):
     assert json.loads(r.stdout)["keys"] == 1
 
 
+def test_forget_removes_retired_marker_and_witness(root):
+    bb.write_key(root, "decision.old", "old", type_="decision")
+    bb.retire(root, "decision.old", reason="done")
+    bb.forget_key(root, "decision.old")
+    board = bb.read_board(root)
+    assert "decision.old" not in board["keys"]
+    assert "decision.old" not in board["retired"]
+    assert "decision.old" not in board["witness"]
+
+
+def test_cli_full_read_exposes_retired_and_witness(tmp_path):
+    bb.write_key(str(tmp_path), "decision.old", "old", type_="decision")
+    bb.retire(str(tmp_path), "decision.old", reason="superseded")
+    r = _run_cli(str(tmp_path), "read")
+    out = json.loads(r.stdout)
+    assert out["retired"]["decision.old"]["reason"] == "superseded"
+    assert "witness" in out
+
+
 def test_cli_read_retired_key_is_withdrawn(tmp_path):
     bb.write_key(str(tmp_path), "decision.old", "old", type_="decision")
     bb.retire(str(tmp_path), "decision.old", reason="superseded")

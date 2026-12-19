@@ -116,7 +116,9 @@ def cmd_read(args) -> int:
            "keys": board["keys"], "tags": board["tags"],
            "contributions": board["contributions"], "links": board["links"],
            "canvases": board["canvases"], "subscriptions": board["subscriptions"],
-           "alerts": board["alerts"], "watchers": board["watchers"]})
+           "alerts": board["alerts"], "watchers": board["watchers"],
+           "witness": board.get("witness") or {},
+           "retired": board.get("retired") or {}})
     return 0
 
 

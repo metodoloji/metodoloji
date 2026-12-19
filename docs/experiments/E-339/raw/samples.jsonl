@@ -1,0 +1,6 @@
+{"check": "forgetting a retired key removes its retired marker", "ok": true, "detail": "retired=[]", "impl": "product"}
+{"check": "forgetting a key removes its witness anchor", "ok": true, "detail": "witness=[]", "impl": "product"}
+{"check": "retired_map has no entry for the forgotten key", "ok": true, "detail": "retired_map=[]", "impl": "product"}
+{"check": "preserved invariant: forgetting still removes the key", "ok": true, "detail": "keys=[]", "impl": "product"}
+{"check": "preserved invariant: the other key's marker and witness remain", "ok": true, "detail": "keys=['decision.keep'] witness=['decision.keep']", "impl": "product"}
+{"check": "preserved invariant: forgetting an active key leaves no stale metadata", "ok": true, "detail": "keys=[] retired=[] witness=[]", "impl": "product"}
