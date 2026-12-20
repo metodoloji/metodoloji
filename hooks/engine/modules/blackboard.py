@@ -1865,39 +1865,59 @@ def unsubscribe(project_root: str, watcher: str, pattern: str, *,
 
     return _mutate(project_root, mut)
 
+def _normalized_channel(value) -> str:
+    """Normalize an alert channel like post_alert stores it (E-398)."""
+    return str(value).strip()[:MAX_CHANNEL_LEN] or "session"
+
+
+def _optional_channel_filter(value) -> str:
+    """Normalize an optional alert-channel filter; blank means all (E-398)."""
+    if _optional_blank(value):
+        return ""
+    return str(value).strip()[:MAX_CHANNEL_LEN]
+
+
 def pending_alerts(project_root: str, channel: str | None = None) -> list:
     """Read-only: live alerts awaiting a channel (all channels when None).
 
     A retired alert is withdrawn, not waiting (E-353): the same predicate
     replace_handoff uses (alert id, channel or cited key in the retired
     plane) filters the shared read used by the CLI and the session edges.
+    A provided channel is normalized like post_alert stores it, so a padded
+    channel matches its trimmed spelling and a blank/whitespace-only filter
+    acts like the omitted filter (E-398).
     """
     board = read_board(project_root)
     markers = board.get("retired") or {}
     from .blackboard_handoff import _alert_retired
     alerts = [a for a in board["alerts"]
               if not _alert_retired(a, str(a.get("channel", "")), markers)]
-    if channel:
-        return [a for a in alerts if a["channel"] == channel]
+    wanted = _optional_channel_filter(channel)
+    if wanted:
+        return [a for a in alerts if a["channel"] == wanted]
     return list(alerts)
 
 def consume_alerts(project_root: str, channel: str) -> list:
     """Take and clear one channel's alerts (engine consumption point).
     Consumption is evented: replay folds consume after alert, so delivered
-    alerts never resurrect from the event log."""
+    alerts never resurrect from the event log. The channel is normalized like
+    post_alert stores it, so padded spellings consume the stored channel and a
+    blank channel falls back to session (E-398)."""
+    chan = _normalized_channel(channel)
+
     def mut(board):
         markers = board.get("retired") or {}
         from .blackboard_handoff import _alert_retired
         # A retired alert is withdrawn, not deliverable (E-357): the same
         # retired predicate pending_alerts uses filters what the consumer gets.
-        on_channel = [a for a in board["alerts"] if a["channel"] == channel]
+        on_channel = [a for a in board["alerts"] if a["channel"] == chan]
         take = [a for a in on_channel
-                if not _alert_retired(a, channel, markers)]
+                if not _alert_retired(a, chan, markers)]
         if on_channel:
             # Consume still clears the channel (including retired hidden
             # alerts, so their freshness metadata is dropped per E-342), but
             # only live alerts are returned for delivery (E-357).
-            ev = {"event": "consume", "channel": channel, "ts": time.time()}
+            ev = {"event": "consume", "channel": chan, "ts": time.time()}
             _append_event(board_paths(project_root), ev)
             _apply_event(board, ev)
         return board, take
