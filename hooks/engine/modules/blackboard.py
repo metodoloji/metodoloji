@@ -1858,14 +1858,27 @@ def subscribe(project_root: str, watcher: str, pattern: str, *,
 
     return _mutate(project_root, mut)
 
+def _optional_channel_target(channel) -> str | None:
+    """Normalize a provided unsubscribe channel; None means every channel (E-402)."""
+    if channel is None:
+        return None
+    return _normalized_channel(channel)
+
+
 def unsubscribe(project_root: str, watcher: str, pattern: str, *,
                 channel: str | None = None) -> dict:
     """Remove a watch. With `channel`, remove only that channel's watch;
-    without it, remove every channel for the (watcher, pattern) pair."""
+    without it, remove every channel for the (watcher, pattern) pair.
+
+    A provided channel is normalized like subscribe stores it, so a padded
+    channel targets its trimmed spelling and a blank channel targets the
+    session watch subscribe would have stored (E-402).
+    """
     event = {"event": "unsubscribe", "watcher": str(watcher).strip()[:100],
              "pattern": str(pattern).strip()[:200], "ts": time.time()}
-    if channel:
-        event["channel"] = str(channel).strip()[:MAX_CHANNEL_LEN]
+    target_channel = _optional_channel_target(channel)
+    if target_channel is not None:
+        event["channel"] = target_channel
 
     def mut(board):
         matches = [
