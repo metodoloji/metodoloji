@@ -1252,6 +1252,13 @@ def forget_key(project_root: str, key: str) -> dict:
 
     return _mutate(project_root, mut)
 
+def _normalized_key_type(value) -> str:
+    """Normalize a key type like alert and cell kinds (E-408)."""
+    if value is None:
+        return "note"
+    return str(value).strip()[:50] or "note"
+
+
 def write_key(project_root: str, key: str, value, *, type_: str = "note",
               hot: bool = False) -> dict:
     """Write (create or overwrite) a namespaced key. Returns the ack.
@@ -1263,7 +1270,7 @@ def write_key(project_root: str, key: str, value, *, type_: str = "note",
         return {"ok": False, "error": "empty key"}
     value = str(value)[:MAX_VALUE_LEN]
     event = {"event": "write", "key": key.strip()[:200], "value": value,
-             "type": str(type_)[:50], "hot": bool(hot), "ts": time.time()}
+             "type": _normalized_key_type(type_), "hot": bool(hot), "ts": time.time()}
     superseded: list = []  # records this write re-measures (cascade source)
 
     def mut(board):
