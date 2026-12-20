@@ -181,7 +181,8 @@ def canvas_remove(project_root: str, name: str, cell: str) -> dict:
 
     def mut(board):
         paths = board_paths(project_root)
-        cv = board["canvases"].get(name)
+        target = event["name"]
+        cv = board["canvases"].get(target)
         had_cell = isinstance(cv, dict) and event["cell"] in cv.get("cells", {})
         if not had_cell and _noop_event_guard():
             # Removing an absent cell or targeting a missing canvas changes
@@ -192,9 +193,10 @@ def canvas_remove(project_root: str, name: str, cell: str) -> dict:
         if had_cell:
             # Only a real removal is a live canvas change: a no-op remove on a
             # retired canvas (E-368) or an active one would announce a cell
-            # that never left the canvas (E-371).
-            _route_alerts(paths, board, f"canvas:{name}", "canvas",
-                          f"canvas '{name}' cell '{event['cell']}' removed")
+            # that never left the canvas (E-371). Route with the normalized
+            # name the event stored (E-400).
+            _route_alerts(paths, board, f"canvas:{target}", "canvas",
+                          f"canvas '{target}' cell '{event['cell']}' removed")
         return board, {"ok": True, "canvas": event["name"], "cell": event["cell"]}
 
     return _mutate(project_root, mut)
