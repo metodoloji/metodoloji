@@ -1580,6 +1580,11 @@ def unlink(project_root: str, a: str, b: str, relation: str | None = None) -> di
 
     return _mutate(project_root, mut)
 
+def _relation_filter(relation) -> str:
+    """Normalize an optional relation filter like the stored relation (E-397)."""
+    return str(relation).strip() if relation is not None else ""
+
+
 def neighbors(project_root: str, node: str, relation: str | None = None) -> list:
     """One-hop neighborhood (both link directions), optionally filtered."""
     node = str(node).strip()[:200]
@@ -1588,9 +1593,10 @@ def neighbors(project_root: str, node: str, relation: str | None = None) -> list
     # an edge to a retired neighbor is not live relation (E-337/E-363).
     if _retired_node(board, node):
         return []
+    rel_filter = _relation_filter(relation)
     out, seen = [], set()
     for l in board["links"]:
-        if relation and l["relation"] != relation:
+        if rel_filter and l["relation"] != rel_filter:
             continue
         if l["a"] == node:
             other, direction = l["b"], "out"
