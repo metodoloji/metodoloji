@@ -1012,6 +1012,34 @@ def _neighbor_channels(board: dict, node: str) -> list:
                 continue
     return chans
 
+def _event_marker(paths: dict) -> int:
+    """Cheap append marker for the active event store (size or max seq)."""
+    if _is_sqlite():
+        conn = _sqlite_active(paths)
+        if conn is None:
+            return 0
+        try:
+            row = conn.execute(
+                "SELECT COALESCE(MAX(seq), 0) FROM events").fetchone()
+        except sqlite3.Error:
+            return 0
+        return int(row[0]) if row else 0
+    try:
+        return os.path.getsize(paths["events"])
+    except OSError:
+        return 0
+
+
+def _mutation_changed(paths: dict, marker: int,
+                      cleanup_changed: bool = False) -> bool:
+    """True when the mutator appended an event or cleanup changed the board.
+
+    A mutator that appends no event and changes no state must not rewrite the
+    snapshot or advance board.updated (E-394).
+    """
+    return bool(cleanup_changed) or _event_marker(paths) != marker
+
+
 def _mutate(
     project_root: str,
     mutator: Callable[[dict[str, Any]], tuple[dict[str, Any], _MutationResult]],
@@ -1039,8 +1067,15 @@ def _mutate(
     os.makedirs(paths["dir"], exist_ok=True)
     with _board_lock(paths):
         board = _read_snapshot(paths)
+        alerts_before = len(board.get("alerts") or [])
         _cleanup_stale_handoffs(board)
+        cleanup_changed = len(board.get("alerts") or []) != alerts_before
+        marker = _event_marker(paths)
         board, result = mutator(board)
+        if not _mutation_changed(paths, marker, cleanup_changed):
+            # Nothing was appended and no cleanup happened: leave the
+            # snapshot and its updated stamp untouched (E-394).
+            return result
         board["updated"] = time.time()
         _write_snapshot_atomic(paths, board)
         _truncate_events_if_needed(paths)
