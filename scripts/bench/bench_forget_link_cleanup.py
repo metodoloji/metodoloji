@@ -94,7 +94,7 @@ def _link_routing_remaining(root):
     bb.write_key(str(root), "old", "v")
     bb.write_key(str(root), "retired", "v")
     bb.retire(str(root), "retired", reason="done")
-    bb.subscribe(str(root), "w", "b", channel="notes")
+    bb.subscribe(str(root), "w", "*", channel="notes")
 
 
 def _with_meta_and_protections(root):

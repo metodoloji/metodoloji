@@ -1,0 +1,8 @@
+{"check": "forgetting a linked key removes its link from the board", "ok": true, "detail": "links=1", "impl": "product"}
+{"check": "neighbors of the former neighbor no longer list the forgotten key", "ok": true, "detail": "neighbors=['b']", "impl": "product"}
+{"check": "doctor graph reports no orphan edge endpoint for the forgotten key", "ok": true, "detail": "orphans=[]", "impl": "product"}
+{"check": "a link touching a forgotten key to a canvas is removed", "ok": true, "detail": "links=[{'a': 'a', 'b': 'canvas:m', 'relation': 'informs', 'ts': 1797746860.0500994}]", "impl": "product"}
+{"check": "rebuild from the event log after forget keeps the forgotten key's links removed", "ok": true, "detail": "rebuilt links=[{'a': 'a', 'b': 'b', 'relation': 'relates', 'ts': 1797746860.0994425}]", "impl": "product"}
+{"check": "preserved invariant: links between other keys survive forget untouched and neighbors still see them", "ok": true, "detail": "links=[{'a': 'a', 'b': 'b', 'relation': 'relates', 'ts': 1797746860.146916}] neighbors=['b']", "impl": "product"}
+{"check": "preserved invariant: forgetting a key still removes the key, its retired marker and witness anchor while keeping bridge and hot protections", "ok": true, "detail": "protections=[False, False]", "impl": "product"}
+{"check": "preserved invariant: link routing and retired-endpoint refusal on remaining keys keep their behavior", "ok": true, "detail": "retired_ok=False alerts=2", "impl": "product"}
