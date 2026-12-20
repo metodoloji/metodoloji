@@ -107,6 +107,7 @@ MAX_CANVAS_NAME = 80
 MAX_CELL_ID = 60
 MAX_CELL_LEN = 500
 MAX_WATCH_PATHS = 4           # watched paths per canvas
+MAX_WATCH_PATH_LEN = 300      # watched/touched path budget (E-407)
 MAX_GRID = 64                 # max grid dimension (w or h)
 MAX_CHANNEL_LEN = 80          # alert/subscription channel name; handoff channels
                               # carry `handoff.<skill>` and the longest skill name
@@ -1716,9 +1717,14 @@ def _normalized_tool_name(value) -> str:
     return str(value or "").strip()[:100]
 
 
+def _normalized_watch_path(value) -> str:
+    """Normalize a watched or touched path to the canvas watch budget (E-407)."""
+    return str(value or "").strip()[:MAX_WATCH_PATH_LEN]
+
+
 def _normalized_tool_target(value) -> str:
-    """Normalize an audited tool target like canvas_touch strips its path (E-401)."""
-    return str(value or "").strip()[:MAX_TEXT_LEN]
+    """Normalize an audited tool target like canvas_watch stores its path (E-401/E-407)."""
+    return _normalized_watch_path(value)
 
 
 def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event: str = "", *,

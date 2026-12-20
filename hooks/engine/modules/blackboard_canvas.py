@@ -346,11 +346,12 @@ def canvas_watch(project_root: str, name: str, path: str, *, remove: bool = Fals
     _apply_event = _board_api._apply_event
     _mutate = _board_api._mutate
     _noop_event_guard = _board_api._noop_event_guard
+    _normalized_watch_path = _board_api._normalized_watch_path
     board_paths = _board_api.board_paths
     time = _board_api.time
     event = {"event": "canvas_unwatch" if remove else "canvas_watch",
              "name": str(name).strip()[:MAX_CANVAS_NAME],
-             "path": str(path).strip()[:300], "ts": time.time()}
+             "path": _normalized_watch_path(path), "ts": time.time()}
     if not event["name"] or not event["path"]:
         return {"ok": False, "error": "canvas-watch needs --name and --path"}
 

@@ -388,7 +388,7 @@ def _apply_event(board: dict, ev: dict) -> None:
     elif kind == "canvas_watch":
         cv = board["canvases"].get(str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME])
         if cv is not None:
-            path = str(ev.get("path", ""))[:300]
+            path = _bb._normalized_watch_path(ev.get("path", ""))
             if path and path not in cv["watch"]:
                 cv["watch"].append(path)
                 while len(cv["watch"]) > _bb.MAX_WATCH_PATHS:
@@ -396,7 +396,7 @@ def _apply_event(board: dict, ev: dict) -> None:
     elif kind == "canvas_unwatch":
         cv = board["canvases"].get(str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME])
         if cv is not None:
-            path = str(ev.get("path", ""))
+            path = _bb._normalized_watch_path(ev.get("path", ""))
             if path in cv["watch"]:
                 cv["watch"].remove(path)
     elif kind == "canvas_touch":
