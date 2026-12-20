@@ -1,0 +1,8 @@
+{"check": "alert cap eviction removes the evicted hand-off's open_handoffs ledger entry", "ok": true, "detail": "ledger={}", "impl": "product"}
+{"check": "consume after an evicted hand-off plus a fresh hand-off on the same receiver tallies exactly one", "ok": true, "detail": "consumed={'research-experiment': {'check-implementation-readiness': 1}}", "impl": "product"}
+{"check": "chain_health reports one consumed handshake for that receiver", "ok": true, "detail": "hop_consumed=1", "impl": "product"}
+{"check": "preserved invariant: consuming a fresh hand-off still tallies one", "ok": true, "detail": "consumed={'research-experiment': {'check-implementation-readiness': 1}}", "impl": "product"}
+{"check": "preserved invariant: an evicted non-handoff alert leaves the open hand-off ledger intact", "ok": true, "detail": "ledger={'check-implementation-readiness': [['research-experiment', 1797748773.3516054]]}", "impl": "product"}
+{"check": "preserved invariant: the evicted alert's freshness metadata is still dropped while a fresh hand-off's ledger entry survives eviction", "ok": true, "detail": "noise_id='m1797748773378' retired=False ledger={'check-implementation-readiness': [['research-experiment', 1797748773.3889644]]}", "impl": "product"}
+{"check": "preserved invariant: consume still returns only the live hand-off alert", "ok": true, "detail": "returned=['E-001: fresh note']", "impl": "product"}
+{"check": "rebuild from the event log after the cap eviction derives the same ledger withdrawal and consumed tally", "ok": true, "detail": "consumed={'research-experiment': {'check-implementation-readiness': 1}} ledger={}", "impl": "product"}

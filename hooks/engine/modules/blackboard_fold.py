@@ -77,6 +77,12 @@ def _withdraw_open_handoff(board: dict, target: str) -> None:
     _withdraw_open_alert(board, alert)
 
 
+def _drop_evicted_alert(board: dict, alert: dict) -> None:
+    """Drop metadata and the open hand-off entry of a cap-evicted alert (E-380)."""
+    _withdraw_open_alert(board, alert)
+    _drop_alert_metadata(board, [alert.get("id")])
+
+
 def _withdraw_open_alert(board: dict, alert: dict) -> None:
     """Drop the open_handoffs entry matching one hand-off *alert* (E-359/E-360).
 
@@ -481,7 +487,7 @@ def _apply_event(board: dict, ev: dict) -> None:
                 _bb._cap_open_handoffs(board)
         while len(board["alerts"]) > _bb.MAX_ALERTS:
             _evicted = board["alerts"].pop(0)
-            _drop_alert_metadata(board, [_evicted.get("id")])
+            _bb._drop_evicted_alert(board, _evicted)
         # NEW: Clean up stale handoff signals (CRITICAL #4)
         _bb._cleanup_stale_handoffs(board)
     elif kind == "alert-edit":
