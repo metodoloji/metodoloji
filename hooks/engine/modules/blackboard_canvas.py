@@ -307,7 +307,7 @@ def canvas_focus(project_root: str, name: str | None) -> dict:
     _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
-    if name:
+    if not _board_api._optional_blank(name):
         event = {"event": "canvas_focus", "name": str(name).strip()[:MAX_CANVAS_NAME],
                  "ts": time.time()}
     else:
@@ -315,7 +315,7 @@ def canvas_focus(project_root: str, name: str | None) -> dict:
 
     def mut(board):
         target = None
-        if name:
+        if event.get("name"):
             fname = event["name"]
             if (fname in board["canvases"]
                     and fname not in (board.get("retired") or {})):

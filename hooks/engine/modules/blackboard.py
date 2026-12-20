@@ -1383,16 +1383,21 @@ def write_key(project_root: str, key: str, value, *, type_: str = "note",
             pass
     return ack
 
+def _optional_blank(value) -> bool:
+    """True when an optional argument is absent or only whitespace (E-395)."""
+    return value is None or not str(value).strip()
+
+
 def set_hot(project_root: str, key: str | None) -> dict:
     """Focus one key (hot) or clear focus (key=None)."""
-    if key:
+    if not _optional_blank(key):
         event = {"event": "hot", "key": str(key).strip()[:200], "ts": time.time()}
     else:
         event = {"event": "hot", "clear": True, "ts": time.time()}
 
     def mut(board):
         desired = None
-        if key:
+        if event.get("key"):
             desired = (event["key"]
                        if event["key"] in board["keys"]
                        and event["key"] not in (board.get("retired") or {})
@@ -1556,7 +1561,7 @@ def link(project_root: str, a: str, b: str, relation: str = "related") -> dict:
 def unlink(project_root: str, a: str, b: str, relation: str | None = None) -> dict:
     event = {"event": "unlink", "a": str(a).strip()[:200], "b": str(b).strip()[:200],
              "ts": time.time()}
-    if relation:
+    if not _optional_blank(relation):
         event["relation"] = str(relation).strip()[:50]
 
     def mut(board):
