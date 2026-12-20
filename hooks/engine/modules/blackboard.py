@@ -2088,8 +2088,12 @@ def remove_tag(project_root: str, tag: str) -> dict:
     return _mutate(project_root, mut)
 
 def record_watcher(project_root: str, watcher: str) -> dict:
-    event = {"event": "watch", "watcher": str(watcher).strip()[:100],
-             "ts": time.time()}
+    name = str(watcher).strip()[:100]
+    if not name:
+        # A blank watcher names nothing: the fold ignores such a watch event,
+        # so appending it would only spend event capacity (E-387).
+        return {"ok": False, "error": "empty watcher"}
+    event = {"event": "watch", "watcher": name, "ts": time.time()}
 
     def mut(board):
         _append_event(board_paths(project_root), event)

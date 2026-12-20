@@ -1,0 +1,8 @@
+{"check": "record_watcher with an empty string returns ok false and appends no event", "ok": true, "detail": "delta=0 ack={'ok': False, 'error': 'empty watcher'}", "impl": "product"}
+{"check": "record_watcher with a whitespace-only string returns ok false and appends no event", "ok": true, "detail": "delta=0 ack={'ok': False, 'error': 'empty watcher'}", "impl": "product"}
+{"check": "repeated blank watcher calls leave the board watchers plane, event count and rebuild drift unchanged", "ok": true, "detail": "delta=0 drift=True", "impl": "product"}
+{"check": "a named watcher returns ok true with its stripped name, appends one event and appears in the watchers plane", "ok": true, "detail": "delta=1 ack={'ok': True, 'watcher': 'worker'} watchers=['worker']", "impl": "product"}
+{"check": "a repeated named watcher refreshes its timestamp without adding a duplicate watcher entry", "ok": true, "detail": "delta=1 keys=['w1'] ts_changed=True", "impl": "product"}
+{"check": "the watcher plane survives snapshot loss via event-log replay with the same watcher set and timestamp and doctor drift in sync", "ok": true, "detail": "same=True drift=True", "impl": "product"}
+{"check": "preserved invariant: a hot write still stamps its owning stage watcher next to a recorded watcher and bridge keys stamp none", "ok": true, "detail": "watchers=['prd', 'w1'] bridge=None", "impl": "product"}
+{"check": "preserved invariant: watcher cap eviction at MAX_WATCHERS drops oldest watchers first, keeps the newest entries and replays identically after rebuild", "ok": true, "detail": "count=16 drift=True", "impl": "product"}
