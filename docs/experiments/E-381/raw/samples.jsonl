@@ -1,0 +1,8 @@
+{"check": "repeating an identical subscribe triple appends no event and reports created false", "ok": true, "detail": "delta=0 created=False", "impl": "product"}
+{"check": "unsubscribing an absent watch appends no event and reports removed 0", "ok": true, "detail": "delta=0 removed=0", "impl": "product"}
+{"check": "unlinking an absent edge appends no event and reports removed 0", "ok": true, "detail": "delta=0 removed=0", "impl": "product"}
+{"check": "focusing an already focused canvas and clearing an unfocused one append no event", "ok": true, "detail": "same_delta=0 clear_delta=0", "impl": "product"}
+{"check": "watching an already watched path and unwatching an absent path append no event", "ok": true, "detail": "dup=0 absent=0 watch=['docs/']", "impl": "product"}
+{"check": "moving a cell to itself or from a missing cell reports moved false and appends no event", "ok": true, "detail": "self=0/False missing=0/False", "impl": "product"}
+{"check": "rebuild from the event log after the no-op calls preserves the board and doctor drift stays in sync", "ok": true, "detail": "events 9->9 hot_canvas='m' cells=['A1']", "impl": "product"}
+{"check": "preserved invariant: real subscribe, unsubscribe, link, unlink, canvas_focus, canvas_watch, canvas_unwatch and canvas_move each append one event and change state", "ok": true, "detail": "steps=[True, True, True, True, True, True, True, True]", "impl": "product"}

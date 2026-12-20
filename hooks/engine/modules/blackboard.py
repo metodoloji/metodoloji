@@ -1467,6 +1467,14 @@ def unlink(project_root: str, a: str, b: str, relation: str | None = None) -> di
         event["relation"] = str(relation).strip()[:50]
 
     def mut(board):
+        has_edge = any(
+            l.get("a") == event["a"] and l.get("b") == event["b"]
+            and (not event.get("relation")
+                 or l.get("relation") == event.get("relation"))
+            for l in board.get("links") or [])
+        if not has_edge and _noop_event_guard():
+            # An absent edge is not a relation change: append no event (E-381).
+            return board, {"ok": True, "removed": 0}
         before = len(board["links"])
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
@@ -1695,6 +1703,12 @@ def subscribe(project_root: str, watcher: str, pattern: str, *,
                     and s["pattern"] == event["pattern"]
                     and s.get("channel", "session") == event["channel"]
                     for s in board["subscriptions"])
+        if known and _noop_event_guard():
+            # A repeated triple changes nothing: it must not spend event-log
+            # capacity on a no-op write (E-381).
+            return board, {"ok": True, "watcher": event["watcher"],
+                           "pattern": event["pattern"], "channel": event["channel"],
+                           "created": False}
         before = len(board["subscriptions"])
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
@@ -1716,6 +1730,15 @@ def unsubscribe(project_root: str, watcher: str, pattern: str, *,
         event["channel"] = str(channel).strip()[:MAX_CHANNEL_LEN]
 
     def mut(board):
+        matches = [
+            s for s in board["subscriptions"]
+            if s["watcher"] == event["watcher"]
+            and s["pattern"] == event["pattern"]
+            and (not event.get("channel")
+                 or s.get("channel", "session") == event["channel"])]
+        if not matches and _noop_event_guard():
+            # Removing a watch that is absent changes nothing (E-381).
+            return board, {"ok": True, "removed": 0}
         before = len(board["subscriptions"])
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
@@ -1880,6 +1903,11 @@ _DEDUP_ALERT_KINDS = frozenset({AlertKind.RETIRED.value,
 def _alert_channel_allowed(board: dict, channel: str) -> bool:
     """True when *channel* is not retired and can receive an alert (E-355)."""
     return str(channel) not in (board.get("retired") or {})
+
+
+def _noop_event_guard() -> bool:
+    """True when a no-op mutation must skip its event append (E-381)."""
+    return True
 
 
 def post_alert(project_root: str, channel: str, kind: str, text: str,

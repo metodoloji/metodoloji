@@ -178,6 +178,7 @@ def canvas_move(project_root: str, name: str, cell: str, to: str, *,
     _mutate = _board_api._mutate
     board_paths = _board_api.board_paths
     time = _board_api.time
+    _noop_event_guard = _board_api._noop_event_guard
     event = {"event": "canvas_move", "name": str(name).strip()[:MAX_CANVAS_NAME],
              "cell": str(cell).strip()[:MAX_CELL_ID], "to": str(to).strip()[:MAX_CELL_ID],
              "x": x, "y": y, "ts": time.time()}
@@ -186,11 +187,17 @@ def canvas_move(project_root: str, name: str, cell: str, to: str, *,
 
     def mut(board):
         cv = board["canvases"].get(event["name"])
-        moved = event["cell"] in (cv or {}).get("cells", {})
+        src_present = event["cell"] in (cv or {}).get("cells", {})
+        if _noop_event_guard() and (not src_present or event["to"] == event["cell"]):
+            # A self-move or a move from a missing cell changes nothing and is
+            # not a move: append no event and report moved false (E-381).
+            return board, {"ok": True, "canvas": event["name"],
+                           "from": event["cell"], "to": event["to"],
+                           "moved": False}
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
         return board, {"ok": True, "canvas": event["name"], "from": event["cell"],
-                       "to": event["to"], "moved": moved}
+                       "to": event["to"], "moved": src_present}
 
     return _mutate(project_root, mut)
 
@@ -241,6 +248,7 @@ def canvas_focus(project_root: str, name: str | None) -> dict:
     _apply_event = _board_api._apply_event
     _clear_hot_if_dangling = _board_api._clear_hot_if_dangling
     _mutate = _board_api._mutate
+    _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
     if name:
@@ -250,6 +258,16 @@ def canvas_focus(project_root: str, name: str | None) -> dict:
         event = {"event": "canvas_focus", "clear": True, "ts": time.time()}
 
     def mut(board):
+        target = None
+        if name:
+            fname = event["name"]
+            if (fname in board["canvases"]
+                    and fname not in (board.get("retired") or {})):
+                target = fname
+        if _noop_event_guard() and board.get("hot_canvas") == target:
+            # Focusing the current focus (or clearing an unfocused board) is
+            # not a change: append no event (E-381).
+            return board, {"ok": True, "hot_canvas": board["hot_canvas"]}
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
         _clear_hot_if_dangling(board)
@@ -269,6 +287,7 @@ def canvas_watch(project_root: str, name: str, path: str, *, remove: bool = Fals
     _append_event = _board_api._append_event
     _apply_event = _board_api._apply_event
     _mutate = _board_api._mutate
+    _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
     event = {"event": "canvas_unwatch" if remove else "canvas_watch",
@@ -284,6 +303,15 @@ def canvas_watch(project_root: str, name: str, path: str, *, remove: bool = Fals
             return board, {"ok": False, "retired": True,
                            "canvas": event["name"],
                            "error": f"canvas '{event['name']}' is retired"}
+        cv = board["canvases"].get(event["name"])
+        current = list((cv or {}).get("watch", []))
+        noop = (cv is None
+                or (remove and event["path"] not in current)
+                or (not remove and event["path"] in current))
+        if _noop_event_guard() and noop:
+            # Watching an already watched path, unwatching an absent one, or
+            # targeting a missing canvas changes nothing (E-381).
+            return board, {"ok": True, "canvas": event["name"], "watch": current}
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
         cv = board["canvases"].get(event["name"], {})
