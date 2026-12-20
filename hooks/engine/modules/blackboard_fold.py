@@ -640,6 +640,12 @@ def _cap_canvases(board: dict) -> None:
             board["retired"].pop(oldest, None)
         if isinstance(board.get("witness"), dict):
             board["witness"].pop(oldest, None)
+        # An evicted canvas has no graph node: its incident links are ghost
+        # edges (E-379).
+        canvas_node = f"canvas:{oldest}"
+        board["links"] = [
+            l for l in board.get("links", [])
+            if l.get("a") != canvas_node and l.get("b") != canvas_node]
 
 
 def key_eviction_order(board: dict) -> list[str]:
@@ -701,6 +707,11 @@ def _cap_keys(board: dict) -> None:
             board["retired"].pop(oldest, None)
         if isinstance(board.get("witness"), dict):
             board["witness"].pop(oldest, None)
+        # An evicted key has no graph node: its incident links are ghost
+        # edges (E-379).
+        board["links"] = [
+            l for l in board.get("links", [])
+            if l.get("a") != oldest and l.get("b") != oldest]
 
 
 def _clear_hot_if_dangling(board: dict) -> None:
