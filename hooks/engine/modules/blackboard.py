@@ -2018,6 +2018,12 @@ def _alert_channel_allowed(board: dict, channel: str) -> bool:
     return str(channel) not in (board.get("retired") or {})
 
 
+def _alert_text_cap(channel) -> int:
+    """Text budget derived from the normalized alert channel (E-396)."""
+    normalized = str(channel).strip()
+    return MAX_HANDOFF_TEXT if normalized.startswith("handoff.") else MAX_ALERT_TEXT
+
+
 def _noop_event_guard() -> bool:
     """True when a no-op mutation must skip its event append (E-381)."""
     return True
@@ -2060,8 +2066,7 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
     
     # A hand-off channel carries a bridge, not a notification: give it the
     # larger budget so the lesson survives to the skill that must act on it.
-    _text_cap = (MAX_HANDOFF_TEXT if str(channel).startswith("handoff.")
-                 else MAX_ALERT_TEXT)
+    _text_cap = _alert_text_cap(channel)
     event = {"event": "alert", "channel": str(channel).strip()[:MAX_CHANNEL_LEN] or "session",
              "kind": kind_str,
              "text": str(text).strip()[:_text_cap],
