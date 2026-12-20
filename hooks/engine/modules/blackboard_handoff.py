@@ -73,6 +73,7 @@ def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str =
     """
     from . import blackboard as _board_api
     MAX_CHANNEL_LEN = _board_api.MAX_CHANNEL_LEN
+    MAX_HANDOFF_TEXT = _board_api.MAX_HANDOFF_TEXT
     _SENDER_RE = _board_api._SENDER_RE
     _append_event = _board_api._append_event
     _apply_event = _board_api._apply_event
@@ -118,20 +119,36 @@ def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str =
     def mut(board):
         replaced = 0
         markers = board.get("retired") or {}
+        stored_text = new_text[:MAX_HANDOFF_TEXT]
+        valid_sender = (str(sender).strip()
+                        if sender and _SENDER_RE.match(str(sender).strip())
+                        else "")
         for a in board["alerts"]:
             if (a.get("channel") == channel and a.get("kind") == "handoff"
                     and str(a.get("text", "")).startswith(f"{from_key}:")
                     and a.get("id") and not _alert_retired(a, channel, markers)):
+                same_text = str(a.get("text", "")) == stored_text
+                same_sender = (not valid_sender
+                               or str(a.get("sender", "")) == valid_sender)
+                if (same_text and same_sender
+                        and _board_api._noop_event_guard()):
+                    # Already carrying this exact note and sender: replacing
+                    # it again changes nothing and must not spend an event
+                    # (E-385).
+                    continue
                 ev = {"event": "alert-edit", "id": a["id"], "channel": channel,
                       "kind": "handoff", "text": new_text, "ts": time.time()}
-                if sender and _SENDER_RE.match(str(sender).strip()):
-                    ev["sender"] = str(sender).strip()
+                if valid_sender:
+                    ev["sender"] = valid_sender
                 _append_event(board_paths(project_root), ev)
                 _apply_event(board, ev)
                 replaced += 1
+        root = board_paths(project_root)["root"]
+        if replaced == 0 and _board_api._noop_event_guard():
+            return board, {"ok": True, "replaced": False, "count": 0,
+                           "duplicate": True, "channel": channel, "root": root}
         return board, {"ok": replaced > 0, "replaced": replaced > 0,
-                       "count": replaced, "channel": channel,
-                       "root": board_paths(project_root)["root"]}
+                       "count": replaced, "channel": channel, "root": root}
 
     return _mutate(project_root, mut)
 
