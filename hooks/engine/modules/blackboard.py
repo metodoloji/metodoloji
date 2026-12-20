@@ -1590,8 +1590,8 @@ def unlink(project_root: str, a: str, b: str, relation: str | None = None) -> di
     return _mutate(project_root, mut)
 
 def _relation_filter(relation) -> str:
-    """Normalize an optional relation filter like the stored relation (E-397)."""
-    return str(relation).strip() if relation is not None else ""
+    """Normalize an optional relation filter like link stores it (E-397/E-404)."""
+    return str(relation).strip()[:50] if relation is not None else ""
 
 
 def neighbors(project_root: str, node: str, relation: str | None = None) -> list:
