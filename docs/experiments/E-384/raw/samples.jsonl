@@ -1,0 +1,8 @@
+{"check": "repeated retire of an already-retired key with the same reason appends no event", "ok": true, "detail": "delta=0 marker_kept=True", "impl": "product"}
+{"check": "repeated retire of an already-retired key with a different reason appends no event and keeps the original marker reason and ts", "ok": true, "detail": "delta=0 reason='r'", "impl": "product"}
+{"check": "repeated retire with a different reason posts no additional retired session alert", "ok": true, "detail": "delta=0 alerts 1->1", "impl": "product"}
+{"check": "repeated retire by alert id and by handoff channel appends no event and keeps the signal withdrawn", "ok": true, "detail": "deltas=(0, 0) pending=0", "impl": "product"}
+{"check": "repeated retire of a retired canvas appends no event and keeps its marker, hot_canvas cleared and canvas edit reassert behavior", "ok": true, "detail": "delta=0 marker_kept=True", "impl": "product"}
+{"check": "rebuild from the event log after repeated retire calls preserves the original marker ts and reason and event count while doctor drift stays in sync", "ok": true, "detail": "delta=0 drift=True", "impl": "product"}
+{"check": "preserved invariant: first retire of a key and of a handoff channel appends its events, withdraws matching signals, clears hot focus and posts one retired alert", "ok": true, "detail": "steps=[(2, True), (3, True)] alerts=2 hot=None", "impl": "product"}
+{"check": "preserved invariant: rewriting a retired key reasserts it and a fresh retire appends events and records the new ts and reason", "ok": true, "detail": "reasserted=True delta=3", "impl": "product"}

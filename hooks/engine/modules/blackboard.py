@@ -1123,6 +1123,13 @@ def retire(project_root: str, target: str, reason: str = "") -> dict:
 
     def mut(board):
         paths = board_paths(project_root)
+        if t in (board.get("retired") or {}) and _noop_event_guard():
+            # A retirement is terminal until the claim is reasserted by a new
+            # write: re-retiring it must not rewrite the marker, spend event
+            # capacity or announce a second retirement (E-384).
+            return board, {"ok": True, "target": t, "signals": 0,
+                           "reason": str(reason)[:MAX_ALERT_TEXT],
+                           "root": paths["root"], "duplicate": True}
         events = _retire_events(board, t, reason)
         for ev in events:
             _append_event(paths, ev)
@@ -1134,6 +1141,8 @@ def retire(project_root: str, target: str, reason: str = "") -> dict:
     ack = _mutate(project_root, mut)
     # A retirement is an operator-visible state change, so it is announced on
     # the session channel (announce-only, like every other lifecycle signal).
+    if ack.get("duplicate"):
+        return ack
     try:
         post_alert(project_root, "session", AlertKind.RETIRED.value,
                    f"retired '{t}' — {ack.get('signals', 0)} waiting signal(s) "
