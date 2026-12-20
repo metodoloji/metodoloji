@@ -1132,6 +1132,11 @@ def _retire_targets(board: dict, target: str) -> list:
             ids.append(a["id"])
     return ids
 
+def _normalized_retire_reason(reason) -> str:
+    """Normalize a retirement reason like the rest of the write plane (E-406)."""
+    return str(reason if reason is not None else "").strip()[:MAX_ALERT_TEXT]
+
+
 def _retire_events(board: dict, target: str, reason: str, ts: float | None = None) -> list:
     """Retire events withdrawing `target` plus every signal that carries it."""
     t = str(target or "").strip()[:200]
@@ -1139,7 +1144,7 @@ def _retire_events(board: dict, target: str, reason: str, ts: float | None = Non
         return []
     now = float(ts if ts is not None else time.time())
     events = [{"event": "retire", "target": t,
-               "reason": str(reason)[:MAX_ALERT_TEXT], "ts": now}]
+               "reason": _normalized_retire_reason(reason), "ts": now}]
     for aid in _retire_targets(board, t):
         if aid == t:
             # The base event already retires this alert id with the caller's
@@ -1147,7 +1152,7 @@ def _retire_events(board: dict, target: str, reason: str, ts: float | None = Non
             # overwrite that reason (E-390).
             continue
         events.append({"event": "retire", "target": aid,
-                       "reason": str(f"retired with {t}")[:MAX_ALERT_TEXT],
+                       "reason": _normalized_retire_reason(f"retired with {t}"),
                        "ts": now})
     return events
 
@@ -1162,6 +1167,7 @@ def retire(project_root: str, target: str, reason: str = "") -> dict:
     t = str(target or "").strip()[:200]
     if not t:
         return {"ok": False, "error": "retire needs a target (key, alert id or handoff.<skill>)"}
+    reason_text = _normalized_retire_reason(reason)
 
     def mut(board):
         paths = board_paths(project_root)
@@ -1170,15 +1176,15 @@ def retire(project_root: str, target: str, reason: str = "") -> dict:
             # write: re-retiring it must not rewrite the marker, spend event
             # capacity or announce a second retirement (E-384).
             return board, {"ok": True, "target": t, "signals": 0,
-                           "reason": str(reason)[:MAX_ALERT_TEXT],
+                           "reason": reason_text,
                            "root": paths["root"], "duplicate": True}
-        events = _retire_events(board, t, reason)
+        events = _retire_events(board, t, reason_text)
         signals = len([aid for aid in _retire_targets(board, t) if aid])
         for ev in events:
             _append_event(paths, ev)
             _apply_event(board, ev)
         return board, {"ok": True, "target": t, "signals": signals,
-                       "reason": str(reason)[:MAX_ALERT_TEXT],
+                       "reason": reason_text,
                        "root": paths["root"]}
 
     ack = _mutate(project_root, mut)
@@ -1189,7 +1195,7 @@ def retire(project_root: str, target: str, reason: str = "") -> dict:
     try:
         post_alert(project_root, "session", AlertKind.RETIRED.value,
                    f"retired '{t}' — {ack.get('signals', 0)} waiting signal(s) "
-                   f"no longer apply{f': {reason}' if reason else ''}",
+                   f"no longer apply{f': {reason_text}' if reason_text else ''}",
                    sender="freshness")
     except Exception:
         pass
