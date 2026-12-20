@@ -42,6 +42,7 @@ def canvas_create(project_root: str, name: str, *, grid=None,
     _clear_hot_if_dangling = _board_api._clear_hot_if_dangling
     _mutate = _board_api._mutate
     _parse_grid = _board_api._parse_grid
+    _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     sys = _board_api.sys
     time = _board_api.time
@@ -54,6 +55,26 @@ def canvas_create(project_root: str, name: str, *, grid=None,
     def mut(board):
         existed = name in board["canvases"]
         paths = board_paths(project_root)
+        _noop_create = existed and name not in (board.get("retired") or {})
+        if _noop_create and event["focus"]:
+            if board.get("hot_canvas") != name:
+                _noop_create = False
+            owner_key = board.get("hot")
+            if owner_key and owner_key != name:
+                canvas_node = f"canvas:{name}"
+                stale = [l for l in board["links"]
+                         if l["relation"] == "owns" and l["b"] == canvas_node
+                         and l["a"] != owner_key]
+                has_edge = any(l["a"] == owner_key and l["b"] == canvas_node
+                               and l["relation"] == "owns" for l in board["links"])
+                if stale or not has_edge:
+                    _noop_create = False
+        if _noop_event_guard() and _noop_create:
+            # Retrieving an existing active canvas with no focus change is not
+            # a mutation: append no event (E-382).
+            return board, {"ok": True, "canvas": name, "grid": event["grid"],
+                           "existed": True,
+                           "focused": board.get("hot_canvas") == name}
         _append_event(paths, event)
         _apply_event(board, event)
 
@@ -108,6 +129,7 @@ def canvas_set(project_root: str, name: str, cell: str, content: str, *,
     _apply_event = _board_api._apply_event
     _mutate = _board_api._mutate
     _route_alerts = _board_api._route_alerts
+    _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
     name = str(name).strip()[:MAX_CANVAS_NAME]
@@ -126,6 +148,11 @@ def canvas_set(project_root: str, name: str, cell: str, content: str, *,
             not isinstance(prev, dict)
             or any(prev.get(f) != event[f]
                    for f in ("content", "kind", "x", "y")))
+        if not changed and _noop_event_guard():
+            # An identical set or a missing canvas changes nothing: append no
+            # event (E-382).
+            return board, {"ok": True, "canvas": name, "cell": cell,
+                           "cells": len(board["canvases"].get(name, {}).get("cells", {}))}
         _append_event(paths, event)
         _apply_event(board, event)
         if changed:
@@ -146,6 +173,7 @@ def canvas_remove(project_root: str, name: str, cell: str) -> dict:
     _apply_event = _board_api._apply_event
     _mutate = _board_api._mutate
     _route_alerts = _board_api._route_alerts
+    _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
     event = {"event": "canvas_remove", "name": str(name).strip()[:MAX_CANVAS_NAME],
@@ -155,6 +183,10 @@ def canvas_remove(project_root: str, name: str, cell: str) -> dict:
         paths = board_paths(project_root)
         cv = board["canvases"].get(name)
         had_cell = isinstance(cv, dict) and event["cell"] in cv.get("cells", {})
+        if not had_cell and _noop_event_guard():
+            # Removing an absent cell or targeting a missing canvas changes
+            # nothing: append no event (E-382).
+            return board, {"ok": True, "canvas": event["name"], "cell": event["cell"]}
         _append_event(paths, event)
         _apply_event(board, event)
         if had_cell:
@@ -208,12 +240,20 @@ def canvas_resize(project_root: str, name: str, grid) -> dict:
     _apply_event = _board_api._apply_event
     _mutate = _board_api._mutate
     _parse_grid = _board_api._parse_grid
+    _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
     event = {"event": "canvas_resize", "name": str(name).strip()[:MAX_CANVAS_NAME],
              "grid": _parse_grid(grid), "ts": time.time()}
 
     def mut(board):
+        cv = board["canvases"].get(event["name"])
+        new_grid = event["grid"] if (isinstance(event["grid"], list)
+                                     and len(event["grid"]) == 2) else None
+        if _noop_event_guard() and (cv is None or cv.get("grid") == new_grid):
+            # Resizing to the same grid or targeting a missing canvas changes
+            # nothing: append no event (E-382).
+            return board, {"ok": True, "canvas": event["name"], "grid": event["grid"]}
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
         return board, {"ok": True, "canvas": event["name"], "grid": event["grid"]}
@@ -226,6 +266,7 @@ def canvas_clear(project_root: str, name: str) -> dict:
     _append_event = _board_api._append_event
     _apply_event = _board_api._apply_event
     _mutate = _board_api._mutate
+    _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
     event = {"event": "canvas_clear", "name": str(name).strip()[:MAX_CANVAS_NAME],
@@ -234,6 +275,10 @@ def canvas_clear(project_root: str, name: str) -> dict:
     def mut(board):
         cv = board["canvases"].get(event["name"])
         had = len((cv or {}).get("cells", {}))
+        if had == 0 and _noop_event_guard():
+            # Clearing an empty or missing canvas changes nothing: append no
+            # event (E-382).
+            return board, {"ok": True, "canvas": event["name"], "cleared": 0}
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
         return board, {"ok": True, "canvas": event["name"], "cleared": had}

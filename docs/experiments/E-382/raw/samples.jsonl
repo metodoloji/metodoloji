@@ -1,0 +1,8 @@
+{"check": "no-op canvas_set with identical content, kind and coordinates appends no event", "ok": true, "detail": "delta=0 cells=1", "impl": "product"}
+{"check": "canvas_set on a missing canvas appends no event", "ok": true, "detail": "delta=0 cells=0", "impl": "product"}
+{"check": "canvas_remove of an absent cell and on a missing canvas append no event", "ok": true, "detail": "a=0 b=0", "impl": "product"}
+{"check": "canvas_clear on an empty canvas and on a missing canvas append no event", "ok": true, "detail": "a=0 b=0", "impl": "product"}
+{"check": "canvas_resize to the same grid and on a missing canvas append no event", "ok": true, "detail": "a=0 b=0", "impl": "product"}
+{"check": "canvas_create retrieving an existing active canvas with no focus change appends no event and reports existed true", "ok": true, "detail": "second_delta=0 existed=True", "impl": "product"}
+{"check": "rebuild from the event log after the no-op canvas calls preserves the board, updated timestamps and retired markers while doctor drift stays in sync", "ok": true, "detail": "events 2->2 drift=True", "impl": "product"}
+{"check": "preserved invariant: real canvas_set, canvas_remove, canvas_clear, canvas_resize and canvas_create of a new canvas each append one event, change state, and a real canvas_set still routes one canvas alert", "ok": true, "detail": "steps=[True, True, True, True, True]", "impl": "product"}
