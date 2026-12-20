@@ -101,6 +101,26 @@ def _normalized_skill_arg(value) -> str:
     return str(value).strip()[:bb.MAX_CHANNEL_LEN - len("handoff.")]
 
 
+def _normalized_node_arg(value) -> str:
+    """Normalize a CLI node selector like neighbors looks it up (E-405)."""
+    return str(value or "").strip()[:200]
+
+
+def _normalized_channel_arg(value) -> str:
+    """Normalize a CLI channel selector like post_alert stores it (E-405)."""
+    return str(value or "").strip()[:bb.MAX_CHANNEL_LEN] or "session"
+
+
+def _normalized_forget_keys(keys) -> list:
+    """Normalize and dedupe CLI unset keys like forget_key looks them up (E-405)."""
+    return list(dict.fromkeys(_normalized_key_arg(k) for k in keys))
+
+
+def _removed_key(ack: dict) -> bool:
+    """True when a forget ack names a key that was actually removed (E-405)."""
+    return bool(ack.get("ok") and ack.get("removed"))
+
+
 # --- reads -------------------------------------------------------------------
 def cmd_read(args) -> int:
     root = _root(args)
@@ -328,14 +348,16 @@ def cmd_doctor(args) -> int:
 
 
 def cmd_consume(args) -> int:
-    _emit({"ok": True, "channel": args.channel,
-           "alerts": bb.consume_alerts(_root(args), args.channel)})
+    channel = _normalized_channel_arg(args.channel)
+    _emit({"ok": True, "channel": channel,
+           "alerts": bb.consume_alerts(_root(args), channel)})
     return 0
 
 
 def cmd_neighbors(args) -> int:
-    _emit({"ok": True, "node": args.node,
-           "neighbors": bb.neighbors(_root(args), args.node, args.relation)})
+    node = _normalized_node_arg(args.node)
+    _emit({"ok": True, "node": node,
+           "neighbors": bb.neighbors(_root(args), node, args.relation)})
     return 0
 
 
@@ -348,7 +370,7 @@ def cmd_write(args) -> int:
 
 
 def cmd_forget(args) -> int:
-    keys = list(dict.fromkeys(args.key))  # dedupe, keep the fold's order
+    keys = _normalized_forget_keys(args.key)
     if len(keys) == 1:
         ack = bb.forget_key(_root(args), keys[0])
         _emit(ack)
@@ -360,8 +382,10 @@ def cmd_forget(args) -> int:
     removed, refused = [], {}
     for key in keys:
         ack = bb.forget_key(root, key)
-        (removed.append(key) if ack.get("ok")
-         else refused.__setitem__(key, ack.get("error") or "refused"))
+        if not ack.get("ok"):
+            refused[key] = ack.get("error") or "refused"
+        elif _removed_key(ack):
+            removed.append(key)
     ok = not refused
     _emit({"ok": ok, "keys": keys, "removed": removed, "refused": refused})
     return 0 if ok else 1
