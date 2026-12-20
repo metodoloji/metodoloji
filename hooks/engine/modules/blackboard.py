@@ -1329,6 +1329,16 @@ def set_hot(project_root: str, key: str | None) -> dict:
         event = {"event": "hot", "clear": True, "ts": time.time()}
 
     def mut(board):
+        desired = None
+        if key:
+            desired = (event["key"]
+                       if event["key"] in board["keys"]
+                       and event["key"] not in (board.get("retired") or {})
+                       else None)
+        if board.get("hot") == desired and _noop_event_guard():
+            # A focus call that lands on the current focus changes nothing:
+            # append no event (E-383).
+            return board, {"ok": True, "hot": board["hot"]}
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
         _clear_hot_if_dangling(board)
@@ -1369,6 +1379,10 @@ def list_clear(project_root: str, key: str) -> dict:
     def mut(board):
         entry = board["keys"].get(event["key"])
         had = len(entry["value"]) if entry and isinstance(entry.get("value"), list) else 0
+        if had == 0 and _noop_event_guard():
+            # Clearing an empty or missing list changes nothing: append no
+            # event (E-383).
+            return board, {"ok": True, "key": event["key"], "cleared": 0}
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
         return board, {"ok": True, "key": event["key"], "cleared": had}
@@ -1390,7 +1404,24 @@ def list_remove(project_root: str, key: str, *, item: str | None = None,
 
     def mut(board):
         entry = board["keys"].get(event["key"])
-        before = len(entry["value"]) if entry and isinstance(entry.get("value"), list) else 0
+        values = (entry.get("value")
+                  if entry and isinstance(entry.get("value"), list) else None)
+        before = len(values) if values is not None else 0
+        changed = False
+        if values is not None:
+            if event.get("index") is not None:
+                try:
+                    idx = int(event["index"])
+                    changed = -before <= idx < before
+                except (TypeError, ValueError):
+                    changed = False
+            elif event.get("item") is not None:
+                changed = str(event["item"]) in values
+        if not changed and _noop_event_guard():
+            # Removing an absent item or an out-of-range index changes nothing:
+            # append no event (E-383).
+            return board, {"ok": True, "key": event["key"], "removed": 0,
+                           "count": before}
         _append_event(board_paths(project_root), event)
         _apply_event(board, event)
         entry = board["keys"].get(event["key"])

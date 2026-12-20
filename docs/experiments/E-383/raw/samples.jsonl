@@ -1,0 +1,8 @@
+{"check": "list_remove of an absent item and an out-of-range index appends no event and returns removed zero with unchanged count", "ok": true, "detail": "a=0 b=0", "impl": "product"}
+{"check": "list_clear on an empty list, a missing list and an already-cleared list appends no event and returns cleared zero", "ok": true, "detail": "deltas=[0, 0, 0]", "impl": "product"}
+{"check": "list_remove on a retired list with an absent item appends no event and keeps the retirement marker", "ok": true, "detail": "delta=0 retired=True", "impl": "product"}
+{"check": "set_hot focusing the already-hot key appends no event and returns the same hot key", "ok": true, "detail": "delta=0 hot='a'", "impl": "product"}
+{"check": "set_hot clearing focus when focus is already absent appends no event and returns hot null", "ok": true, "detail": "delta=0 hot=None", "impl": "product"}
+{"check": "set_hot focusing a missing or retired key when no focus is set appends no event and returns hot null", "ok": true, "detail": "a=0 b=0", "impl": "product"}
+{"check": "rebuild from the event log after the no-op list and focus calls preserves the board, updated timestamps, hot key and retired markers while doctor drift stays in sync", "ok": true, "detail": "events 3->3 drift=True", "impl": "product"}
+{"check": "preserved invariant: real list_add, list_remove, list_clear and set_hot to another key each append one event, change state, real focus on a second key switches hot, and a real list_add on a watched list still routes one update alert", "ok": true, "detail": "steps=[True, True, True, True, True] alerts={'before': 0, 'after': 1}", "impl": "product"}
