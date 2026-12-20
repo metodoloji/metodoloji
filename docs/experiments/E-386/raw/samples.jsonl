@@ -1,0 +1,8 @@
+{"check": "forgetting a key never seen before appends no event and returns ok with removed false", "ok": true, "detail": "delta=0 removed=False", "impl": "product"}
+{"check": "repeating forget after a real forget appends no event and returns removed false", "ok": true, "detail": "delta=0 removed=False", "impl": "product"}
+{"check": "forgetting a retired marker without a key body appends one event, drops the marker and a repeat becomes a no-op", "ok": true, "detail": "d1=1 marker_after=False d2=0", "impl": "product"}
+{"check": "forgetting a witness anchor without a key body appends one event and drops the witness", "ok": true, "detail": "delta=1 witness_after=False", "impl": "product"}
+{"check": "forgetting an absent key leaves unrelated links, keys and timestamps untouched and rebuild drift in sync while event count stays unchanged", "ok": true, "detail": "delta=0 drift=True", "impl": "product"}
+{"check": "forgetting a key that survives only as an orphan link endpoint appends one event and drops its incident links", "ok": true, "detail": "delta=1 links=0", "impl": "product"}
+{"check": "preserved invariant: protected bridge keys and the hot focus are still refused without an event", "ok": true, "detail": "bridge=False hot=False delta=0", "impl": "product"}
+{"check": "preserved invariant: a real forget of a key with body, retired marker, witness and links appends one event, removes every trace and survives snapshot loss via event-log replay with drift in sync", "ok": true, "detail": "delta=1 drift=True", "impl": "product"}

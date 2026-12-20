@@ -1184,6 +1184,16 @@ def forget_key(project_root: str, key: str) -> dict:
             return board, {"ok": False,
                            "error": f"key '{key}' is the board's hot focus"}
         removed = key in board["keys"]
+        has_state = (removed
+                     or key in (board.get("retired") or {})
+                     or key in (board.get("witness") or {})
+                     or any(l.get("a") == key or l.get("b") == key
+                            for l in board.get("links") or []))
+        if not has_state and _noop_event_guard():
+            # Forgetting a key the board has never heard of, or forgetting
+            # again after a real forget, changes nothing: append no event
+            # (E-386).
+            return board, {"ok": True, "key": key, "removed": False}
         ev = {"event": "key-forget", "key": key, "ts": time.time()}
         _append_event(board_paths(project_root), ev)
         _apply_event(board, ev)
