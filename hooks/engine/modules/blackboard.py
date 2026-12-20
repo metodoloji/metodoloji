@@ -1960,6 +1960,24 @@ def _noop_event_guard() -> bool:
     return True
 
 
+def _unique_alert_id(board: dict, base: str) -> str:
+    """An alert id no live alert, marker or witness on the board already uses.
+
+    Two alerts posted within one millisecond (or a frozen clock) must not
+    share an id: retire-by-id, alert-edit and witness anchors address alerts
+    by id (E-388).
+    """
+    used = {str(a.get("id", "")) for a in board.get("alerts") or []}
+    used.update(str(k) for k in (board.get("retired") or {}))
+    used.update(str(k) for k in (board.get("witness") or {}))
+    if base not in used:
+        return base
+    n = 2
+    while f"{base}-{n}" in used:
+        n += 1
+    return f"{base}-{n}"
+
+
 def post_alert(project_root: str, channel: str, kind: str, text: str,
                *, sender: str | None = None) -> dict:
     """Manual alert injection (skills can notify the session/stop channels).
@@ -2009,6 +2027,7 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
             return board, {"ok": True, "channel": event["channel"],
                            "duplicate": True, "alerts": len(board["alerts"]),
                            "root": paths["root"]}
+        event["id"] = _unique_alert_id(board, event["id"])
         _append_event(paths, event)
         # The fold caps the plane as it folds, so the old bound check read the
         # plane AFTER the eviction and asked `alert_count > MAX_ALERTS` — a
