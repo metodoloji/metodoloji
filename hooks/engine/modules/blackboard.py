@@ -1705,6 +1705,16 @@ def _touch_canvases(board: dict, paths: dict, tool: str, target: str) -> list:
         touched.append(name)
     return touched
 
+def _normalized_tool_name(value) -> str:
+    """Normalize an audited tool name before it keys the last_tool plane (E-401)."""
+    return str(value or "").strip()[:100]
+
+
+def _normalized_tool_target(value) -> str:
+    """Normalize an audited tool target like canvas_touch strips its path (E-401)."""
+    return str(value or "").strip()[:MAX_TEXT_LEN]
+
+
 def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event: str = "", *,
                      _only_if_watched: bool = False) -> dict:
     """Fold one tool touch into the board in a single lock scope.
@@ -1719,8 +1729,8 @@ def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event:
     NEW: Optional hook_event parameter to track PreToolUse/PostToolUse sequence (HIGH #7)
     NEW: Session ID inclusion for multi-session isolation (PHASE 2 #2)
     """
-    tool_name = str(tool_name or "")[:100]
-    target = str(target or "")[:MAX_TEXT_LEN]
+    tool_name = _normalized_tool_name(tool_name)
+    target = _normalized_tool_target(target)
     if not tool_name:
         return {"ok": True, "touched": 0}
     
