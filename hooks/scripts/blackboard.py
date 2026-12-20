@@ -433,8 +433,10 @@ def cmd_canvas(args) -> int:
     elif args.action == "watch":
         ack = bb.canvas_watch(root, args.name, args.path, remove=args.remove)
     elif args.action == "touch":
-        ack = bb.canvas_touch(root, args.path,
-                              tool=getattr(args, "tool", None) or "watch")
+        ack = bb.canvas_touch(
+            root, args.path,
+            tool=getattr(args, "tool", None) or "watch",
+            hook_event=getattr(args, "hook_event", "") or "")
     else:
         ack = {"ok": False, "error": f"unknown canvas action: {args.action}"}
     _emit(ack)

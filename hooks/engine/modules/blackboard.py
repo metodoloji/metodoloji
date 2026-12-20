@@ -1734,6 +1734,11 @@ def _normalized_tool_target(value) -> str:
     return _normalized_watch_path(value)
 
 
+def _normalized_hook_event(value) -> str:
+    """Normalize an audited hook phase label (E-409)."""
+    return str(value or "").strip()[:40]
+
+
 def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event: str = "", *,
                      _only_if_watched: bool = False) -> dict:
     """Fold one tool touch into the board in a single lock scope.
@@ -1772,8 +1777,9 @@ def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event:
         pass  # Can't read events file, continue without session_id
     
     event = {"event": "tool", "tool": tool_name, "target": target, "ts": time.time()}
-    if hook_event:
-        event["hook_event"] = str(hook_event)[:40]  # NEW: PreToolUse or PostToolUse
+    phase = _normalized_hook_event(hook_event)
+    if phase:
+        event["hook_event"] = phase  # NEW: PreToolUse or PostToolUse
     if session_id:
         event["session_id"] = session_id  # NEW: Multi-session isolation (PHASE 2 #2)
 
@@ -1793,7 +1799,8 @@ def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event:
 
     return _mutate(project_root, mut)
 
-def canvas_touch(project_root: str, path: str, *, tool: str = "watch") -> dict:
+def canvas_touch(project_root: str, path: str, *, tool: str = "watch",
+                 hook_event: str = "") -> dict:
     """Report one path touch to every canvas watching a matching prefix.
 
     The engine write path is blackboard-free, so a watched canvas is fed by
@@ -1807,7 +1814,7 @@ def canvas_touch(project_root: str, path: str, *, tool: str = "watch") -> dict:
     if not target:
         return {"ok": False, "error": "canvas-touch needs --path"}
     return stamp_tool_event(project_root, str(tool or "watch").strip() or "watch",
-                            target, _only_if_watched=True)
+                            target, hook_event, _only_if_watched=True)
 
 def _watch_matches(watch_path: str, target: str) -> bool:
     """Normalize a watch-prefix match (agnostic to rel/abs, backslash, ./).
