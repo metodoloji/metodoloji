@@ -987,8 +987,10 @@ def _route_alerts(paths: dict, board: dict, match: str, kind: str, text: str) ->
         if any(_alert_is_duplicate(board, al, channel, kind, text)
                for al in board["alerts"]):
             continue
+        base_id = (f"a{int(time.time() * 1000):013d}"
+                   f"{len(board['alerts']) % 1000:03d}")
         ev = {"event": "alert", "channel": channel, "kind": kind, "text": text,
-              "id": f"a{int(time.time() * 1000):013d}{len(board['alerts']) % 1000:03d}",
+              "id": _unique_alert_id(board, base_id),
               "ts": time.time()}
         _append_event(paths, ev)
         _apply_event(board, ev)
