@@ -1397,6 +1397,11 @@ def write_key(project_root: str, key: str, value, *, type_: str = "note",
             pass
     return ack
 
+def _normalized_arg(value, cap: int) -> str:
+    """Normalize a write-plane argument; None is blank, not the text 'None' (E-410)."""
+    return str(value if value is not None else "").strip()[:cap]
+
+
 def _optional_blank(value) -> bool:
     """True when an optional argument is absent or only whitespace (E-395)."""
     return value is None or not str(value).strip()
@@ -1430,12 +1435,13 @@ def set_hot(project_root: str, key: str | None) -> dict:
 # --- lists -----------------------------------------------------------------------
 def list_add(project_root: str, key: str, item: str) -> dict:
     """Append one item to an ordered list key (creates the list on first add)."""
-    if not key or not str(key).strip():
+    key = _normalized_arg(key, 200)
+    item = _normalized_list_item(item)
+    if not key:
         return {"ok": False, "error": "empty key"}
-    if not str(item).strip():
+    if not item:
         return {"ok": False, "error": "empty item"}
-    event = {"event": "list_add", "key": key.strip()[:200],
-             "item": str(item).strip()[:MAX_LIST_ITEM_LEN], "ts": time.time()}
+    event = {"event": "list_add", "key": key, "item": item, "ts": time.time()}
 
     def mut(board):
         paths = board_paths(project_root)
@@ -1453,9 +1459,10 @@ def list_add(project_root: str, key: str, item: str) -> dict:
 def list_clear(project_root: str, key: str) -> dict:
     """Remove every item from a list key (keeps the key, now an empty list).
     One-command close-out for run lists (pending/branches/failures)."""
-    if not key or not str(key).strip():
+    key = _normalized_arg(key, 200)
+    if not key:
         return {"ok": False, "error": "empty key"}
-    event = {"event": "list_clear", "key": key.strip()[:200], "ts": time.time()}
+    event = {"event": "list_clear", "key": key, "ts": time.time()}
 
     def mut(board):
         entry = board["keys"].get(event["key"])
@@ -1471,8 +1478,8 @@ def list_clear(project_root: str, key: str) -> dict:
     return _mutate(project_root, mut)
 
 def _normalized_list_item(item) -> str:
-    """Normalize a list item selector like list_add stores it (E-399)."""
-    return str(item).strip()[:MAX_LIST_ITEM_LEN]
+    """Normalize a list item selector like list_add stores it (E-399/E-410)."""
+    return _normalized_arg(item, MAX_LIST_ITEM_LEN)
 
 
 def list_remove(project_root: str, key: str, *, item: str | None = None,
@@ -1482,9 +1489,10 @@ def list_remove(project_root: str, key: str, *, item: str | None = None,
     An item selector is trimmed like list_add stores items, so a padded
     spelling still matches the stored item (E-399).
     """
-    if not key or not str(key).strip():
+    key = _normalized_arg(key, 200)
+    if not key:
         return {"ok": False, "error": "empty key"}
-    event = {"event": "list_remove", "key": key.strip()[:200], "ts": time.time()}
+    event = {"event": "list_remove", "key": key, "ts": time.time()}
     if item is not None:
         event["item"] = _normalized_list_item(item)
     elif index is not None:
@@ -1554,11 +1562,11 @@ def _link_edge_exists(board: dict, a: str, b: str, relation: str) -> bool:
 
 def link(project_root: str, a: str, b: str, relation: str = "related") -> dict:
     """Connect two nodes (key or canvas names) with a directed relation."""
-    a, b = str(a).strip()[:200], str(b).strip()[:200]
+    a, b = _normalized_arg(a, 200), _normalized_arg(b, 200)
     if not a or not b or a == b:
         return {"ok": False, "error": "link needs two distinct nodes"}
     event = {"event": "link", "a": a, "b": b,
-             "relation": str(relation).strip()[:50] or "related", "ts": time.time()}
+             "relation": _normalized_arg(relation, 50) or "related", "ts": time.time()}
 
     def mut(board):
         retired_end = _link_retired_endpoint(board, a, b)
@@ -1582,10 +1590,10 @@ def link(project_root: str, a: str, b: str, relation: str = "related") -> dict:
     return _mutate(project_root, mut)
 
 def unlink(project_root: str, a: str, b: str, relation: str | None = None) -> dict:
-    event = {"event": "unlink", "a": str(a).strip()[:200], "b": str(b).strip()[:200],
-             "ts": time.time()}
+    event = {"event": "unlink", "a": _normalized_arg(a, 200),
+             "b": _normalized_arg(b, 200), "ts": time.time()}
     if not _optional_blank(relation):
-        event["relation"] = str(relation).strip()[:50]
+        event["relation"] = _normalized_arg(relation, 50)
 
     def mut(board):
         has_edge = any(
@@ -1847,9 +1855,9 @@ def subscribe(project_root: str, watcher: str, pattern: str, *,
     in the ack says which happened — a caller that believes a watch is live
     should not have to infer it from a plane read.
     """
-    event = {"event": "subscribe", "watcher": str(watcher).strip()[:100],
-             "pattern": str(pattern).strip()[:200],
-             "channel": str(channel).strip()[:MAX_CHANNEL_LEN] or "session", "ts": time.time()}
+    event = {"event": "subscribe", "watcher": _normalized_arg(watcher, 100),
+             "pattern": _normalized_arg(pattern, 200),
+             "channel": _normalized_channel(channel), "ts": time.time()}
     if not event["watcher"] or not event["pattern"]:
         return {"ok": False, "error": "subscribe needs --watcher and --pattern"}
 
@@ -1900,8 +1908,8 @@ def unsubscribe(project_root: str, watcher: str, pattern: str, *,
     channel targets its trimmed spelling and a blank channel targets the
     session watch subscribe would have stored (E-402).
     """
-    event = {"event": "unsubscribe", "watcher": str(watcher).strip()[:100],
-             "pattern": str(pattern).strip()[:200], "ts": time.time()}
+    event = {"event": "unsubscribe", "watcher": _normalized_arg(watcher, 100),
+             "pattern": _normalized_arg(pattern, 200), "ts": time.time()}
     target_channel = _optional_channel_target(channel)
     if target_channel is not None:
         event["channel"] = target_channel
@@ -1924,8 +1932,8 @@ def unsubscribe(project_root: str, watcher: str, pattern: str, *,
     return _mutate(project_root, mut)
 
 def _normalized_channel(value) -> str:
-    """Normalize an alert channel like post_alert stores it (E-398)."""
-    return str(value).strip()[:MAX_CHANNEL_LEN] or "session"
+    """Normalize an alert channel like post_alert stores it (E-398/E-410)."""
+    return _normalized_arg(value, MAX_CHANNEL_LEN) or "session"
 
 
 def _optional_channel_filter(value) -> str:
@@ -2140,7 +2148,7 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
     Oldest alerts are expired when limit is reached.
     """
     # NEW: Validate kind against AlertKind enum (PHASE 4 #7)
-    kind_str = str(kind).strip()[:20] or "info"
+    kind_str = _normalized_arg(kind, 20) or "info"
     valid_kinds = {k.value for k in AlertKind}
     if kind_str not in valid_kinds:
         # Log warning but allow (fail-open) — map unknown kinds to "info"
@@ -2151,7 +2159,7 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
     # A hand-off channel carries a bridge, not a notification: give it the
     # larger budget so the lesson survives to the skill that must act on it.
     _text_cap = _alert_text_cap(channel)
-    event = {"event": "alert", "channel": str(channel).strip()[:MAX_CHANNEL_LEN] or "session",
+    event = {"event": "alert", "channel": _normalized_channel(channel),
              "kind": kind_str,
              "text": str(text).strip()[:_text_cap],
              "id": f"m{int(time.time() * 1000):013d}", "ts": time.time()}
@@ -2218,8 +2226,8 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
 
 # --- contributions / watchers (unchanged surface) --------------------------------------
 def add_contribution(project_root: str, who: str, what: str) -> dict:
-    who_name = str(who).strip()[:200]
-    note = str(what).strip()[:MAX_TEXT_LEN]
+    who_name = _normalized_arg(who, 200)
+    note = _normalized_arg(what, MAX_TEXT_LEN)
     if not who_name:
         return {"ok": False, "error": "empty who"}
     if not note:
@@ -2237,7 +2245,7 @@ def add_contribution(project_root: str, who: str, what: str) -> dict:
     return _mutate(project_root, mut)
 
 def add_tag(project_root: str, tag: str) -> dict:
-    tag = str(tag).strip()[:100]
+    tag = _normalized_arg(tag, 100)
     if not tag:
         return {"ok": False, "error": "empty tag"}
 
@@ -2252,7 +2260,7 @@ def add_tag(project_root: str, tag: str) -> dict:
     return _mutate(project_root, mut)
 
 def remove_tag(project_root: str, tag: str) -> dict:
-    tag = str(tag).strip()[:100]
+    tag = _normalized_arg(tag, 100)
 
     def mut(board):
         if tag not in board["tags"]:
@@ -2265,7 +2273,7 @@ def remove_tag(project_root: str, tag: str) -> dict:
     return _mutate(project_root, mut)
 
 def record_watcher(project_root: str, watcher: str) -> dict:
-    name = str(watcher).strip()[:100]
+    name = _normalized_arg(watcher, 100)
     if not name:
         # A blank watcher names nothing: the fold ignores such a watch event,
         # so appending it would only spend event capacity (E-387).

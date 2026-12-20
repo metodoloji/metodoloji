@@ -46,7 +46,7 @@ def canvas_create(project_root: str, name: str, *, grid=None,
     board_paths = _board_api.board_paths
     sys = _board_api.sys
     time = _board_api.time
-    name = str(name).strip()[:MAX_CANVAS_NAME]
+    name = _board_api._normalized_arg(name, MAX_CANVAS_NAME)
     if not name:
         return {"ok": False, "error": "empty canvas name"}
     event = {"event": "canvas_create", "name": name, "grid": _parse_grid(grid),
@@ -132,12 +132,13 @@ def canvas_set(project_root: str, name: str, cell: str, content: str, *,
     _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
-    name = str(name).strip()[:MAX_CANVAS_NAME]
-    cell = str(cell).strip()[:MAX_CELL_ID]
+    name = _board_api._normalized_arg(name, MAX_CANVAS_NAME)
+    cell = _board_api._normalized_arg(cell, MAX_CELL_ID)
     if not name or not cell:
         return {"ok": False, "error": "canvas-set needs --name and --cell"}
     event = {"event": "canvas_cell", "name": name, "cell": cell,
-             "content": str(content)[:MAX_CELL_LEN], "kind": str(kind).strip()[:20] or "note",
+             "content": str(content if content is not None else "")[:MAX_CELL_LEN],
+             "kind": _board_api._normalized_arg(kind, 20) or "note",
              "x": x, "y": y, "ts": time.time()}
 
     def mut(board):
@@ -176,8 +177,8 @@ def canvas_remove(project_root: str, name: str, cell: str) -> dict:
     _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
-    event = {"event": "canvas_remove", "name": str(name).strip()[:MAX_CANVAS_NAME],
-             "cell": str(cell).strip()[:MAX_CELL_ID], "ts": time.time()}
+    event = {"event": "canvas_remove", "name": _board_api._normalized_arg(name, MAX_CANVAS_NAME),
+             "cell": _board_api._normalized_arg(cell, MAX_CELL_ID), "ts": time.time()}
 
     def mut(board):
         paths = board_paths(project_root)
@@ -213,8 +214,9 @@ def canvas_move(project_root: str, name: str, cell: str, to: str, *,
     board_paths = _board_api.board_paths
     time = _board_api.time
     _noop_event_guard = _board_api._noop_event_guard
-    event = {"event": "canvas_move", "name": str(name).strip()[:MAX_CANVAS_NAME],
-             "cell": str(cell).strip()[:MAX_CELL_ID], "to": str(to).strip()[:MAX_CELL_ID],
+    event = {"event": "canvas_move", "name": _board_api._normalized_arg(name, MAX_CANVAS_NAME),
+             "cell": _board_api._normalized_arg(cell, MAX_CELL_ID),
+             "to": _board_api._normalized_arg(to, MAX_CELL_ID),
              "x": x, "y": y, "ts": time.time()}
     if not event["name"] or not event["cell"] or not event["to"]:
         return {"ok": False, "error": "canvas-move needs --name, --cell and --to"}
@@ -256,7 +258,7 @@ def canvas_resize(project_root: str, name: str, grid) -> dict:
     _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
-    event = {"event": "canvas_resize", "name": str(name).strip()[:MAX_CANVAS_NAME],
+    event = {"event": "canvas_resize", "name": _board_api._normalized_arg(name, MAX_CANVAS_NAME),
              "grid": _parse_grid(grid), "ts": time.time()}
 
     def mut(board):
@@ -282,7 +284,7 @@ def canvas_clear(project_root: str, name: str) -> dict:
     _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
-    event = {"event": "canvas_clear", "name": str(name).strip()[:MAX_CANVAS_NAME],
+    event = {"event": "canvas_clear", "name": _board_api._normalized_arg(name, MAX_CANVAS_NAME),
              "ts": time.time()}
 
     def mut(board):
@@ -310,7 +312,7 @@ def canvas_focus(project_root: str, name: str | None) -> dict:
     board_paths = _board_api.board_paths
     time = _board_api.time
     if not _board_api._optional_blank(name):
-        event = {"event": "canvas_focus", "name": str(name).strip()[:MAX_CANVAS_NAME],
+        event = {"event": "canvas_focus", "name": _board_api._normalized_arg(name, MAX_CANVAS_NAME),
                  "ts": time.time()}
     else:
         event = {"event": "canvas_focus", "clear": True, "ts": time.time()}
@@ -350,7 +352,7 @@ def canvas_watch(project_root: str, name: str, path: str, *, remove: bool = Fals
     board_paths = _board_api.board_paths
     time = _board_api.time
     event = {"event": "canvas_unwatch" if remove else "canvas_watch",
-             "name": str(name).strip()[:MAX_CANVAS_NAME],
+             "name": _board_api._normalized_arg(name, MAX_CANVAS_NAME),
              "path": _normalized_watch_path(path), "ts": time.time()}
     if not event["name"] or not event["path"]:
         return {"ok": False, "error": "canvas-watch needs --name and --path"}
@@ -384,7 +386,7 @@ def read_canvas(project_root: str, name: str) -> dict:
     from . import blackboard as _board_api
     MAX_CANVAS_NAME = _board_api.MAX_CANVAS_NAME
     read_board = _board_api.read_board
-    name = str(name).strip()[:MAX_CANVAS_NAME]
+    name = _board_api._normalized_arg(name, MAX_CANVAS_NAME)
     board = read_board(project_root)
     cv = board["canvases"].get(name)
     if cv is None:

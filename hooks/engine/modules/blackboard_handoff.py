@@ -21,10 +21,11 @@ def post_handoff(project_root: str, to_skill: str, from_key: str, note: str = ""
     from . import blackboard as _board_api
     MAX_CHANNEL_LEN = _board_api.MAX_CHANNEL_LEN
     post_alert = _board_api.post_alert
-    to_skill = str(to_skill).strip()[:MAX_CHANNEL_LEN - len("handoff.")]  # channel budget
+    to_skill = _board_api._normalized_arg(
+        to_skill, MAX_CHANNEL_LEN - len("handoff."))  # channel budget
     if not to_skill:
         return {"ok": False, "error": "empty --to"}
-    from_key = str(from_key).strip()[:200]
+    from_key = _board_api._normalized_arg(from_key, 200)
     if not from_key:
         return {"ok": False, "error": "empty --from-key"}
     if _retired_source_blocked(_board_api.read_board(project_root), from_key):
@@ -32,8 +33,9 @@ def post_handoff(project_root: str, to_skill: str, from_key: str, note: str = ""
         # reader, so posting one would create a dead baton (E-354).
         return {"ok": False, "error": f"from-key '{from_key}' is retired",
                 "retired": True}
+    note_text = str(note if note is not None else "").strip()
     return post_alert(project_root, f"handoff.{to_skill}", "handoff",
-                      f"{from_key}: {str(note).strip()}", sender=sender)
+                      f"{from_key}: {note_text}", sender=sender)
 
 def _retired_source_blocked(board: dict, from_key: str) -> bool:
     """True when *from_key* is retired and cannot source a hand-off (E-354)."""
@@ -82,14 +84,15 @@ def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str =
     post_alert = _board_api.post_alert
     read_board = _board_api.read_board
     time = _board_api.time
-    to_skill = str(to_skill).strip()[:MAX_CHANNEL_LEN - len("handoff.")]  # channel budget
+    to_skill = _board_api._normalized_arg(
+        to_skill, MAX_CHANNEL_LEN - len("handoff."))  # channel budget
     if not to_skill:
         return {"ok": False, "error": "empty --to"}
-    from_key = str(from_key).strip()[:200]
+    from_key = _board_api._normalized_arg(from_key, 200)
     if not from_key:
         return {"ok": False, "error": "empty --from-key"}
     channel = f"handoff.{to_skill}"
-    new_text = f"{from_key}: {str(note).strip()}"
+    new_text = f"{from_key}: {str(note if note is not None else '').strip()}"
     board0 = read_board(project_root)
     markers0 = board0.get("retired") or {}
     if _retired_source_blocked(board0, from_key):
@@ -251,7 +254,8 @@ def pending_handoffs(project_root: str, skill: str, *,
     MAX_CHANNEL_LEN = _board_api.MAX_CHANNEL_LEN
     _waiting_signals = _board_api._waiting_signals
     fr = _board_api.fr
-    skill = str(skill).strip()[:MAX_CHANNEL_LEN - len("handoff.")]  # mirror post_handoff's budget
+    skill = _board_api._normalized_arg(
+        skill, MAX_CHANNEL_LEN - len("handoff."))  # mirror post_handoff's budget
     return [sig for sig in _waiting_signals(project_root)
             if sig["skill"] == skill
             and (not only_current or sig["verdict"] == fr.CURRENT)]
