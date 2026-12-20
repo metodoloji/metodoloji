@@ -142,6 +142,11 @@ def _apply_event(board: dict, ev: dict) -> None:
                 board["retired"].pop(_fkey, None)
             if isinstance(board.get("witness"), dict):
                 board["witness"].pop(_fkey, None)
+            # A forgotten key has no graph node: its incident links are ghost
+            # edges (E-377).
+            board["links"] = [
+                l for l in board.get("links", [])
+                if l.get("a") != _fkey and l.get("b") != _fkey]
     elif kind == "tool":
         # Audit tool-touch stamp (event-sourced): replay folds last_tool.*
         # back after a snapshot rebuild — no drift, unlike the old
