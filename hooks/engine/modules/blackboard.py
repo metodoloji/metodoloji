@@ -1616,14 +1616,11 @@ def read_canvas(*args, **kwargs):
     from . import blackboard_canvas as service
     return service.read_canvas(*args, **kwargs)
 
-def _touch_canvases(board: dict, paths: dict, tool: str, target: str) -> list:
-    """Push one audited touch into every canvas watching a matching path.
-
-    Called by stamp_tool_event in the same lock scope (no nesting).
-    Returns touched canvas names."""
-    touched: list[str] = []
+def _watched_canvas_names(board: dict, target: str) -> list:
+    """Active (non-retired) canvases whose watch prefix matches `target`."""
+    names: list[str] = []
     if not target:
-        return touched
+        return names
     for name, cv in board["canvases"].items():
         if _retired_node(board, f"canvas:{name}"):
             # A retired canvas is withdrawn: its watch feed must not push
@@ -1631,19 +1628,30 @@ def _touch_canvases(board: dict, paths: dict, tool: str, target: str) -> list:
             continue
         for w in cv.get("watch", []):
             if _watch_matches(w, target):
-                ev = {"event": "canvas_touch", "name": name,
-                      "path": target[:MAX_CELL_ID],
-                      "content": f"{tool}: {os.path.basename(target)}"[:MAX_CELL_LEN],
-                      "ts": time.time()}
-                _append_event(paths, ev)
-                _apply_event(board, ev)
-                _route_alerts(paths, board, f"canvas:{name}", "canvas",
-                              f"canvas '{name}' live: {tool} touched {target}")
-                touched.append(name)
+                names.append(name)
                 break
+    return names
+
+def _touch_canvases(board: dict, paths: dict, tool: str, target: str) -> list:
+    """Push one audited touch into every canvas watching a matching path.
+
+    Called by stamp_tool_event in the same lock scope (no nesting).
+    Returns touched canvas names."""
+    touched: list[str] = []
+    for name in _watched_canvas_names(board, target):
+        ev = {"event": "canvas_touch", "name": name,
+              "path": target[:MAX_CELL_ID],
+              "content": f"{tool}: {os.path.basename(target)}"[:MAX_CELL_LEN],
+              "ts": time.time()}
+        _append_event(paths, ev)
+        _apply_event(board, ev)
+        _route_alerts(paths, board, f"canvas:{name}", "canvas",
+                      f"canvas '{name}' live: {tool} touched {target}")
+        touched.append(name)
     return touched
 
-def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event: str = "") -> dict:
+def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event: str = "", *,
+                     _only_if_watched: bool = False) -> dict:
     """Fold one tool touch into the board in a single lock scope.
 
     Skill-side entry point (CLI: `canvas touch`): appends the
@@ -1687,6 +1695,12 @@ def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event:
 
     def mut(board):
         paths = board_paths(project_root)
+        if (_only_if_watched and _noop_event_guard()
+                and not _watched_canvas_names(board, target)):
+            # canvas_touch's documented contract: a board with no matching
+            # canvas is a no-op success, so spend no event and stamp no
+            # last_tool key for a touch nothing watched (E-392).
+            return board, {"ok": True, "touched": 0, "canvases": []}
         _append_event(paths, event)
         _apply_event(board, event)
         # Real-time canvas push: watched canvases record the touch (same scope).
@@ -1708,7 +1722,8 @@ def canvas_touch(project_root: str, path: str, *, tool: str = "watch") -> dict:
     target = str(path or "").strip()
     if not target:
         return {"ok": False, "error": "canvas-touch needs --path"}
-    return stamp_tool_event(project_root, str(tool or "watch").strip() or "watch", target)
+    return stamp_tool_event(project_root, str(tool or "watch").strip() or "watch",
+                            target, _only_if_watched=True)
 
 def _watch_matches(watch_path: str, target: str) -> bool:
     """Normalize a watch-prefix match (agnostic to rel/abs, backslash, ./).
