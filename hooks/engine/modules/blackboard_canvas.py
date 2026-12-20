@@ -219,10 +219,21 @@ def canvas_move(project_root: str, name: str, cell: str, to: str, *,
 
     def mut(board):
         cv = board["canvases"].get(event["name"])
-        src_present = event["cell"] in (cv or {}).get("cells", {})
-        if _noop_event_guard() and (not src_present or event["to"] == event["cell"]):
-            # A self-move or a move from a missing cell changes nothing and is
-            # not a move: append no event and report moved false (E-381).
+        cells = (cv or {}).get("cells", {})
+        src_present = event["cell"] in cells
+        same_cell = event["to"] == event["cell"]
+        cur = cells.get(event["cell"]) if src_present else None
+        coords_changed = (same_cell and isinstance(cur, dict)
+                          and ((event["x"] is not None
+                                and event["x"] != cur.get("x"))
+                               or (event["y"] is not None
+                                   and event["y"] != cur.get("y"))))
+        if _noop_event_guard() and (not src_present
+                                    or (same_cell and not coords_changed)):
+            # A move from a missing cell, or a self-move that carries no new
+            # coordinates, changes nothing: append no event and report moved
+            # false (E-381). A same-cell move with a new x/y is a reposition
+            # (E-393).
             return board, {"ok": True, "canvas": event["name"],
                            "from": event["cell"], "to": event["to"],
                            "moved": False}

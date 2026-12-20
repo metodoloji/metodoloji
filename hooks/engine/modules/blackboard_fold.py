@@ -328,16 +328,35 @@ def _apply_event(board: dict, ev: dict) -> None:
         cv = board["canvases"].get(name)
         if cv is not None:
             src, dst = str(ev.get("cell", ""))[:_bb.MAX_CELL_ID], str(ev.get("to", ""))[:_bb.MAX_CELL_ID]
-            if src in cv["cells"] and dst and dst != src:
-                _reassert_key(board, name)
-                moved = dict(cv["cells"].pop(src))
-                moved["updated"] = ev.get("ts", 0.0)
-                if ev.get("x") is not None:
-                    moved["x"] = ev.get("x")
-                if ev.get("y") is not None:
-                    moved["y"] = ev.get("y")
-                cv["cells"][dst] = moved
-                cv["updated"] = moved["updated"]
+            if src in cv["cells"] and dst:
+                if dst != src:
+                    _reassert_key(board, name)
+                    moved = dict(cv["cells"].pop(src))
+                    moved["updated"] = ev.get("ts", 0.0)
+                    if ev.get("x") is not None:
+                        moved["x"] = ev.get("x")
+                    if ev.get("y") is not None:
+                        moved["y"] = ev.get("y")
+                    cv["cells"][dst] = moved
+                    cv["updated"] = moved["updated"]
+                else:
+                    # Same-cell move: only new coordinates are a real change
+                    # (reposition in place, E-393).
+                    cur = cv["cells"].get(src)
+                    if isinstance(cur, dict):
+                        new_x = (ev.get("x") if ev.get("x") is not None
+                                 else cur.get("x"))
+                        new_y = (ev.get("y") if ev.get("y") is not None
+                                 else cur.get("y"))
+                        if (new_x != cur.get("x")
+                                or new_y != cur.get("y")):
+                            _reassert_key(board, name)
+                            moved = dict(cur)
+                            moved["x"] = new_x
+                            moved["y"] = new_y
+                            moved["updated"] = ev.get("ts", 0.0)
+                            cv["cells"][src] = moved
+                            cv["updated"] = moved["updated"]
     elif kind == "canvas_resize":
         name = str(ev.get("name", ""))[:_bb.MAX_CANVAS_NAME]
         cv = board["canvases"].get(name)
