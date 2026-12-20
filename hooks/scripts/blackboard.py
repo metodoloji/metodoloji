@@ -89,6 +89,18 @@ def _emit(obj) -> None:
     print(json.dumps(obj, ensure_ascii=False))
 
 
+def _normalized_key_arg(value) -> str:
+    """Normalize a CLI key or target selector like write_key stores keys (E-403)."""
+    return str(value or "").strip()[:200]
+
+
+def _normalized_skill_arg(value) -> str:
+    """Normalize a CLI handoff skill like post_handoff stores it (E-403)."""
+    if value is None:
+        return ""
+    return str(value).strip()[:bb.MAX_CHANNEL_LEN - len("handoff.")]
+
+
 # --- reads -------------------------------------------------------------------
 def cmd_read(args) -> int:
     root = _root(args)
@@ -96,20 +108,21 @@ def cmd_read(args) -> int:
         _emit(bb.compact_context(root))
         return 0
     board = bb.read_board(root)
-    if args.key:
-        entry = board["keys"].get(args.key)
+    key = _normalized_key_arg(args.key)
+    if key:
+        entry = board["keys"].get(key)
         if entry is None:
-            _emit({"ok": True, "key": args.key, "value": None})
+            _emit({"ok": True, "key": key, "value": None})
         else:
-            marker = (board.get("retired") or {}).get(args.key)
+            marker = (board.get("retired") or {}).get(key)
             if marker is not None:
                 # A retired claim is withdrawn, not live value (E-338).
-                _emit({"ok": True, "key": args.key, "value": None,
+                _emit({"ok": True, "key": key, "value": None,
                        "type": entry.get("type"), "updated": entry.get("updated"),
                        "retired": True,
                        "retired_reason": marker.get("reason", "")})
             else:
-                _emit({"ok": True, "key": args.key, "value": entry.get("value"),
+                _emit({"ok": True, "key": key, "value": entry.get("value"),
                        "type": entry.get("type"), "updated": entry.get("updated")})
         return 0
     _emit({"ok": True, "hot": board.get("hot"), "hot_canvas": board.get("hot_canvas"),
@@ -159,16 +172,17 @@ def cmd_mirror(args) -> int:
 
 def cmd_handoffs(args) -> int:
     root = _root(args)
-    if args.skill:
-        pending = bb.pending_handoffs(root, args.skill,
+    skill = _normalized_skill_arg(args.skill)
+    if skill:
+        pending = bb.pending_handoffs(root, skill,
                                       only_current=getattr(args, "only_current", False))
         if getattr(args, "freshness", False):
             # The annotation already rides each entry; --freshness makes the
             # contract explicit and adds the channel-level breakdown.
-            _emit({"ok": True, "skill": args.skill, "handoffs": pending,
-                   "freshness": bb.pending_handoff_freshness(root).get(args.skill, {})})
+            _emit({"ok": True, "skill": skill, "handoffs": pending,
+                   "freshness": bb.pending_handoff_freshness(root).get(skill, {})})
         else:
-            _emit({"ok": True, "skill": args.skill, "handoffs": pending})
+            _emit({"ok": True, "skill": skill, "handoffs": pending})
     else:
         payload = {"ok": True, "waiting": bb.pending_handoff_channels(root)}
         if getattr(args, "freshness", False):
@@ -191,14 +205,15 @@ def cmd_witness(args) -> int:
     markers = bb.retired_map(root)
     payload = {"ok": True, "mode": bb.fr.mode(), "stored": stored,
                "retired": markers}
-    if args.target:
-        ann = bb.fr.annotate(root, args.target, stored=stored.get(args.target),
-                             retired=args.target in markers)
-        payload["target"] = args.target
+    target = _normalized_key_arg(args.target)
+    if target:
+        ann = bb.fr.annotate(root, target, stored=stored.get(target),
+                             retired=target in markers)
+        payload["target"] = target
         # The effective anchor is the DECISION's code state when the key names a
         # record (a stored witness only anchors claims that resolve to none).
-        payload["witness"] = (stored.get(args.target)
-                              or bb.fr.derived_witness(root, args.target))
+        payload["witness"] = (stored.get(target)
+                              or bb.fr.derived_witness(root, target))
         payload["anchor"] = ann
         payload["verdict"] = ann
     else:
