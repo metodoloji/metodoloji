@@ -1106,6 +1106,11 @@ def _retire_events(board: dict, target: str, reason: str, ts: float | None = Non
     events = [{"event": "retire", "target": t,
                "reason": str(reason)[:MAX_ALERT_TEXT], "ts": now}]
     for aid in _retire_targets(board, t):
+        if aid == t:
+            # The base event already retires this alert id with the caller's
+            # reason: expanding it again would duplicate the event and
+            # overwrite that reason (E-390).
+            continue
         events.append({"event": "retire", "target": aid,
                        "reason": str(f"retired with {t}")[:MAX_ALERT_TEXT],
                        "ts": now})
@@ -1133,10 +1138,11 @@ def retire(project_root: str, target: str, reason: str = "") -> dict:
                            "reason": str(reason)[:MAX_ALERT_TEXT],
                            "root": paths["root"], "duplicate": True}
         events = _retire_events(board, t, reason)
+        signals = len([aid for aid in _retire_targets(board, t) if aid])
         for ev in events:
             _append_event(paths, ev)
             _apply_event(board, ev)
-        return board, {"ok": True, "target": t, "signals": len(events) - 1,
+        return board, {"ok": True, "target": t, "signals": signals,
                        "reason": str(reason)[:MAX_ALERT_TEXT],
                        "root": paths["root"]}
 
