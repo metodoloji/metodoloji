@@ -2074,10 +2074,16 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
 
 # --- contributions / watchers (unchanged surface) --------------------------------------
 def add_contribution(project_root: str, who: str, what: str) -> dict:
-    if not str(who).strip():
+    who_name = str(who).strip()[:200]
+    note = str(what).strip()[:MAX_TEXT_LEN]
+    if not who_name:
         return {"ok": False, "error": "empty who"}
-    event = {"event": "contribute", "who": str(who).strip()[:200],
-             "what": str(what).strip()[:MAX_TEXT_LEN], "ts": time.time()}
+    if not note:
+        # A blank contribution records nothing: refuse it before spending an
+        # event-log slot (E-391).
+        return {"ok": False, "error": "empty what"}
+    event = {"event": "contribute", "who": who_name,
+             "what": note, "ts": time.time()}
 
     def mut(board):
         _append_event(board_paths(project_root), event)
