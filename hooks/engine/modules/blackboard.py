@@ -1456,14 +1456,23 @@ def list_clear(project_root: str, key: str) -> dict:
 
     return _mutate(project_root, mut)
 
+def _normalized_list_item(item) -> str:
+    """Normalize a list item selector like list_add stores it (E-399)."""
+    return str(item).strip()[:MAX_LIST_ITEM_LEN]
+
+
 def list_remove(project_root: str, key: str, *, item: str | None = None,
                 index: int | None = None) -> dict:
-    """Remove by exact item text or by index (0-based, oldest first)."""
+    """Remove by exact item text or by index (0-based, oldest first).
+
+    An item selector is trimmed like list_add stores items, so a padded
+    spelling still matches the stored item (E-399).
+    """
     if not key or not str(key).strip():
         return {"ok": False, "error": "empty key"}
     event = {"event": "list_remove", "key": key.strip()[:200], "ts": time.time()}
     if item is not None:
-        event["item"] = str(item)[:MAX_LIST_ITEM_LEN]
+        event["item"] = _normalized_list_item(item)
     elif index is not None:
         event["index"] = int(index)
     else:
