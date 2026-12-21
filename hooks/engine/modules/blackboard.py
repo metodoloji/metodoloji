@@ -1786,6 +1786,11 @@ def _normalized_hook_event(value) -> str:
     return str(value or "").strip()[:40]
 
 
+def _blank_tool_stamp(tool_name: str, target: str) -> bool:
+    """True when a tool stamp has a blank tool or target and mutates nothing (E-425)."""
+    return not tool_name or not target
+
+
 def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event: str = "", *,
                      _only_if_watched: bool = False) -> dict:
     """Fold one tool touch into the board in a single lock scope.
@@ -1802,7 +1807,7 @@ def stamp_tool_event(project_root: str, tool_name: str, target: str, hook_event:
     """
     tool_name = _normalized_tool_name(tool_name)
     target = _normalized_tool_target(target)
-    if not tool_name:
+    if _blank_tool_stamp(tool_name, target):
         return {"ok": True, "touched": 0}
     
     # NEW: Extract session_id from latest SessionStart marker (PHASE 2 #2)
