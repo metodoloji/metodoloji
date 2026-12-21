@@ -970,9 +970,7 @@ def _route_alerts(paths: dict, board: dict, match: str, kind: str, text: str) ->
     """Route one alert to every subscription whose pattern matches `match`.
     Dedup identical (channel, kind, text) alerts; append as real events so
     replay reproduces them."""
-    # A subscriber may be watching a handoff channel, so the larger bridge
-    # budget applies here too; the per-alert write caps it to the same value.
-    text = str(text)[:MAX_HANDOFF_TEXT]
+    raw_text = str(text)
     for sub in board["subscriptions"]:
         try:
             hit = fnmatch.fnmatchcase(match, sub["pattern"])
@@ -985,6 +983,10 @@ def _route_alerts(paths: dict, board: dict, match: str, kind: str, text: str) ->
             # A retired channel is withdrawn: routing there would create an
             # alert every reader hides (E-356).
             continue
+        # The routed event carries the same per-channel budget the fold and
+        # post_alert apply, so dedup compares the stored text, not a longer
+        # pre-truncation spelling (E-428).
+        text = raw_text[:_alert_text_cap(channel)]
         if any(_alert_is_duplicate(board, al, channel, kind, text)
                for al in board["alerts"]):
             continue

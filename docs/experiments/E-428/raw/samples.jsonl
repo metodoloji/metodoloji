@@ -1,0 +1,8 @@
+{"check": "an overlong routed alert on a non-handoff channel caps its event and stored alert at MAX_ALERT_TEXT", "ok": true, "detail": "alerts=[('notes', 200)] events=[('notes', 200)] cap=200/1000", "impl": "product"}
+{"check": "repeated identical overlong mutations on a non-handoff channel dedupe to one alert and one event", "ok": true, "detail": "alerts=1 events=1 pending=1 lens=[200]/[200]", "impl": "product"}
+{"check": "an overlong routed alert on a handoff channel keeps MAX_HANDOFF_TEXT in its event and stored alert", "ok": true, "detail": "alerts=[('handoff.dev', 221)] events=[('handoff.dev', 221)]", "impl": "product"}
+{"check": "subscriptions on one pattern for different channels receive their own per-channel text budgets", "ok": true, "detail": "notes=1/1 handoff=1/1 lens=[200]/[200]/[221]/[221]", "impl": "product"}
+{"check": "snapshot loss replays the bounded routed alert identically and dedup survives with doctor drift in sync", "ok": true, "detail": "before=1/1 replayed=1 after=1/1 drift=True lens=[200]/[200]", "impl": "product"}
+{"check": "preserved invariant: short routed alerts on non-handoff and handoff channels keep exact text and dedupe", "ok": true, "detail": "notes=[\"key 'shortkey' updated (note)\"] handoff=[\"key 'shortkey' updated (note)\"] counts=1/1/1/1", "impl": "product"}
+{"check": "preserved invariant: repeated identical handoff-channel routed mutations dedupe to one long-text alert", "ok": true, "detail": "alerts=1 events=1 pending=1 lens=[221]/[221]", "impl": "product"}
+{"check": "preserved invariant: direct post_alert applies the same non-handoff and handoff text budgets", "ok": true, "detail": "notes=1/1 handoff=1/1 lens=[200]/[200]/[1000]/[1000]", "impl": "product"}
