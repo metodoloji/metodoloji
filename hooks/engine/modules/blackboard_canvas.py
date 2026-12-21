@@ -18,6 +18,11 @@ def _resolved_create_grid(existing_cv, requested_grid):
     return requested_grid
 
 
+def _valid_create_grid(spec, parsed) -> bool:
+    """True when a create grid is omitted (free) or parsed to a sane grid (E-424)."""
+    return spec is None or (isinstance(parsed, list) and len(parsed) == 2)
+
+
 def _canvas_selector_refusal(name, cell, error, *, require_cell=False):
     """Refuse a blank canvas selector before mutating (E-415)."""
     if not name or (require_cell and not cell):
@@ -92,7 +97,10 @@ def canvas_create(project_root: str, name: str, *, grid=None,
     name = _board_api._normalized_arg(name, MAX_CANVAS_NAME)
     if not name:
         return {"ok": False, "error": "empty canvas name"}
-    event = {"event": "canvas_create", "name": name, "grid": _parse_grid(grid),
+    parsed_grid = _parse_grid(grid)
+    if not _valid_create_grid(grid, parsed_grid):
+        return {"ok": False, "error": "canvas-create needs a valid --grid WxH"}
+    event = {"event": "canvas_create", "name": name, "grid": parsed_grid,
              "focus": bool(focus), "ts": time.time()}
 
     def mut(board):
