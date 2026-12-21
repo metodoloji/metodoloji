@@ -30,6 +30,25 @@ def _move_destination_occupied(cells, cell: str, to: str) -> bool:
     return to != cell and to in cells
 
 
+def _normalized_coord(value):
+    """Return (ok, coord): an int, None for blank, or refusal (E-420)."""
+    if value is None:
+        return True, None
+    if isinstance(value, bool):
+        return False, None
+    if isinstance(value, int):
+        return True, value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return True, None
+        try:
+            return True, int(text)
+        except ValueError:
+            return False, None
+    return False, None
+
+
 def _parse_grid(spec) -> list | None:
     """Accept [w, h], "WxH" or None; returns a sane grid or None (free canvas)."""
     from . import blackboard as _board_api
@@ -163,6 +182,10 @@ def canvas_set(project_root: str, name: str, cell: str, content: str, *,
     cell = _board_api._normalized_arg(cell, MAX_CELL_ID)
     if not name or not cell:
         return {"ok": False, "error": "canvas-set needs --name and --cell"}
+    ok_x, x = _normalized_coord(x)
+    ok_y, y = _normalized_coord(y)
+    if not ok_x or not ok_y:
+        return {"ok": False, "error": "canvas-set needs integer --x/--y coords"}
     event = {"event": "canvas_cell", "name": name, "cell": cell,
              "content": str(content if content is not None else "")[:MAX_CELL_LEN],
              "kind": _board_api._normalized_arg(kind, 20) or "note",
@@ -252,6 +275,10 @@ def canvas_move(project_root: str, name: str, cell: str, to: str, *,
              "x": x, "y": y, "ts": time.time()}
     if not event["name"] or not event["cell"] or not event["to"]:
         return {"ok": False, "error": "canvas-move needs --name, --cell and --to"}
+    ok_x, event["x"] = _normalized_coord(event["x"])
+    ok_y, event["y"] = _normalized_coord(event["y"])
+    if not ok_x or not ok_y:
+        return {"ok": False, "error": "canvas-move needs integer --x/--y coords"}
 
     def mut(board):
         cv = board["canvases"].get(event["name"])
