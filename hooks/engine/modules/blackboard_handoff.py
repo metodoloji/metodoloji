@@ -37,6 +37,11 @@ def post_handoff(project_root: str, to_skill: str, from_key: str, note: str = ""
     return post_alert(project_root, f"handoff.{to_skill}", "handoff",
                       f"{from_key}: {note_text}", sender=sender)
 
+def _bounded_handoff_text(text: str, cap: int) -> str:
+    """Cap an alert-edit text payload to the handoff budget (E-422)."""
+    return text[:cap]
+
+
 def _retired_source_blocked(board: dict, from_key: str) -> bool:
     """True when *from_key* is retired and cannot source a hand-off (E-354)."""
     return bool(from_key and from_key in (board.get("retired") or {}))
@@ -122,7 +127,7 @@ def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str =
     def mut(board):
         replaced = 0
         markers = board.get("retired") or {}
-        stored_text = new_text[:MAX_HANDOFF_TEXT]
+        stored_text = _bounded_handoff_text(new_text, MAX_HANDOFF_TEXT)
         valid_sender = (str(sender).strip()
                         if sender and _SENDER_RE.match(str(sender).strip())
                         else "")
@@ -140,7 +145,7 @@ def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str =
                     # (E-385).
                     continue
                 ev = {"event": "alert-edit", "id": a["id"], "channel": channel,
-                      "kind": "handoff", "text": new_text, "ts": time.time()}
+                      "kind": "handoff", "text": stored_text, "ts": time.time()}
                 if valid_sender:
                     ev["sender"] = valid_sender
                 _append_event(board_paths(project_root), ev)
