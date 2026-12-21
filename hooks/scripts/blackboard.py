@@ -464,9 +464,10 @@ def cmd_subscribe(args) -> int:
 def cmd_unsubscribe(args) -> int:
     # `--channel` narrows the removal to one channel; omitting it clears every
     # channel for the pair (the historical contract).
-    _emit(bb.unsubscribe(_root(args), args.watcher, args.pattern,
-                         channel=args.channel))
-    return 0
+    ack = bb.unsubscribe(_root(args), args.watcher, args.pattern,
+                         channel=args.channel)
+    _emit(ack)
+    return 0 if ack.get("ok") else 1
 
 
 def cmd_notify(args) -> int:

@@ -1920,6 +1920,11 @@ def unsubscribe(project_root: str, watcher: str, pattern: str, *,
     """
     event = {"event": "unsubscribe", "watcher": _normalized_arg(watcher, 100),
              "pattern": _normalized_arg(pattern, 200), "ts": time.time()}
+    if not event["watcher"] or not event["pattern"]:
+        # A blank selector names no watch: refuse it like subscribe before
+        # mutating (E-419).
+        return {"ok": False,
+                "error": "unsubscribe needs --watcher and --pattern"}
     target_channel = _optional_channel_target(channel)
     if target_channel is not None:
         event["channel"] = target_channel
