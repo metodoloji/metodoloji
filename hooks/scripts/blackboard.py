@@ -507,6 +507,12 @@ def cmd_stats(args) -> int:
     _emit(bb.stats(_root(args)))
     return 0
 
+def cmd_rotate(args) -> int:
+    ack = bb.rotate_event_log(_root(args))
+    _emit(ack)
+    return 0 if ack.get("ok") else 1
+
+
 def cmd_rebuild(args) -> int:
     ack = bb.rebuild(_root(args))
     _emit(ack)
@@ -796,7 +802,7 @@ def main(argv: list | None = None) -> int:
 
     ro = sub.add_parser("rotate", help="Rotate the event log (bounds enforcement)")
     common(ro)
-    ro.set_defaults(fn=lambda a: _emit(bb.rotate_event_log(_root(a))) or 0)
+    ro.set_defaults(fn=cmd_rotate)
 
     rb = sub.add_parser("rebuild", help="Rewrite the snapshot from the event stream")
     common(rb)
