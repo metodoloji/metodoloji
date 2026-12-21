@@ -2161,7 +2161,7 @@ def post_alert(project_root: str, channel: str, kind: str, text: str,
     _text_cap = _alert_text_cap(channel)
     event = {"event": "alert", "channel": _normalized_channel(channel),
              "kind": kind_str,
-             "text": str(text).strip()[:_text_cap],
+             "text": _normalized_arg(text, _text_cap),
              "id": f"m{int(time.time() * 1000):013d}", "ts": time.time()}
     # Explicit sender rides with the event (event-sourced, additive): a signal
     # from a shared run-key namespace is attributed to the stage that posted it
