@@ -64,22 +64,25 @@ def _cap_keys_target(cap: int) -> int:
 # is measuring the shipped comparator (and keeps the pre-fix control separate).
 _DRIFT_TTL_NORMALIZED = True
 
+def _doctor_board_cmd(*args: str) -> str:
+    """Runnable plugin-anchored blackboard command for doctor remedies (E-433)."""
+    from .utils import plugin_script_cmd as _plugin_cmd
+    return _plugin_cmd("hooks/scripts/blackboard.py", *args)
+
+
 def _stale_handoff_remedy(obsolete: bool) -> str:
     """Runnable plugin-anchored remedy text for a stale hand-off warning (E-430)."""
-    from .utils import plugin_script_cmd as _plugin_cmd
     if obsolete:
         return (
             "retire them (`"
-            + _plugin_cmd("hooks/scripts/blackboard.py", "handoff-retire",
-                          "--retire", "<key>", "--reason", "<why>")
+            + _doctor_board_cmd("handoff-retire",
+                                 "--retire", "<key>", "--reason", "<why>")
             + "`) or re-post, then consume the channel")
     return (
         "claim via `"
-        + _plugin_cmd("hooks/scripts/blackboard.py", "handoffs",
-                      "--skill", "<downstream>")
+        + _doctor_board_cmd("handoffs", "--skill", "<downstream>")
         + "`, then consume with `"
-        + _plugin_cmd("hooks/scripts/blackboard.py", "consume",
-                      "--channel", "handoff.<downstream>")
+        + _doctor_board_cmd("consume", "--channel", "handoff.<downstream>")
         + "`")
 
 def _doctor_age(ts: float) -> str:
@@ -473,7 +476,7 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
         # refuses a stream that is only a suffix, so the advice cannot cost
         # state (E-125).
         warnings.append("board state drifts from the event stream — rebuild it "
-                        "with `blackboard.py rebuild`")
+                        "with `" + _doctor_board_cmd("rebuild") + "`")
 
     # tmp residue (crash leftovers, snapshot dir + event-log dir)
     tmp_files: list[str] = []
@@ -560,7 +563,8 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
         _hot_name = board.get("hot") or "(no hot focus)"
         warnings.append(
             f"board tagged 'blocked' — run '{_hot_name}' is stalled; "
-            f"clear with `untag --tag blocked` once it moves"
+            f"clear with `{_doctor_board_cmd('untag', '--tag', 'blocked')}` "
+            f"once it moves"
         )
 
     # Direction liveness (typed memory): a declared `direction` is the project's
@@ -598,16 +602,16 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
             warnings.append(
                 f"direction set but not updated for {int(_dage_days)}d "
                 f"(>{_DIRECTION_STALE_DAYS}d) — confirm it still holds; "
-                f"refresh with `write --key direction --value \"…\" "
-                f"--type direction` or retire it")
+                f"refresh with `{_doctor_board_cmd('write', '--key', 'direction', '--value', '<direction>', '--type', 'direction')}` "
+                f"or retire it with `{_doctor_board_cmd('handoff-retire', '--retire', 'direction', '--reason', '<why>')}`")
         if _hot and _hot != "direction" and not _dlinked:
             direction_drift = True
             if direction_info["status"] != "warn":
                 direction_info["status"] = "info"
             _dir_warnings.append(
                 f"direction drift: hot key '{_hot}' is not linked to "
-                f"'direction' — link it (`link --a {_hot} --b direction "
-                f"--relation informs`) or update direction")
+                f"'direction' — link it (`{_doctor_board_cmd('link', '--a', _hot, '--b', 'direction', '--relation', 'informs')}`) "
+                f"or refresh it with `{_doctor_board_cmd('write', '--key', 'direction', '--value', '<direction>', '--type', 'direction')}`")
         chain_warnings.extend(_dir_warnings)
 
     # Graph orphans (blackboard full-integration, informational only): a link
