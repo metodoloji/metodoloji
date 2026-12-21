@@ -450,8 +450,9 @@ def cmd_link(args) -> int:
 
 
 def cmd_unlink(args) -> int:
-    _emit(bb.unlink(_root(args), args.a, args.b, relation=args.relation))
-    return 0
+    ack = bb.unlink(_root(args), args.a, args.b, relation=args.relation)
+    _emit(ack)
+    return 0 if ack.get("ok") else 1
 
 
 def cmd_subscribe(args) -> int:

@@ -1596,8 +1596,12 @@ def link(project_root: str, a: str, b: str, relation: str = "related") -> dict:
     return _mutate(project_root, mut)
 
 def unlink(project_root: str, a: str, b: str, relation: str | None = None) -> dict:
-    event = {"event": "unlink", "a": _normalized_arg(a, 200),
-             "b": _normalized_arg(b, 200), "ts": time.time()}
+    a, b = _normalized_arg(a, 200), _normalized_arg(b, 200)
+    if not a or not b:
+        # A blank endpoint names no edge: refuse it like link before mutating
+        # (E-418).
+        return {"ok": False, "error": "unlink needs --a and --b"}
+    event = {"event": "unlink", "a": a, "b": b, "ts": time.time()}
     if not _optional_blank(relation):
         event["relation"] = _normalized_arg(relation, 50)
 
