@@ -18,6 +18,13 @@ def _resolved_create_grid(existing_cv, requested_grid):
     return requested_grid
 
 
+def _canvas_selector_refusal(name, cell, error, *, require_cell=False):
+    """Refuse a blank canvas selector before mutating (E-415)."""
+    if not name or (require_cell and not cell):
+        return {"ok": False, "error": error}
+    return None
+
+
 def _parse_grid(spec) -> list | None:
     """Accept [w, h], "WxH" or None; returns a sane grid or None (free canvas)."""
     from . import blackboard as _board_api
@@ -194,6 +201,11 @@ def canvas_remove(project_root: str, name: str, cell: str) -> dict:
     time = _board_api.time
     event = {"event": "canvas_remove", "name": _board_api._normalized_arg(name, MAX_CANVAS_NAME),
              "cell": _board_api._normalized_arg(cell, MAX_CELL_ID), "ts": time.time()}
+    refusal = _canvas_selector_refusal(event["name"], event["cell"],
+                                       "canvas-remove needs --name and --cell",
+                                       require_cell=True)
+    if refusal:
+        return refusal
 
     def mut(board):
         paths = board_paths(project_root)
@@ -273,10 +285,14 @@ def canvas_resize(project_root: str, name: str, grid) -> dict:
     _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
+    name = _board_api._normalized_arg(name, MAX_CANVAS_NAME)
+    refusal = _canvas_selector_refusal(name, "", "canvas-resize needs --name")
+    if refusal:
+        return refusal
     event_grid = _parse_grid(grid)
     if not _valid_resize_grid(event_grid):
         return {"ok": False, "error": "canvas-resize needs a valid --grid WxH"}
-    event = {"event": "canvas_resize", "name": _board_api._normalized_arg(name, MAX_CANVAS_NAME),
+    event = {"event": "canvas_resize", "name": name,
              "grid": event_grid, "ts": time.time()}
 
     def mut(board):
@@ -303,6 +319,9 @@ def canvas_clear(project_root: str, name: str) -> dict:
     time = _board_api.time
     event = {"event": "canvas_clear", "name": _board_api._normalized_arg(name, MAX_CANVAS_NAME),
              "ts": time.time()}
+    refusal = _canvas_selector_refusal(event["name"], "", "canvas-clear needs --name")
+    if refusal:
+        return refusal
 
     def mut(board):
         cv = board["canvases"].get(event["name"])
