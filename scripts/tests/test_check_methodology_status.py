@@ -690,6 +690,11 @@ def test_check6_board_keys_must_resolve_to_a_story_record(tmp_path):
              f"  {ghost}: in-progress\n")
     native_story = "# Story: 1-1-real-story\n\n- **Status:** review\n"
 
+    backlog_board = ("development_status:\n"
+                     "  epic-1: in-progress\n"
+                     "  1-1-real-story: review\n"
+                     "  1-2-planned-only-in-epic: backlog\n")
+
     def _project(name, files, board_body=board):
         root = tmp_path / name
         (root / "docs" / "development" / "native").mkdir(parents=True)
@@ -731,6 +736,11 @@ def test_check6_board_keys_must_resolve_to_a_story_record(tmp_path):
             "| Story | S-001 |\n\n"
             f"Regression note: {ghost} was renamed last sprint.\n",
     }))) == [ghost]
+
+    # A backlog key lives only in the epic by definition; it is not a phantom.
+    assert guard.board_story_keys_without_records(str(_project("backlog", {
+        "docs/development/native/1-1-real-story.md": native_story,
+    }, backlog_board))) == []
 
     # No board: there is nothing to resolve.
     assert guard.board_story_keys_without_records(

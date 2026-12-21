@@ -108,4 +108,6 @@ Before `## Execution`, check the chain for signals addressed to you: `python3 {m
 
 ## Execution
 
+Before closing this workflow, follow `references/planning-sync.md`. When an existing epics file is being revised, preserve unaffected epics and stories and update only the sections justified by accepted inputs. Do not treat initial generation as the final synchronization point.
+
 Read fully and follow: `./steps/step-01-validate-prerequisites.md` to begin the workflow.

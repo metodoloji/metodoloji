@@ -81,6 +81,8 @@ Launch Blind Hunter and Edge Case Hunter in parallel without prior conversation 
 
 ## Finalize
 
+Before preparing the final result, follow `{metodoloji-root}/skills/create-epics-and-stories/references/planning-sync.md`. Compare the implemented and reviewed outcome with `{planning_artifacts}/epics.md`; reconcile accepted scope, acceptance-criteria, dependency, or status changes and report the file/section, or state that no planning edit was needed.
+
 Prepare `Auto Run Result` details:
 - Summary of implemented change
 - Files changed with one-line descriptions

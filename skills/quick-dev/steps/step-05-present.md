@@ -56,6 +56,10 @@ Change `{spec_file}` status to `done` in the frontmatter.
 
 Follow `references/sync-sprint-status.md` with `{target_status}` = `review`.
 
+### Reconcile the Planning Artifacts
+
+Before presenting completion, follow `{metodoloji-root}/skills/create-epics-and-stories/references/planning-sync.md`. Compare the accepted implementation with the relevant epic/story scope and acceptance criteria in `{planning_artifacts}/epics.md`; update it when the accepted outcome changes the plan, otherwise state that it remains accurate.
+
 ### Commit and Open
 
 1. If version control is available and the tree is dirty, create a local commit with a conventional message derived from the spec title.

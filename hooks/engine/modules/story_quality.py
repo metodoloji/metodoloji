@@ -727,6 +727,10 @@ def board_story_keys_without_records(root: str) -> list[str]:
     explicit field, the title, else the filename) or when a record DECLARES it —
     the vocabulary the write-time gates use, where a prose mention deliberately
     does not count (``_record_covers_story``).
+
+    Keys still in ``backlog`` are exempt: the board template defines backlog as
+    "Story only exists in epic file", so those keys are planned work without a
+    story record yet, not phantoms. The check applies from ready-for-dev upward.
     """
     from . import guard as _guard
     _board_key_identity = _guard._board_key_identity
@@ -739,7 +743,10 @@ def board_story_keys_without_records(root: str) -> list[str]:
     summary = state_mod.sprint_summary(root)
     if not summary.get("found"):
         return []  # no board: there are no keys to resolve
-    keys: list[str] = sorted(summary.get("stories", {}))
+    stories = summary.get("stories", {})
+    keys: list[str] = sorted(
+        key for key, status in stories.items() if status != "backlog"
+    )
     if not keys:
         return []
     wanted = {k.lower() for k in keys}

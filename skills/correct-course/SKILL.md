@@ -99,6 +99,10 @@ Activation is complete. If `activation_steps_prepend` or `activation_steps_appen
 
 ## Execution
 
+### Planning Artifact Reconciliation
+
+Follow `{metodoloji-root}/skills/create-epics-and-stories/references/planning-sync.md` as part of this workflow. Once the user approves the change proposal, apply its approved epic/story/PRD/architecture edits to the affected canonical artifacts before closing and routing implementation. A proposal without those artifact updates is incomplete. If an edit is deliberately deferred, name the artifact, reason, and next owner in the proposal and final handoff.
+
 ### Document Discovery - Loading Project Artifacts
 
 **Strategy**: Course correction needs broad project context to assess change impact accurately. Load all available planning artifacts.

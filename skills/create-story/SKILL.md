@@ -105,6 +105,8 @@ Before loading the first step file, check the chain for signals addressed to you
 | ux | UX design (fallback - epics file should have relevant sections) | whole: `{project-root}/docs/design/ux-designs/*ux*.md`, sharded: `{project-root}/docs/design/ux-designs/*ux*/*.md` | SELECTIVE_LOAD |
 | epics | Enhanced epics+stories file with BDD and source hints | whole: `{planning_artifacts}/*epic*.md`, sharded: `{planning_artifacts}/*epic*/*.md` | SELECTIVE_LOAD |
 
+Before closing, follow `{metodoloji-root}/skills/create-epics-and-stories/references/planning-sync.md`. The story file adds implementation detail, while `{planning_artifacts}/epics.md` remains the canonical scope plan; reconcile accepted scope or acceptance-criteria changes there and report the result.
+
 ## Story Contract: Rigor Tier, Experiment and Structural Scope
 
 The story record is a gate input, not free prose. Fix these three things before

@@ -117,6 +117,8 @@ If `{spec_file}` is **not** set, present only options 1 and 2 (omit "Leave as ac
 
 ### 6. Update story status and sync sprint tracking
 
+Before closing the review, follow `{metodoloji-root}/skills/create-epics-and-stories/references/planning-sync.md`. Reconcile accepted findings or implementation outcomes with the affected entry in `{planning_artifacts}/epics.md`, then keep story and sprint status aligned. If the plan remains accurate, say so in the completion summary.
+
 Skip the story-file write below only when no story/spec file is known AT ALL (`{spec_file}` empty AND `{story_key}` empty). `{story_key}` set (Tier 3 discovery) with `{spec_file}` empty: still run this section — locate the story file from `{story_key}` under `{implementation_artifacts}` (and `docs/development/stories/S-*.md`), then apply the same steps. A review that approves or rejects work but leaves the story `review` forever strands the sprint queue (dev-story's story-discovery skips non-`ready-for-dev` keys, so the next run sees no eligible story) — this is the review→done→next-story cycle the catalog's DS/CR rows document, not an optional nicety.
 
 #### Determine new status based on review outcome
