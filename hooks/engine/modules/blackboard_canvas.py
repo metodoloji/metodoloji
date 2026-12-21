@@ -54,6 +54,23 @@ def _normalized_coord(value):
     return False, None
 
 
+def _grid_dimension(value):
+    """Return (ok, int): integer or trimmed integer string, no bool or float (E-427)."""
+    if isinstance(value, bool):
+        return False, None
+    if isinstance(value, int):
+        return True, value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return False, None
+        try:
+            return True, int(text)
+        except ValueError:
+            return False, None
+    return False, None
+
+
 def _parse_grid(spec) -> list | None:
     """Accept [w, h], "WxH" or None; returns a sane grid or None (free canvas)."""
     from . import blackboard as _board_api
@@ -61,19 +78,19 @@ def _parse_grid(spec) -> list | None:
     if spec is None:
         return None
     if isinstance(spec, str):
-        try:
-            w, h = spec.lower().split("x", 1)
-            grid = [max(1, min(MAX_GRID, int(w))), max(1, min(MAX_GRID, int(h)))]
-        except (ValueError, AttributeError):
+        parts = spec.lower().split("x", 1)
+        if len(parts) != 2:
             return None
+        raw_w, raw_h = parts
     elif isinstance(spec, (list, tuple)) and len(spec) == 2:
-        try:
-            grid = [max(1, min(MAX_GRID, int(spec[0]))), max(1, min(MAX_GRID, int(spec[1])))]
-        except (ValueError, TypeError):
-            return None
+        raw_w, raw_h = spec
     else:
         return None
-    return grid
+    ok_w, w = _grid_dimension(raw_w)
+    ok_h, h = _grid_dimension(raw_h)
+    if not ok_w or not ok_h:
+        return None
+    return [max(1, min(MAX_GRID, w)), max(1, min(MAX_GRID, h))]
 
 def canvas_create(project_root: str, name: str, *, grid=None,
                   focus: bool = False) -> dict:
