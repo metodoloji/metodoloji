@@ -475,13 +475,15 @@ def cmd_notify(args) -> int:
 
 
 def cmd_tag(args) -> int:
-    _emit(bb.add_tag(_root(args), args.tag))
-    return 0
+    ack = bb.add_tag(_root(args), args.tag)
+    _emit(ack)
+    return 0 if ack.get("ok") else 1
 
 
 def cmd_untag(args) -> int:
-    _emit(bb.remove_tag(_root(args), args.tag))
-    return 0
+    ack = bb.remove_tag(_root(args), args.tag)
+    _emit(ack)
+    return 0 if ack.get("ok") else 1
 
 
 def cmd_contribute(args) -> int:

@@ -2267,6 +2267,10 @@ def add_tag(project_root: str, tag: str) -> dict:
 
 def remove_tag(project_root: str, tag: str) -> dict:
     tag = _normalized_arg(tag, 100)
+    if not tag:
+        # A blank tag names nothing: refuse it like add_tag before spending an
+        # event slot (E-417).
+        return {"ok": False, "error": "empty tag"}
 
     def mut(board):
         if tag not in board["tags"]:
