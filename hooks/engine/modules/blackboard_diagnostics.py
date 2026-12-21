@@ -64,6 +64,24 @@ def _cap_keys_target(cap: int) -> int:
 # is measuring the shipped comparator (and keeps the pre-fix control separate).
 _DRIFT_TTL_NORMALIZED = True
 
+def _stale_handoff_remedy(obsolete: bool) -> str:
+    """Runnable plugin-anchored remedy text for a stale hand-off warning (E-430)."""
+    from .utils import plugin_script_cmd as _plugin_cmd
+    if obsolete:
+        return (
+            "retire them (`"
+            + _plugin_cmd("hooks/scripts/blackboard.py", "handoff-retire",
+                          "--retire", "<key>", "--reason", "<why>")
+            + "`) or re-post, then consume the channel")
+    return (
+        "claim via `"
+        + _plugin_cmd("hooks/scripts/blackboard.py", "handoffs",
+                      "--skill", "<downstream>")
+        + "`, then consume with `"
+        + _plugin_cmd("hooks/scripts/blackboard.py", "consume",
+                      "--channel", "handoff.<downstream>")
+        + "`")
+
 def _doctor_age(ts: float) -> str:
     """Human age of a timestamp ('2s', '5m', '3h', '6d')."""
     from . import blackboard as _board_api
@@ -505,15 +523,14 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
                 f"{len(stale)} STALE hand-off signal(s) (> 24h old) — "
                 f"{len(obsolete)} name decisions the code has already moved "
                 f"past (obsolete work, not a hung skill); oldest: "
-                f"{oldest['from']}->{oldest['to']} — retire them "
-                f"(`handoff --retire <key> --reason \"…\"`) or re-post, then "
-                f"consume the channel")
+                f"{oldest['from']}->{oldest['to']} — "
+                f"{_stale_handoff_remedy(True)}")
         else:
             warnings.append(f"{len(stale)} STALE hand-off signal(s) "
                             f"(> 24h old, claims still current) -- skill "
                             f"crashed/hung? oldest: {oldest['from']}->"
-                            f"{oldest['to']} -- claim via handoffs --skill "
-                            f"<downstream>, then consume")
+                            f"{oldest['to']} -- "
+                            f"{_stale_handoff_remedy(False)}")
 
     # Focus liveness: a hot key with a finished bridge `status` is the stale
     # hand-off this engine used to hand help (2026-09-21 real session:
