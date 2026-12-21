@@ -73,6 +73,20 @@ def _disabled() -> bool:
     return os.environ.get("METODOLOJI_NO_BLACKBOARD", "").strip() == "1"
 
 
+def _acked(ack) -> bool:
+    """A board ack is a refusal when absent or ok is not true (E-432)."""
+    return isinstance(ack, dict) and ack.get("ok") is True
+
+
+def _ack_error(ack, fallback: str) -> str:
+    """Read the refusal reason from a board ack, falling back to *fallback*."""
+    if isinstance(ack, dict):
+        err = str(ack.get("error") or "").strip()
+        if err:
+            return err
+    return fallback
+
+
 def mirror(project_root: str | None, run_key: str, value: str, *,
            to: str | None = None, note: str = "",
            type_: str = "state", sender: str | None = None) -> dict:
@@ -102,7 +116,16 @@ def mirror(project_root: str | None, run_key: str, value: str, *,
     except Exception as exc:
         return {"ok": False, "error": f"board unavailable ({exc})"}
     try:
-        bb.write_key(project_root, run_key, value, type_=type_)
+        write_ack = bb.write_key(project_root, run_key, value, type_=type_)
+        root = bb.board_paths(project_root)["root"]
+        if not _acked(write_ack):
+            # A refused heartbeat is not a quiet success: reporting ok here
+            # would hide a board that never recorded the run (E-432).
+            return {"ok": False, "key": run_key, "stage": stage_of(run_key),
+                    "handed_off": False, "dedup": False, "key_written": False,
+                    "error": "heartbeat write refused: "
+                             + _ack_error(write_ack, "unknown error"),
+                    "root": root}
         handed_off, dedup = False, False
         downstream = str(to or "").strip()
         if downstream:
@@ -111,12 +134,29 @@ def mirror(project_root: str | None, run_key: str, value: str, *,
                    for a in waiting):
                 dedup = True  # identical baton already waits — don't flood
             else:
-                ack = bb.post_handoff(project_root, downstream, run_key,
-                                      note=note or "", sender=sender)
-                handed_off = bool(ack.get("ok"))
+                handoff_ack = bb.post_handoff(project_root, downstream, run_key,
+                                              note=note or "", sender=sender)
+                if not _acked(handoff_ack):
+                    # The heartbeat landed but the requested baton did not:
+                    # surface the refusal (e.g. a retired channel) instead of
+                    # an ok ack with handed_off false and no reason (E-432).
+                    out = {"ok": False, "key": run_key,
+                           "stage": stage_of(run_key),
+                           "handed_off": False, "dedup": False,
+                           "key_written": True,
+                           "error": "handoff refused: "
+                                    + _ack_error(handoff_ack, "unknown error"),
+                           "root": root}
+                    if isinstance(handoff_ack, dict):
+                        if handoff_ack.get("retired"):
+                            out["retired"] = True
+                        if handoff_ack.get("channel"):
+                            out["channel"] = handoff_ack["channel"]
+                    return out
+                handed_off = True
         return {"ok": True, "key": run_key, "stage": stage_of(run_key),
                 "handed_off": handed_off, "dedup": dedup,
-                "root": bb.board_paths(project_root)["root"]}
+                "root": root}
     except Exception as exc:
         return {"ok": False, "error": f"mirror skipped ({exc})"}
 
