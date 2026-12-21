@@ -25,6 +25,11 @@ def _canvas_selector_refusal(name, cell, error, *, require_cell=False):
     return None
 
 
+def _move_destination_occupied(cells, cell: str, to: str) -> bool:
+    """True when moving *cell* to *to* would overwrite a different cell (E-416)."""
+    return to != cell and to in cells
+
+
 def _parse_grid(spec) -> list | None:
     """Accept [w, h], "WxH" or None; returns a sane grid or None (free canvas)."""
     from . import blackboard as _board_api
@@ -253,6 +258,11 @@ def canvas_move(project_root: str, name: str, cell: str, to: str, *,
         cells = (cv or {}).get("cells", {})
         src_present = event["cell"] in cells
         same_cell = event["to"] == event["cell"]
+        if src_present and _move_destination_occupied(cells, event["cell"],
+                                                      event["to"]):
+            return board, {"ok": False,
+                           "error": (f"canvas-move destination "
+                                     f"'{event['to']}' is occupied")}
         cur = cells.get(event["cell"]) if src_present else None
         coords_changed = (same_cell and isinstance(cur, dict)
                           and ((event["x"] is not None
