@@ -1116,7 +1116,7 @@ def _retire_targets(board: dict, target: str) -> list:
     every signal that cites it (`E-048`, `story.1-1-x`, …) — the mechanical
     form of "yesterday's decision no longer applies".
     """
-    t = str(target or "").strip()
+    t = _canonical_retire_target(target)
     if not t:
         return []
     ids = []
@@ -1142,7 +1142,7 @@ def _normalized_retire_reason(reason) -> str:
 
 def _retire_events(board: dict, target: str, reason: str, ts: float | None = None) -> list:
     """Retire events withdrawing `target` plus every signal that carries it."""
-    t = str(target or "").strip()[:200]
+    t = _canonical_retire_target(target)
     if not t:
         return []
     now = float(ts if ts is not None else time.time())
@@ -1167,7 +1167,7 @@ def retire(project_root: str, target: str, reason: str = "") -> dict:
     changes what the claim MEANS. Retired signals stop being delivered as live
     work; retired keys keep their value but read RETIRED.
     """
-    t = str(target or "").strip()[:200]
+    t = _canonical_retire_target(target)
     if not t:
         return {"ok": False, "error": "retire needs a target (key, alert id or handoff.<skill>)"}
     reason_text = _normalized_retire_reason(reason)
@@ -1408,6 +1408,27 @@ def write_key(project_root: str, key: str, value, *, type_: str = "note",
 def _normalized_arg(value, cap: int) -> str:
     """Normalize a write-plane argument; None is blank, not the text 'None' (E-410)."""
     return str(value if value is not None else "").strip()[:cap]
+
+
+def _canonical_channel(value) -> str:
+    """Trim a channel; handoff.<skill> protocol names are canonical lowercase (E-431)."""
+    ch = _normalized_arg(value, MAX_CHANNEL_LEN)
+    if ch[:len("handoff.")].lower() == "handoff.":
+        return ch.lower()
+    return ch
+
+
+def _normalized_handoff_skill(value) -> str:
+    """Normalize a handoff skill selector to its canonical lowercase spelling (E-431)."""
+    return _normalized_arg(value, MAX_CHANNEL_LEN - len("handoff.")).lower()
+
+
+def _canonical_retire_target(value) -> str:
+    """Canonicalize a retirement target; handoff.<skill> names lowercase (E-431)."""
+    target = str(value or "").strip()[:200]
+    if target[:len("handoff.")].lower() == "handoff.":
+        return target.lower()
+    return target
 
 
 def _optional_blank(value) -> bool:
@@ -1983,15 +2004,15 @@ def unsubscribe(project_root: str, watcher: str, pattern: str, *,
     return _mutate(project_root, mut)
 
 def _normalized_channel(value) -> str:
-    """Normalize an alert channel like post_alert stores it (E-398/E-410)."""
-    return _normalized_arg(value, MAX_CHANNEL_LEN) or "session"
+    """Normalize an alert channel like post_alert stores it (E-398/E-410/E-431)."""
+    return _canonical_channel(value) or "session"
 
 
 def _optional_channel_filter(value) -> str:
-    """Normalize an optional alert-channel filter; blank means all (E-398)."""
+    """Normalize an optional alert-channel filter; blank means all (E-398/E-431)."""
     if _optional_blank(value):
         return ""
-    return str(value).strip()[:MAX_CHANNEL_LEN]
+    return _canonical_channel(value)
 
 
 def pending_alerts(project_root: str, channel: str | None = None) -> list:
@@ -2162,8 +2183,8 @@ def _alert_channel_allowed(board: dict, channel: str) -> bool:
 
 
 def _alert_text_cap(channel) -> int:
-    """Text budget derived from the normalized alert channel (E-396)."""
-    normalized = str(channel).strip()
+    """Text budget derived from the normalized alert channel (E-396/E-431)."""
+    normalized = _canonical_channel(channel)
     return MAX_HANDOFF_TEXT if normalized.startswith("handoff.") else MAX_ALERT_TEXT
 
 

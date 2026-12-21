@@ -21,8 +21,7 @@ def post_handoff(project_root: str, to_skill: str, from_key: str, note: str = ""
     from . import blackboard as _board_api
     MAX_CHANNEL_LEN = _board_api.MAX_CHANNEL_LEN
     post_alert = _board_api.post_alert
-    to_skill = _board_api._normalized_arg(
-        to_skill, MAX_CHANNEL_LEN - len("handoff."))  # channel budget
+    to_skill = _board_api._normalized_handoff_skill(to_skill)
     if not to_skill:
         return {"ok": False, "error": "empty --to"}
     from_key = _board_api._normalized_arg(from_key, 200)
@@ -89,14 +88,13 @@ def replace_handoff(project_root: str, to_skill: str, from_key: str, note: str =
     post_alert = _board_api.post_alert
     read_board = _board_api.read_board
     time = _board_api.time
-    to_skill = _board_api._normalized_arg(
-        to_skill, MAX_CHANNEL_LEN - len("handoff."))  # channel budget
+    to_skill = _board_api._normalized_handoff_skill(to_skill)
     if not to_skill:
         return {"ok": False, "error": "empty --to"}
     from_key = _board_api._normalized_arg(from_key, 200)
     if not from_key:
         return {"ok": False, "error": "empty --from-key"}
-    channel = f"handoff.{to_skill}"
+    channel = _board_api._normalized_channel(f"handoff.{to_skill}")
     new_text = f"{from_key}: {str(note if note is not None else '').strip()}"
     board0 = read_board(project_root)
     markers0 = board0.get("retired") or {}
@@ -259,8 +257,7 @@ def pending_handoffs(project_root: str, skill: str, *,
     MAX_CHANNEL_LEN = _board_api.MAX_CHANNEL_LEN
     _waiting_signals = _board_api._waiting_signals
     fr = _board_api.fr
-    skill = _board_api._normalized_arg(
-        skill, MAX_CHANNEL_LEN - len("handoff."))  # mirror post_handoff's budget
+    skill = _board_api._normalized_handoff_skill(skill)
     return [sig for sig in _waiting_signals(project_root)
             if sig["skill"] == skill
             and (not only_current or sig["verdict"] == fr.CURRENT)]

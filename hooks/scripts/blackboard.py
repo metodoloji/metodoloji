@@ -95,10 +95,10 @@ def _normalized_key_arg(value) -> str:
 
 
 def _normalized_skill_arg(value) -> str:
-    """Normalize a CLI handoff skill like post_handoff stores it (E-403)."""
+    """Normalize a CLI handoff skill like post_handoff stores it (E-403/E-431)."""
     if value is None:
         return ""
-    return str(value).strip()[:bb.MAX_CHANNEL_LEN - len("handoff.")]
+    return bb._normalized_handoff_skill(value)
 
 
 def _normalized_node_arg(value) -> str:
@@ -107,8 +107,8 @@ def _normalized_node_arg(value) -> str:
 
 
 def _normalized_channel_arg(value) -> str:
-    """Normalize a CLI channel selector like post_alert stores it (E-405)."""
-    return str(value or "").strip()[:bb.MAX_CHANNEL_LEN] or "session"
+    """Normalize a CLI channel selector like post_alert stores it (E-405/E-431)."""
+    return bb._normalized_channel(value)
 
 
 def _normalized_forget_keys(keys) -> list:
