@@ -46,6 +46,11 @@ def _reassert_key(board: dict, key: str) -> None:
         board["retired"].pop(key, None)
 
 
+def _reassert_tool_key(board: dict, key: str) -> None:
+    """A tool stamp reasserts last_tool.<tool> like any key writer (E-426)."""
+    _reassert_key(board, key)
+
+
 def _hot_target_allowed(board: dict, key: str) -> bool:
     """A retired key cannot be the live focus (E-352)."""
     return key not in (board.get("retired") or {})
@@ -168,6 +173,7 @@ def _apply_event(board: dict, ev: dict) -> None:
             if ev.get("hook_event"):
                 entry["hook_event"] = str(ev["hook_event"])[:40]
             board["keys"][f"last_tool.{tool}"] = entry
+            _reassert_tool_key(board, f"last_tool.{tool}")
             _bb._cap_keys(board)
     elif kind == "hot":
         if ev.get("key"):
