@@ -1494,6 +1494,25 @@ def _normalized_list_item(item) -> str:
     return _normalized_arg(item, MAX_LIST_ITEM_LEN)
 
 
+def _normalized_list_index(value):
+    """Return (present, ok, index): normalize a list index selector (E-423)."""
+    if value is None:
+        return False, True, None
+    if isinstance(value, bool):
+        return True, False, None
+    if isinstance(value, int):
+        return True, True, value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return False, True, None
+        try:
+            return True, True, int(text)
+        except ValueError:
+            return True, False, None
+    return True, False, None
+
+
 def list_remove(project_root: str, key: str, *, item: str | None = None,
                 index: int | None = None) -> dict:
     """Remove by exact item text or by index (0-based, oldest first).
@@ -1507,10 +1526,14 @@ def list_remove(project_root: str, key: str, *, item: str | None = None,
     event = {"event": "list_remove", "key": key, "ts": time.time()}
     if item is not None:
         event["item"] = _normalized_list_item(item)
-    elif index is not None:
-        event["index"] = int(index)
     else:
-        return {"ok": False, "error": "list-remove needs --item or --index"}
+        present, ok, idx = _normalized_list_index(index)
+        if not present:
+            return {"ok": False, "error": "list-remove needs --item or --index"}
+        if not ok:
+            return {"ok": False,
+                    "error": "list-remove needs an integer --index"}
+        event["index"] = idx
 
     def mut(board):
         entry = board["keys"].get(event["key"])
