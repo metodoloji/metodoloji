@@ -6,6 +6,11 @@ each call, retaining compatibility for consumers and focused test seams.
 
 from __future__ import annotations
 
+def _valid_resize_grid(parsed) -> bool:
+    """True when a resize grid parsed to a sane two-element grid (E-413)."""
+    return isinstance(parsed, list) and len(parsed) == 2
+
+
 def _parse_grid(spec) -> list | None:
     """Accept [w, h], "WxH" or None; returns a sane grid or None (free canvas)."""
     from . import blackboard as _board_api
@@ -258,13 +263,15 @@ def canvas_resize(project_root: str, name: str, grid) -> dict:
     _noop_event_guard = _board_api._noop_event_guard
     board_paths = _board_api.board_paths
     time = _board_api.time
+    event_grid = _parse_grid(grid)
+    if not _valid_resize_grid(event_grid):
+        return {"ok": False, "error": "canvas-resize needs a valid --grid WxH"}
     event = {"event": "canvas_resize", "name": _board_api._normalized_arg(name, MAX_CANVAS_NAME),
-             "grid": _parse_grid(grid), "ts": time.time()}
+             "grid": event_grid, "ts": time.time()}
 
     def mut(board):
         cv = board["canvases"].get(event["name"])
-        new_grid = event["grid"] if (isinstance(event["grid"], list)
-                                     and len(event["grid"]) == 2) else None
+        new_grid = event["grid"] if _valid_resize_grid(event["grid"]) else None
         if _noop_event_guard() and (cv is None or cv.get("grid") == new_grid):
             # Resizing to the same grid or targeting a missing canvas changes
             # nothing: append no event (E-382).
