@@ -1451,6 +1451,12 @@ def list_add(project_root: str, key: str, item: str) -> dict:
 
     def mut(board):
         paths = board_paths(project_root)
+        entry = board["keys"].get(event["key"])
+        if entry is not None and not isinstance(entry.get("value"), list):
+            # A text key is not a list: appending would silently discard the
+            # text, so refuse before mutating (E-421).
+            return board, {"ok": False,
+                           "error": f"key '{event['key']}' is not a list"}
         _append_event(paths, event)
         _apply_event(board, event)
         _clear_hot_if_dangling(board)
