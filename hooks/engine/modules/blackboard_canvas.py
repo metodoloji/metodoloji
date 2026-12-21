@@ -11,6 +11,13 @@ def _valid_resize_grid(parsed) -> bool:
     return isinstance(parsed, list) and len(parsed) == 2
 
 
+def _resolved_create_grid(existing_cv, requested_grid):
+    """Grid actually stored after canvas_create: existing canvas keeps its own (E-414)."""
+    if isinstance(existing_cv, dict):
+        return existing_cv.get("grid")
+    return requested_grid
+
+
 def _parse_grid(spec) -> list | None:
     """Accept [w, h], "WxH" or None; returns a sane grid or None (free canvas)."""
     from . import blackboard as _board_api
@@ -74,14 +81,17 @@ def canvas_create(project_root: str, name: str, *, grid=None,
                                and l["relation"] == "owns" for l in board["links"])
                 if stale or not has_edge:
                     _noop_create = False
+        effective_grid = _resolved_create_grid(board["canvases"].get(name),
+                                               event["grid"])
         if _noop_event_guard() and _noop_create:
             # Retrieving an existing active canvas with no focus change is not
             # a mutation: append no event (E-382).
-            return board, {"ok": True, "canvas": name, "grid": event["grid"],
+            return board, {"ok": True, "canvas": name, "grid": effective_grid,
                            "existed": True,
                            "focused": board.get("hot_canvas") == name}
-        _append_event(paths, event)
-        _apply_event(board, event)
+        emitted_event = {**event, "grid": effective_grid}
+        _append_event(paths, emitted_event)
+        _apply_event(board, emitted_event)
 
         # NEW: Explicit bounds check - enforce MAX_CANVASES (MEDIUM #4 / ISSUE #63)
         canvas_count = len(board["canvases"])
@@ -117,7 +127,7 @@ def canvas_create(project_root: str, name: str, *, grid=None,
                     _append_event(paths, link_event)
                     _apply_event(board, link_event)
         _clear_hot_if_dangling(board)
-        return board, {"ok": True, "canvas": name, "grid": event["grid"],
+        return board, {"ok": True, "canvas": name, "grid": effective_grid,
                        "existed": existed, "focused": board.get("hot_canvas") == name}
 
     return _mutate(project_root, mut)
