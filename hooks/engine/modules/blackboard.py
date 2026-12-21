@@ -1259,6 +1259,11 @@ def _normalized_key_type(value) -> str:
     return str(value).strip()[:50] or "note"
 
 
+def _normalized_key_value(value) -> str:
+    """Normalize a key value: None is empty, other values keep their text (E-412)."""
+    return str(value if value is not None else "")[:MAX_VALUE_LEN]
+
+
 def write_key(project_root: str, key: str, value, *, type_: str = "note",
               hot: bool = False) -> dict:
     """Write (create or overwrite) a namespaced key. Returns the ack.
@@ -1266,10 +1271,11 @@ def write_key(project_root: str, key: str, value, *, type_: str = "note",
     NEW: Bounds enforcement visible - checks MAX_KEYS limit before write (MEDIUM #4 / ISSUE #63)
     Oldest keys are expired when limit is reached.
     """
-    if not key or not str(key).strip():
+    key = _normalized_arg(key, 200)
+    if not key:
         return {"ok": False, "error": "empty key"}
-    value = str(value)[:MAX_VALUE_LEN]
-    event = {"event": "write", "key": key.strip()[:200], "value": value,
+    value = _normalized_key_value(value)
+    event = {"event": "write", "key": key, "value": value,
              "type": _normalized_key_type(type_), "hot": bool(hot), "ts": time.time()}
     superseded: list = []  # records this write re-measures (cascade source)
 
