@@ -151,7 +151,8 @@ def _print_plan(rows: list[dict], stray: list[str]) -> None:
 
 
 def apply_tags(root: pathlib.Path, rows: list[dict], move_mismatched: bool,
-               push: bool, remote: str) -> tuple[list[str], list[str], list[str]]:
+               push: bool, remote: str,
+               remedy: str = "") -> tuple[list[str], list[str], list[str]]:
     """Create what is missing, re-point only what was explicitly allowed."""
     if push and not _git(root, "remote", check=False).splitlines():
         # Checked BEFORE any tag is written: a refusal must leave no half-done
@@ -162,8 +163,9 @@ def apply_tags(root: pathlib.Path, rows: list[dict], move_mismatched: bool,
     blocked = [f"{r['tag']} → {r['commit'][:9]} (currently on {r['existing'][:9]})"
                for r in rows if r["action"] == "move"]
     if blocked and not move_mismatched:
-        raise TagError("published tags on the wrong commit (re-run with "
-                       "--move-mismatched to re-point them): " + "; ".join(blocked))
+        hint = f" with `{remedy}`" if remedy else ""
+        raise TagError("published tags on the wrong commit — re-point them"
+                       f"{hint}: " + "; ".join(blocked))
     created, moved = [], []
     for r in rows:
         if r["action"] == "create":
@@ -185,7 +187,35 @@ def apply_tags(root: pathlib.Path, rows: list[dict], move_mismatched: bool,
             # A re-point cannot be a fast-forward: the remote ref must be forced.
             _git(root, "push", "--force", remote, f"refs/tags/{r['tag']}")
             pushed.append(r["tag"])
+        elif r["action"] == "ok" and r["position"] > 0:
+            # The printed not-pushed remedy re-runs `--apply --push` after the
+            # tags exist locally; without this it pushed nothing and the
+            # "publish the tags" command could never publish them. The baseline
+            # stays out (position 0 is the anchor, not a release this tool owns).
+            _git(root, "push", remote, f"refs/tags/{r['tag']}")
+            pushed.append(r["tag"])
     return created, moved, pushed
+
+
+def _remedy(root: pathlib.Path, args, *flags: str) -> str:
+    """Runnable re-invocation of this tool for a printed remedy (E-456).
+
+    Plan, blocked-tag and unpushed outputs used to print bare option advice
+    (`use --apply`, `re-run with --move-mismatched`, `use --push`) with no
+    script path and no repository root, so a caller in another cwd could not
+    run them and a non-default baseline/remote was lost. Anchor the script's
+    absolute path, the resolved --root, and the caller's non-default options.
+    """
+    import shlex
+    parts = ["python3", shlex.quote(str(pathlib.Path(__file__).resolve())),
+             *flags, "--root", shlex.quote(str(pathlib.Path(root).resolve()))]
+    if args.baseline != DEFAULT_BASELINE:
+        parts += ["--baseline", shlex.quote(args.baseline)]
+    if args.remote != "origin":
+        parts += ["--remote", shlex.quote(args.remote)]
+    if args.move_mismatched:
+        parts.append("--move-mismatched")
+    return " ".join(parts)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -201,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--move-mismatched", action="store_true",
                     help="re-point a release tag that sits on the wrong commit")
     ap.add_argument("--push", action="store_true",
-                    help="push exactly the tags this run created or moved")
+                    help="push the planned tags created, moved, or already local")
     ap.add_argument("--remote", default="origin", help="remote for --push")
     args = ap.parse_args(argv)
     root = pathlib.Path(args.root)
@@ -214,7 +244,8 @@ def main(argv: list[str] | None = None) -> int:
         stray = strays(root, rows)
         _print_plan(rows, stray)
         if not args.apply:
-            print("plan only — nothing written (use --apply)")
+            print("plan only — nothing written; apply with "
+                  f"`{_remedy(root, args, '--apply')}`")
             return 0
         if stray:
             raise TagError("release-looking tags the rule cannot place: "
@@ -222,8 +253,12 @@ def main(argv: list[str] | None = None) -> int:
         if not _git(root, "var", "GIT_COMMITTER_IDENT", check=False):
             raise TagError("no git identity — set user.name/user.email "
                            "(or GIT_COMMITTER_NAME/GIT_COMMITTER_EMAIL) before tagging")
-        created, moved, pushed = apply_tags(root, rows, args.move_mismatched,
-                                           args.push, args.remote)
+        move_flags = ["--apply", "--move-mismatched"]
+        if args.push:
+            move_flags.append("--push")
+        created, moved, pushed = apply_tags(
+            root, rows, args.move_mismatched, args.push, args.remote,
+            remedy=_remedy(root, args, *move_flags))
     except TagError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -232,7 +267,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.push:
         print(f"pushed: {pushed or 'none'}")
     else:
-        print("not pushed (use --push to publish the tags)")
+        print("not pushed — publish the tags with "
+              f"`{_remedy(root, args, '--apply', '--push')}`")
     print("next: push the commit that carries the current version, then let CI "
           "cut the tag for it (its own commit is one more number)")
     return 0
