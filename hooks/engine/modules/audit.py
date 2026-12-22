@@ -673,7 +673,8 @@ def session_start(json_in: dict) -> dict:
     leaves just the fixed sentence. Returns additionalContext so SessionStart
     can inject it.
     """
-    from .utils import repo_root, plugin_script_cmd as _plugin_cmd
+    from .utils import (repo_root, plugin_board_cmd as _board_cmd,
+                        plugin_script_cmd as _plugin_cmd)
     root = repo_root(json_in)
     try:
         from .stop import record_session_start
@@ -755,9 +756,9 @@ def session_start(json_in: dict) -> dict:
                 info = detail.get(s) or {}
                 stale = list(info.get("stale_keys") or [])
                 unknown = list(info.get("unknown_keys") or []) if announce_unknown else []
-                peek_cmd = _plugin_cmd('hooks/scripts/blackboard.py', 'handoffs', '--skill', s)
-                consume_cmd = _plugin_cmd('hooks/scripts/blackboard.py', 'consume',
-                                          '--channel', 'handoff.' + s)
+                peek_cmd = _board_cmd(root, 'handoffs', '--skill', s)
+                consume_cmd = _board_cmd(root, 'consume',
+                                         '--channel', 'handoff.' + s)
                 if stale:
                     # Only a STALE verdict rewrites the sentence: the code has
                     # moved past these claims, so announcing them as "work
@@ -776,7 +777,7 @@ def session_start(json_in: dict) -> dict:
                         f"{len(stale)} stale, {unknown_count} unknown) — NO LONGER "
                         f"VALID WORK: {shown}; verify with `{peek_cmd}`, then "
                         f"retire it "
-                        f"(`{_plugin_cmd('hooks/scripts/blackboard.py', 'handoff-retire', '--retire', '<key>', '--reason', '<why>')}`) "
+                        f"(`{_board_cmd(root, 'handoff-retire', '--retire', '<key>', '--reason', '<why>')}`) "
                         f"or consume the channel with `{consume_cmd}`")
                     continue
                 legacy = (
@@ -795,7 +796,7 @@ def session_start(json_in: dict) -> dict:
                                f"code-state anchor (UNKNOWN: "
                                f"{counted_list(unknown, 3, noun='key')}) "
                                f"— verify before obeying ("
-                               f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'witness', '--target', '<key>')}`)")
+                               f"`{_board_cmd(root, 'witness', '--target', '<key>')}`)")
                 parts.append(legacy)
             context += f" PROACTIVE — hand-off waiting: {'; '.join(parts)}."
         # Chain progress: when methodology run keys exist on the board,
@@ -898,7 +899,7 @@ def session_start(json_in: dict) -> dict:
                 # session edge is announce-only.
                 context += (f" SCOPE DEBT [STALE — no edited file sits outside "
                             f"an approved scope now; clear with "
-                            f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'consume', '--channel', 'scope')}`]"
+                            f"`{_board_cmd(root, 'consume', '--channel', 'scope')}`]"
                             f" — {first}{more}.")
             else:
                 context += f" SCOPE DEBT — {first}{more}."
@@ -921,7 +922,7 @@ def session_start(json_in: dict) -> dict:
                     if _n > 0 else "")
             context += (f" Blackboard — {len(session_alerts)} routed alert(s) on the "
                         f"session channel: {first}{more}; clear with "
-                        f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'consume', '--channel', 'session')}`.")
+                        f"`{_board_cmd(root, 'consume', '--channel', 'session')}`.")
     except Exception:
         pass
 

@@ -13,7 +13,7 @@ import sys
 import time
 
 from .utils import (brief_text, counted_list, repo_root,
-                    plugin_script_cmd as _plugin_cmd)
+                    plugin_board_cmd as _board_cmd)
 
 
 # Marker the audit log carries per session start; the report only counts
@@ -442,7 +442,7 @@ def stop(json_in: dict) -> dict:
                 f"upstream runs — the designed post-close state, not a "
                 f"failure; a run finished its work but nobody picked "
                 f"up the baton — peek "
-                f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'handoffs', '--skill', '<self>')}`, "
+                f"`{_board_cmd(root, 'handoffs', '--skill', '<self>')}`, "
                 f"then consume the channel (doctor --json lists every waiting "
                 f"hop; correct a note with handoff-replace, never "
                 f"consume-then-repost).")
@@ -463,8 +463,7 @@ def stop(json_in: dict) -> dict:
                          + " may no longer apply — the code moved past "
                            "them since they were recorded; verify before "
                            "consuming, or withdraw with "
-                           f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'handoff-retire')} "
-                           "--retire <key|channel> --reason <why>`.")
+                           f"`{_board_cmd(root, 'handoff-retire', '--retire', '<key|channel>', '--reason', '<why>')}`.")
             notes.append(note)
     except Exception:
         pass
@@ -519,7 +518,7 @@ def stop(json_in: dict) -> dict:
                     if _n > 0 else "")
             notes.append(f"routed alert(s) on the stop channel: {first}{more} — "
                          f"clear with "
-                         f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'consume', '--channel', 'stop')}`.")
+                         f"`{_board_cmd(root, 'consume', '--channel', 'stop')}`.")
     except Exception:
         pass
 

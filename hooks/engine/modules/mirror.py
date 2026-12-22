@@ -200,7 +200,7 @@ def pending_note(project_root: str | None, to: str = "", *, limit: int = 3) -> s
         s = ", ".join(parts)
         stale = any(str(h.get("verdict") or fr.CURRENT).upper() == fr.STALE
                     for h in hits)
-        from .utils import plugin_script_cmd as _plugin_cmd
+        from .utils import plugin_board_cmd as _board_cmd
         if stale:
             # The relay's own third answer: a baton the code moved past is no
             # longer valid work, so re-announcing it verbatim made every reader
@@ -208,13 +208,13 @@ def pending_note(project_root: str | None, to: str = "", *, limit: int = 3) -> s
             # as live). Retire it, or consume it once the claim is re-checked.
             tail = (" — STALE means the code has already moved past the claim: it "
                     "is no longer valid work; verify with "
-                    f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'handoffs', '--skill', '<skill>')}`, "
+                    f"`{_board_cmd(project_root, 'handoffs', '--skill', '<skill>')}`, "
                     "then retire it "
-                    f"(`{_plugin_cmd('hooks/scripts/blackboard.py', 'handoff-retire', '--retire', '<key>', '--reason', '<why>')}`) "
+                    f"(`{_board_cmd(project_root, 'handoff-retire', '--retire', '<key>', '--reason', '<why>')}`) "
                     "or consume the channel once it is re-posted")
         else:
             tail = (" — peek "
-                    f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'handoffs', '--skill', '<skill>')}`, "
+                    f"`{_board_cmd(project_root, 'handoffs', '--skill', '<skill>')}`, "
                     "consume the channel, then proceed")
         if to:
             note = (f"PROACTIVE relay: a hand-off addressed to you ({to}) is still "

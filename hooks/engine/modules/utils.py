@@ -1019,6 +1019,19 @@ def plugin_script_cmd(script: str, *args: str) -> str:
     return "python3 " + " ".join([str(_METHODOLOGY_ROOT / script), *args])
 
 
+def plugin_board_cmd(project_root: str, *args: str) -> str:
+    """Runnable blackboard command anchored at the plugin and the target project (E-439).
+
+    A hook reports on the project it was invoked for, but the session's cwd
+    can differ; the printed remedy must carry --project-root so executing it
+    mutates the diagnosed board, not whatever board cwd resolves to.
+    """
+    parts = [str(a) for a in args]
+    if project_root:
+        parts += ["--project-root", str(project_root)]
+    return plugin_script_cmd("hooks/scripts/blackboard.py", *parts)
+
+
 def repo_root(json_in: dict) -> str:
     """Get repository root from environment variables.
 
