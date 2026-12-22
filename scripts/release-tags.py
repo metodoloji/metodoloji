@@ -218,6 +218,29 @@ def _remedy(root: pathlib.Path, args, *flags: str) -> str:
     return " ".join(parts)
 
 
+def _push_commit_command(root: pathlib.Path, args) -> str:
+    """Runnable git command that pushes the diagnosed repository's HEAD (E-465).
+
+    The footer used to say only "push the commit that carries the current
+    version" — no repository root, no remote, no runnable command — so a caller
+    in another cwd had to reconstruct all three. Anchor git -C at the resolved
+    root and carry the caller's chosen remote, quoting both so paths with
+    spaces still round-trip through the shell.
+    """
+    import shlex
+    return " ".join([
+        "git", "-C", shlex.quote(str(pathlib.Path(root).resolve())),
+        "push", shlex.quote(str(args.remote)), "HEAD",
+    ])
+
+
+def _push_commit_next_line(root: pathlib.Path, args) -> str:
+    """The post-apply footer: the runnable next push plus the CI tagging rule."""
+    return ("next: push the commit that carries the current version with "
+            f"`{_push_commit_command(root, args)}`, then let CI cut the tag "
+            "for it (its own commit is one more number)")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -269,8 +292,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("not pushed — publish the tags with "
               f"`{_remedy(root, args, '--apply', '--push')}`")
-    print("next: push the commit that carries the current version, then let CI "
-          "cut the tag for it (its own commit is one more number)")
+    print(_push_commit_next_line(root, args))
     return 0
 
 
