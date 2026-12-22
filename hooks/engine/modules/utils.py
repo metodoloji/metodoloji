@@ -1032,6 +1032,17 @@ def plugin_board_cmd(project_root: str, *args: str) -> str:
     return plugin_script_cmd("hooks/scripts/blackboard.py", *parts)
 
 
+def plugin_project_cmd(script: str, project_root: str, *args: str) -> str:
+    """Runnable plugin-script command carrying the diagnosed --project-root (E-441).
+
+    Gate and offer surfaces print remedies into a target project while the
+    session cwd can differ; every plugin CLI that mutates project state
+    accepts --project-root, so the shared form anchors the script and names
+    the diagnosed root in one place.
+    """
+    return plugin_script_cmd(script, *args, "--project-root", str(project_root))
+
+
 def repo_root(json_in: dict) -> str:
     """Get repository root from environment variables.
 

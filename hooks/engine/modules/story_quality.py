@@ -906,12 +906,14 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                 except OSError:
                     pass
             if not found_qr:
+                from .utils import plugin_project_cmd
+                story_abs = str(pathlib.Path(root) / rel_path)
                 issues.append(
                     f"Story status is 'done' but no QR record found for {story_key}. "
                     f"A QR covers a story only when it DECLARES it (a `| Story | … |` "
                     f"row or a `- **Story:** …` field) — a mention in the body is "
                     f"not a record. Binding rule: {tier_label}. Run: "
-                    f"{_plugin_script_cmd('scripts/create-qr-record.py', '--story', rel_path)}"
+                    f"{plugin_project_cmd('scripts/create-qr-record.py', root, '--story', story_abs)}"
                 )
 
     # Check 2: If status is 'review', methodology record must exist.
@@ -945,12 +947,14 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                 except OSError:
                     pass
             if not found_meth:
+                from .utils import plugin_project_cmd
+                story_abs = str(pathlib.Path(root) / rel_path)
                 issues.append(
                     f"Story status is '{status}' but no methodology record found for {story_key}. "
                     f"A record covers a story when it declares it (`| Native Story | … |` "
                     f"or a Story field) or its own title/filename names it. "
                     f"Binding rule: {tier_label}. "
-                    f"Run: {_plugin_script_cmd('scripts/create-methodology-record.py', '--story', rel_path)}"
+                    f"Run: {plugin_project_cmd('scripts/create-methodology-record.py', root, '--story', story_abs)}"
                 )
 
     # Check 3: If story references SP-XXX, SP record must exist AND backreference chain S→SP→IR→E
@@ -1421,13 +1425,14 @@ def _check_qr_table_coherence(root: str, blocked_action: str) -> dict:
             continue
         if not _qr_is_approved(qr_text):
             continue
+        from .utils import plugin_project_cmd
         return {
             "decision": "deny",
             "reason": (
                 f"{blocked_action}: {s_file.name} is done and its QR record "
                 f"({pathlib.Path(qr_rel).name}) is APPROVED, but its embedded "
                 f"QR table still reads pending. Run: "
-                f"{_plugin_script_cmd('scripts/sync-story-qr.py', '--apply')}"
+                f"{plugin_project_cmd('scripts/sync-story-qr.py', root, '--apply')}"
             ),
         }
     return {"decision": "allow"}

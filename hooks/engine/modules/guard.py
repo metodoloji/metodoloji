@@ -787,12 +787,17 @@ def _qr_remedy(root: str, missing_keys: "list[str]") -> str:
     conventional `docs/development/stories/<key>.md` path so the command is
     still shaped as a runnable example (E-029).
     """
+    from .utils import plugin_project_cmd
     paths = _story_paths_for_keys(root, missing_keys)
-    cmds = [
-        _plugin_script_cmd("scripts/create-qr-record.py", "--story",
-                           paths.get(key, f"docs/development/stories/{key}.md"))
-        for key in missing_keys
-    ]
+    base = pathlib.Path(root)
+    cmds = []
+    for key in missing_keys:
+        rel = paths.get(key, f"docs/development/stories/{key}.md")
+        story = pathlib.Path(rel)
+        if not story.is_absolute():
+            story = base / story
+        cmds.append(plugin_project_cmd(
+            "scripts/create-qr-record.py", root, "--story", str(story)))
     return "; ".join(cmds)
 
 # A cited experiment has to be *able* to back the criterion. The docstring of

@@ -622,11 +622,11 @@ def _workflow_offer(root: str) -> str:
         return ""
     if not rows:
         return ""
-    from .utils import plugin_script_cmd
+    from .utils import plugin_project_cmd
     shown = counted_list([f"{sid} ({status})" for sid, status in rows],
                          _OFFER_LIMIT, noun="story")
     commands = "; ".join(
-        f"`{plugin_script_cmd('hooks/scripts/workflow.py', 'adopt', '--story', sid)}`"
+        f"`{plugin_project_cmd('hooks/scripts/workflow.py', root, 'adopt', '--story', sid)}`"
         for sid, _status in rows[:_OFFER_LIMIT])
     return (f"PROACTIVE — no declared workflow run for {shown}: "
             f"the story record already declares the run, so open it with "

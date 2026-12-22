@@ -530,8 +530,9 @@ def _gate_qr(root: pathlib.Path) -> int:
         row = bad[0]
         why = ("record is not readable" if row["unreadable"]
                else f"{row['pending']} pending row(s) under an APPROVED QR")
+        from hooks.engine.modules.utils import plugin_project_cmd
         return _say(f"{story.name}: {why}; run "
-                    f"`python3 scripts/sync-story-qr.py --apply`")
+                    f"`{plugin_project_cmd('scripts/sync-story-qr.py', root, '--apply')}`")
     # An approval must cover the unit it approves: a QR that records item-level
     # evidence but omits a DoD item the story declares approved that item
     # unverified. Not mechanically fixable like the drift above, so it names the
