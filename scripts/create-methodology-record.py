@@ -238,6 +238,25 @@ def extract_story_metadata(content: str) -> dict:
     return meta
 
 
+def _self_command(project_root: Path, story_path: Path, sira: int,
+                  *extra: str) -> str:
+    """Runnable, plugin-anchored command for a refusal remedy (E-451).
+
+    The refusal prose used to say bare "use --force" / "Pick a free --sira"
+    with no script path, story, number or project root, so a caller in another
+    cwd had to reconstruct the command. Anchor the generator's own absolute
+    path and name the diagnosed story, number and root so the printed command
+    replaces this exact file (or creates the next free one) where it was
+    printed.
+    """
+    return " ".join([
+        "python3", str(Path(__file__).resolve()),
+        "--story", str(Path(story_path).resolve()),
+        "--sira", str(sira), *extra,
+        "--project-root", str(Path(project_root).resolve()),
+    ])
+
+
 def claimed_record_reason(project_root: Path, out: Path) -> str:
     """The write gate's duplicate reason for `out`, or '' when the id is free.
 
@@ -514,14 +533,18 @@ def main():
 
     target = stories_dir / f"S-{sira:03d}.md"
     if target.exists() and not args.force:
+        command = _self_command(project_root, story_path, sira, "--force")
         print(f"❌ {target} already exists; a story record is evidence, so it "
-              f"is not replaced silently (use --force to replace this exact file)",
-              file=sys.stderr)
+              f"is not replaced silently — replace this exact file with "
+              f"`{command}`", file=sys.stderr)
         sys.exit(2)
     if not target.exists():
         claimed = claimed_record_reason(project_root, target)
         if claimed:
-            print(f"❌ {claimed} Pick a free --sira.", file=sys.stderr)
+            free = find_next_sira(project_root)
+            command = _self_command(project_root, story_path, free)
+            print(f"❌ {claimed} Pick a free --sira — create {free} with "
+                  f"`{command}`", file=sys.stderr)
             sys.exit(2)
 
     # Create methodology record
