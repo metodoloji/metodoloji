@@ -48,6 +48,35 @@ import sys
 SCHEMA_MARKER = "metodoloji.record/v1"
 SCHEMA_FIELD = "Record Schema"
 
+GATE_SCRIPT_REL = ("skills", "research-experiment", "scripts", "run_experiment.py")
+
+
+def gate_next_command(root: pathlib.Path, record_path: pathlib.Path) -> str:
+    """Runnable, plugin-anchored gate command for a fresh draft (E-449).
+
+    The generator used to end with "next: run the gate with --dry-run, then
+    --run" — a bare option pair that named neither the plugin script, the
+    record just written, nor the project root. A consumer in another cwd had
+    to reconstruct all three. Anchor the command at the plugin's own tree and
+    fill in the exact record and diagnosed root so the printed preview and
+    decision run where they were printed.
+    """
+    plugin_root = pathlib.Path(__file__).resolve().parent.parent
+    gate = plugin_root.joinpath(*GATE_SCRIPT_REL)
+    return " ".join([
+        "python3", str(gate), "--record", str(record_path),
+        "--run", '"<measurement command>"',
+        "--project-root", str(root), "--dry-run"])
+
+
+def gate_verify_command(root: pathlib.Path, record_path: pathlib.Path) -> str:
+    """Runnable verification command for a decided record (E-449)."""
+    plugin_root = pathlib.Path(__file__).resolve().parent.parent
+    gate = plugin_root.joinpath(*GATE_SCRIPT_REL)
+    return " ".join([
+        "python3", str(gate), "--verify", "--record", str(record_path),
+        "--project-root", str(root)])
+
 # The engine carries the identity and duplicate rules; import it lazily so the
 # --check/--status-regex paths stay dependency-free.
 _ENGINE_DIR = pathlib.Path(__file__).resolve().parent.parent / "hooks" / "engine"
@@ -626,7 +655,9 @@ def main() -> int:
     out.write_text(text, encoding="utf-8")
     print(f"created {out} ({kind}, {SCHEMA_MARKER})")
     if kind in ("experiment", "contract"):
-        print("next: run the gate with --dry-run, then --run (the gate writes the decision)")
+        print(f"next: preview with `{gate_next_command(root, out)}`, then "
+              f"drop --dry-run to write the decision (verify later with "
+              f"`{gate_verify_command(root, out)}`)")
     return 0
 
 
