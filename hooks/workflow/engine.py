@@ -145,8 +145,11 @@ def create(project_root: str, spec: dict, *, slug: str | None = None,
         return _missing_or_corrupt(project_root, slug)
     existing = store.read_state(project_root, slug)
     if existing and not force:
-        return _fail(f"workflow '{slug}' already exists (use --force to reset)",
-                     slug=slug)
+        reset = cli_command(project_root, "create", "--spec",
+                            _spec_snapshot(project_root, existing, slug),
+                            "--slug", slug, "--force")
+        return _fail(f"workflow '{slug}' already exists — reset it with "
+                     f"`{reset}`", slug=slug)
     # Per-run snapshot: two stories run the same builtin spec at once, and a
     # spec edited mid-run must not rewrite the other run's definition.
     spec_file = store.save_spec(project_root, spec, allow_overwrite=force,
@@ -204,6 +207,15 @@ def state_is_corrupt(project_root: str, slug: str) -> bool:
         # instead of naming the corrupt file.
         return True
     return False
+
+
+def _spec_snapshot(project_root: str, state: dict, slug: str) -> str:
+    """The project-local spec file a rooted create remedy reuses (E-448)."""
+    stored = state.get("spec_file") if isinstance(state, dict) else None
+    if isinstance(stored, str) and stored:
+        return stored
+    return os.path.join(store.paths(project_root)["specs"],
+                        f"{store.safe_slug(slug)}.json")
 
 
 def cli_command(project_root: str, *args: str) -> str:
@@ -384,11 +396,15 @@ def complete(project_root: str, slug: str, stage_id: str, *,
         # `resume` cannot help here: a finished run has no current stage, and the
         # old "resume/force first" advice sent the operator to a command that
         # returned `current: None`. Name the remedy that exists.
+        reset = cli_command(project_root, "create", "--spec",
+                            _spec_snapshot(project_root, state, slug),
+                            "--slug", slug, "--force")
         return _fail(f"workflow '{slug}' is completed — a finished run has no "
-                     f"stage to advance; the next run is opened with `create`, "
-                     f"or `create --force` re-opens this one")
+                     f"stage to advance; re-open it with `{reset}`")
     if state.get("status") != "active":
-        return _fail(f"workflow '{slug}' is {state.get('status')}; resume/force first")
+        resume_cmd = cli_command(project_root, "resume", "--slug", slug)
+        return _fail(f"workflow '{slug}' is {state.get('status')}; resume it "
+                     f"with `{resume_cmd}` first")
 
     current = state.get("current")
     if stage_id != current and not force:
@@ -413,9 +429,11 @@ def complete(project_root: str, slug: str, stage_id: str, *,
     foundation = evidence_mod.foundation_of(state, stage)
     broken = [s for s in health["stale"] if s in foundation]
     if broken and not force:
+        force_cmd = cli_command(project_root, "complete", "--slug", slug,
+                                "--stage", stage_id, "--force")
         return _fail(
             f"stage '{stage_id}' rests on evidence that no longer holds: "
-            f"{broken} — re-complete it or pass --force",
+            f"{broken} — re-complete it, or accept it with `{force_cmd}`",
             stale_evidence=broken)
 
     ok, detail = _check_evidence(project_root, stage, spec, note)
@@ -527,8 +545,11 @@ def resume(project_root: str, slug: str) -> dict:
     if not state:
         return _missing_or_corrupt(project_root, slug)
     if state.get("status") == "completed":
-        return _fail(f"workflow '{slug}' is completed — start a new run, or "
-                     f"`create --force` to re-open this one")
+        reset = cli_command(project_root, "create", "--spec",
+                            _spec_snapshot(project_root, state, slug),
+                            "--slug", slug, "--force")
+        return _fail(f"workflow '{slug}' is completed — re-open it with "
+                     f"`{reset}`")
     state["status"] = "active"
     state["blocked"] = None
     state.setdefault("history", []).append(
