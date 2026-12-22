@@ -57,7 +57,10 @@ from modules import state  # noqa: E402  (the single parser every surface reads)
 
 _LEGACY_HEADING = re.compile(r"^##\s+Deferred from:\s*(.+?)\s*$")
 _MIGRATED_HEADING = re.compile(r"^##\s+Migrated from:\s*(.+?)\s*$")
-_ANY_H2 = re.compile(r"^#{1,2}\s")
+# A legacy section ends at the next heading through H3: canonical DW
+# entries are H3, so stopping only at H1/H2 swallowed every canonical
+# entry that followed a legacy section and deleted it on migration (E-440).
+_MIGRATE_SECTION_END = re.compile(r"^#{1,3}\s")
 _BULLET = re.compile(r"^\s*-\s+(\S.*)$")
 _BACKTICK_PATH = re.compile(r"`([^`\s]+:\d+(?:-\d+)?)`")
 _DATE_TAIL = re.compile(r"\((\d{4}-\d{2}-\d{2})\)\s*$")
@@ -159,7 +162,7 @@ def migrate_text(text: str) -> tuple[str, int]:
         # Collect this section's bullets; stop at the next level 1-2 heading.
         end = index + 1
         bullets: list[str] = []
-        while end < len(lines) and not _ANY_H2.match(lines[end]):
+        while end < len(lines) and not _MIGRATE_SECTION_END.match(lines[end]):
             bullet = _BULLET.match(lines[end])
             if bullet:
                 bullets.append(bullet.group(1))

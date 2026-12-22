@@ -38,6 +38,21 @@ def _commit_paths(root: str) -> "set[str] | None":
     return paths
 
 
+def _deferred_migrate_cmd(root: str) -> str:
+    """Runnable migration remedy anchored at the plugin and the diagnosed project (E-440).
+
+    The advisory is printed into a target project that does not ship the
+    plugin's skill scripts, and the session cwd can differ from the project
+    being committed — so the command must resolve the plugin's own CLI and
+    name the diagnosed --project-root rather than leave a placeholder or act
+    on whatever ledger cwd happens to resolve to.
+    """
+    from .utils import plugin_script_cmd
+    return plugin_script_cmd("skills/code-review/scripts/deferred-work.py",
+                             "--migrate", "--write",
+                             "--project-root", str(root))
+
+
 def deferred_work_warning(root: str) -> str:
     """One advisory line naming open deferrals, or '' when there is nothing.
 
@@ -63,8 +78,7 @@ def deferred_work_warning(root: str) -> str:
     parts.append(f"{open_total} open")
     if legacy_items:
         parts.append(f"{legacy_items} legacy/unparsed")
-    remedy = ("migrate them: python3 {metodoloji-root}/skills/code-review/"
-              "scripts/deferred-work.py --migrate --write"
+    remedy = ("migrate them: " + _deferred_migrate_cmd(root)
               if legacy_items else
               "close them in a later story or set `status: done <date>` "
               "(or `status: closed` when the outcome is \"not fixing\")")
