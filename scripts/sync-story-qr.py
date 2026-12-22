@@ -670,6 +670,20 @@ def apply_sync(project_root: Path = ROOT, dry_run: bool = True) -> list[str]:
     return changed
 
 
+def _self_command(root: Path, *args: str) -> str:
+    """Runnable, plugin-anchored command for the diagnosed project (E-452).
+
+    `--check` and `--dry-run` reported every pending table/path but printed no
+    remedy, and `--apply` rewrote files without naming the verification pass.
+    Anchor this script's absolute path and the diagnosed --project-root so the
+    printed apply/check command runs from another cwd against the same tree.
+    """
+    return " ".join([
+        "python3", str(Path(__file__).resolve()), *args,
+        "--project-root", str(Path(root).resolve()),
+    ])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dry-run", action="store_true")
@@ -704,9 +718,13 @@ def main() -> int:
         print(f"  COVERAGE: {r['story']} declares "
               f"{', '.join(r['uncovered'])} but {r['qr']} records no such "
               f"DoD item")
+    fixable = bool(needy or repairs)
     if args.apply:
         changed = apply_sync(root, dry_run=False)
         print(f"rewrote {len(changed)} file(s)")
+        print(f"next: verify with `{_self_command(root, '--check')}`")
+    elif fixable:
+        print(f"next: sync with `{_self_command(root, '--apply')}`")
     if args.check:
         return 1 if (needy or repairs or dangling or unowned or unreadable
                       or uncovered) else 0
