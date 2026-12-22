@@ -25,7 +25,7 @@ probe further):
    Claude Code — do not depend on them, do not echo them to "verify".)
 2. Fixed checkout `~/.claude/plugins/marketplaces/metodoloji/`
 3. Versioned cache `~/.claude/plugins/cache/metodoloji/metodoloji/*`
-   (newest first; e.g. `.../0.5.30/` on Claude Code v2.1.x)
+   (newest first; e.g. `.../0.5.31/` on Claude Code v2.1.x)
 4. OpenHands install directory `~/.openhands/plugins/installed/metodoloji/`
 
 (An old `~/.claude/plugins/cache/yunusgungor/metodoloji/*` path appears in
@@ -46,7 +46,7 @@ status reports an incomplete skeleton.
 ## Steps
 
 0. **Check existing installation.** Run `{metodoloji-root}/hooks/scripts/skeleton.py --status --json --project-root {project-root}`.
-   - Marker present and `problems` empty: say "already installed" (report the marker's `initialized_at` / `plugin_version`), print `/metodoloji:audit`, and finish.
+   - Marker present and `problems` empty: say "already installed" (report the marker's `initialized_at` / `plugin_version`), print `sh {metodoloji-root}/scripts/check-plugin.sh --project-root {project-root}`, and finish.
    - Marker present with an incomplete-skeleton problem: continue to Step 1 without `--force`; the installer will add missing assets and preserve existing files.
    - Marker absent: continue to Step 1 for initial installation.
    - Use `--force` only when the user explicitly requests replacing existing templates.
@@ -198,5 +198,6 @@ from the session-start hook context (it prints the concrete install path;
 use it verbatim, never search the filesystem for it).
 
 8. Print a summary: installed directories, skipped (existing) files, marker
-   written (or "already installed"), and the next step (`/metodoloji:audit`
+   written (or "already installed"), and the next step
+   (`sh {metodoloji-root}/scripts/check-plugin.sh --project-root {project-root}`
    health check).

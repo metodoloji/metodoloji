@@ -28,6 +28,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import sys
 
@@ -426,7 +427,7 @@ def install(project_root: pathlib.Path, *, force: bool = False) -> dict:
             "marker": marker,
             "marker_written": marker_written,
             "gitignore_written": gitignore_written,
-            "next_step": "/metodoloji:audit (health check)"}
+            "next_step": audit_command(project_root)}
 
 
 # .metodoloji/ holds runtime state — the blackboard (sqlite, WAL), the append-
@@ -469,6 +470,21 @@ def install_command(project_root) -> str:
     resolved = pathlib.Path(project_root).resolve()
     return (f"python3 {root}/hooks/scripts/skeleton.py --install "
             f"--project-root {resolved}")
+
+
+def audit_command(project_root) -> str:
+    """Runnable anchored health-check command for the diagnosed project (E-464).
+
+    Init used to finish with the bare slash command `/metodoloji:audit (health
+    check)` even though its whole point is running in harnesses that do not
+    expose slash commands. Anchor the plugin's shell audit, carry the resolved
+    project root, and quote both paths so a caller in another cwd (or a project
+    under a directory with spaces) can execute the printed next step verbatim.
+    """
+    script = plugin_root() / "scripts" / "check-plugin.sh"
+    resolved = pathlib.Path(project_root).resolve()
+    return (f"sh {shlex.quote(str(script))} "
+            f"--project-root {shlex.quote(str(resolved))}")
 
 
 def _print_status(state: dict) -> None:

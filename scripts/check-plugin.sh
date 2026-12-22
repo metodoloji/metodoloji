@@ -27,6 +27,8 @@
 #
 # Usage:  sh scripts/check-plugin.sh   (from the plugin root or anywhere;
 #            target project root is cwd or $OPENHANDS_PROJECT_DIR)
+#            sh scripts/check-plugin.sh --project-root DIR
+#            (--project-root overrides $OPENHANDS_PROJECT_DIR and cwd)
 #            sh scripts/check-plugin.sh --negtest
 #            (negative tests, 9 stages: §6a .env inventory, §2b BRIDGE
 #             visibility ×2 (skill + agent principles), §1b dispatch locator
@@ -47,13 +49,32 @@ set -u
 # error, e.g. on a release gate that requires the whole corpus to verify here.
 STRICT_KEYS=0
 if [ "${METODOLOJI_STRICT_KEYS:-0}" = "1" ]; then STRICT_KEYS=1; fi
-for _arg in "$@"; do
-    case "$_arg" in
+PROJECT_ROOT_ARG=""
+_NEGTEST=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --negtest) _NEGTEST=1 ;;
         --strict-keys) STRICT_KEYS=1 ;;
+        --project-root)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "[ERROR] --project-root requires a directory" >&2
+                exit 2
+            fi
+            PROJECT_ROOT_ARG=$2
+            shift
+            ;;
+        --project-root=*)
+            PROJECT_ROOT_ARG=${1#--project-root=}
+            if [ -z "$PROJECT_ROOT_ARG" ]; then
+                echo "[ERROR] --project-root requires a directory" >&2
+                exit 2
+            fi
+            ;;
     esac
+    shift
 done
 
-if [ "${1:-}" = "--negtest" ]; then
+if [ "$_NEGTEST" -eq 1 ]; then
     # Negative test (repo convention: break → catch MISS → restore).
     # Temporarily removes the BRIDGE line from skills/dev-story/customize.toml,
     # verifies §2b logic produces a MISS, then restores the file.
@@ -368,8 +389,9 @@ SELF=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PLUGIN_ROOT=$(CDPATH= cd -- "$SELF/.." && pwd)
 export PLUGIN_ROOT
 
-# PROJECT_ROOT: the target project (where records live). OPENHANDS_PROJECT_DIR > cwd.
-PROJECT_ROOT=${OPENHANDS_PROJECT_DIR:-$(pwd)}
+# PROJECT_ROOT: the target project (where records live).
+# --project-root > OPENHANDS_PROJECT_DIR > cwd.
+PROJECT_ROOT=${PROJECT_ROOT_ARG:-${OPENHANDS_PROJECT_DIR:-$(pwd)}}
 # Dogfooding: if the script is invoked from within the repo and cwd is the methodology repo, cwd stays valid.
 export PROJECT_ROOT
 

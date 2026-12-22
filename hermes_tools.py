@@ -165,6 +165,25 @@ def handle_orient(params: dict, **kwargs) -> str:
     return _json({"success": True, "project_root": cwd, "digest": digest})
 
 
+def _init_next_step(summary: dict, cwd: str) -> str:
+    """Anchored audit next step for Hermes init (E-464).
+
+    Hermes init used to return a bare slash name (`/metodoloji-audit`) that
+    matches no registered tool and cannot run as a command. Reuse the anchored
+    command skeleton.py itself emitted; only when a legacy/raw summary lacks
+    one, derive the same shell form for the diagnosed root.
+    """
+    step = summary.get("next_step")
+    if isinstance(step, str) and step.strip():
+        return step
+    import pathlib
+    import shlex
+    script = pathlib.Path(PLUGIN_ROOT) / "scripts" / "check-plugin.sh"
+    root = pathlib.Path(cwd).resolve()
+    return (f"sh {shlex.quote(str(script))} "
+            f"--project-root {shlex.quote(str(root))}")
+
+
 def handle_init(params: dict, **kwargs) -> str:
     del kwargs
     cwd = str(params.get("project_root") or agent_cwd())
@@ -181,7 +200,7 @@ def handle_init(params: dict, **kwargs) -> str:
     return _json({
         "success": True,
         "project_root": cwd,
-        "next_step": "/metodoloji-audit — verify the skeleton and the record chain.",
+        "next_step": _init_next_step(summary, cwd),
         "install": summary,
     })
 
