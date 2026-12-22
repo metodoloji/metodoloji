@@ -41,15 +41,42 @@ def compose_prompt(case: dict) -> str:
     return text
 
 
-def resolve_config(run_dir: pathlib.Path, config: str | None) -> str:
+def _self_command(cases: pathlib.Path, run_dir: pathlib.Path,
+                  config: str, out: pathlib.Path | None = None) -> str:
+    """Runnable re-invocation of this script for one config choice (E-461).
+
+    The ambiguous-config refusal printed bare option advice (`pass --config;
+    run.json configs: ...`) with no script path, no resolved input paths, and
+    no concrete config name, so a caller in another cwd had to rebuild the
+    whole invocation. Anchor the script at its absolute path and quote the
+    resolved inputs (plus --out when the caller supplied one).
+    """
+    import shlex
+    parts = ["python3", shlex.quote(str(pathlib.Path(__file__).resolve())),
+             "--cases", shlex.quote(str(cases)),
+             "--run-dir", shlex.quote(str(run_dir)),
+             "--config", shlex.quote(str(config))]
+    if out is not None:
+        parts += ["--out", shlex.quote(str(out))]
+    return " ".join(parts)
+
+
+def resolve_config(run_dir: pathlib.Path, config: str | None, *,
+                   remedy=None) -> str:
     if config:
         return config
     run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     configs = [name for name in (run.get("configs") or []) if name]
     if len(configs) == 1:
         return configs[0]
-    raise ValueError("pass --config; run.json configs: "
-                     + (", ".join(configs) if configs else "(none)"))
+    if not configs:
+        raise ValueError("run.json declares no configs; cannot infer --config")
+    if remedy is None:
+        raise ValueError("run.json configs: " + ", ".join(configs))
+    commands = " or ".join(f"`{remedy(name)}`" for name in configs)
+    raise ValueError(
+        f"run.json declares {len(configs)} configs ({', '.join(configs)}); "
+        f"choose one with: {commands}")
 
 
 def case_dir_for(run_dir: pathlib.Path, config: str,
@@ -102,13 +129,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run-dir", required=True, type=pathlib.Path)
     parser.add_argument("--config", default=None,
                         help="config name; inferred when run.json has one")
-    parser.add_argument("--out", default=None,
+    parser.add_argument("--out", default=None, type=pathlib.Path,
                         help="output path (default <run-dir>/grade-cases.json)")
     args = parser.parse_args(argv)
 
     try:
         cases = load_cases(args.cases)
-        config = resolve_config(args.run_dir, args.config)
+        cases_path = args.cases.resolve()
+        run_dir = args.run_dir.resolve()
+        out_path = args.out.resolve() if args.out else None
+        config = resolve_config(
+            args.run_dir, args.config,
+            remedy=lambda name: _self_command(cases_path, run_dir, name,
+                                              out_path))
     except (OSError, ValueError) as exc:
         print(f"prepass_cases: {exc}", file=sys.stderr)
         return 4
