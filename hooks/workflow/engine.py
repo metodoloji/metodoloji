@@ -206,6 +206,21 @@ def state_is_corrupt(project_root: str, slug: str) -> bool:
     return False
 
 
+def cli_command(project_root: str, *args: str) -> str:
+    """Runnable workflow.py command anchored at the plugin and the project (E-447).
+
+    Advisory and refusal messages are read from another cwd as often as not;
+    a bare ``workflow.py <verb>`` cannot be pasted and leaves the reader to
+    derive the script location and target project. The fallback keeps these
+    fail-open surfaces from raising if the engine modules are unavailable.
+    """
+    try:
+        from hooks.engine.modules.utils import plugin_project_cmd
+        return plugin_project_cmd("hooks/scripts/workflow.py", project_root, *args)
+    except Exception:
+        return "workflow.py " + " ".join([*args, "--project-root", str(project_root)])
+
+
 def _missing_or_corrupt(project_root: str, slug: str) -> dict:
     """The honest refusal for an unreadable run (E-005).
 
@@ -227,9 +242,10 @@ def _missing_or_corrupt(project_root: str, slug: str) -> dict:
     hint = ""
     if slug.startswith("S-") and slug[2:].isdigit():
         hint = (f" Open the run this story implies with "
-                f"`workflow.py adopt --story {slug}` (a finished story has no "
-                f"run to open; its records stand on their own), or list runs "
-                f"with `workflow.py list`.")
+                f"`{cli_command(project_root, 'adopt', '--story', slug)}` "
+                f"(a finished story has no run to open; its records stand on "
+                f"their own), or list runs with "
+                f"`{cli_command(project_root, 'list')}`.")
     return _fail(f"no workflow '{slug}'." + hint)
 
 

@@ -86,7 +86,8 @@ def _describe(slug: str, state: dict, spec: dict, project_root: str) -> str:
     if status == "blocked":
         reason = (state.get("blocked") or {}).get("reason") or "unspecified"
         parts.append(f"stopped at '{current}': {_clip(reason)} — "
-                     f"`workflow.py resume` to lift it")
+                     f"`{engine_mod.cli_command(project_root, 'resume', '--slug', slug)}` "
+                     f"to lift it")
     elif stage:
         parts.append(f"stage {len(completed) + 1}/{total} '{current}' "
                      f"({_clip(stage.get('title', ''))})")
@@ -163,6 +164,11 @@ def peek(project_root: str, limit: int = MAX_RUNS) -> str:
         tail = f" (+{skipped} more runs)"
     else:
         tail = ""
+    drive_slug = runs[0][0] if len(runs) == 1 and lines else "<slug>"
+    root = project_root
+    drive = ", ".join(
+        f"`{engine_mod.cli_command(root, verb, '--slug', drive_slug, *extra)}`"
+        for verb, extra in (("status", ()), ("next", ()),
+                            ("complete", ("--stage", "<id>"))))
     return (" ".join(lines) + tail +
-            " — the order is computed, not chosen: drive it with "
-            "`workflow.py status|next|complete`.")
+            " — the order is computed, not chosen: drive it with " + drive + ".")
