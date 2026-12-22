@@ -107,6 +107,22 @@ def _insert_kind(text: str, kind: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _self_command(records_dir: pathlib.Path, *extra: str) -> str:
+    """Runnable, absolute invocation of this migration (E-455).
+
+    The report-only footer said "re-run with --apply" with no script path and
+    no records directory, so a caller in another cwd could not run it, and a
+    custom --records-dir would silently fall back to docs/experiments. Anchor
+    the script's absolute path and the resolved records directory.
+    """
+    import shlex
+    return " ".join([
+        "python3", shlex.quote(str(pathlib.Path(__file__).resolve())),
+        *[shlex.quote(part) for part in extra],
+        "--records-dir", shlex.quote(str(records_dir.resolve())),
+    ])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Classify legacy E records by kind")
     ap.add_argument("--records-dir", default="docs/experiments")
@@ -147,8 +163,14 @@ def main() -> int:
         print(f"{len(rows)} record(s): {contracts} contract, "
               f"{len(rows) - contracts} experiment")
         if not args.apply:
-            print("report-only — re-run with --apply to write Record Kind into "
-                  "legacy contract records")
+            writable = sum(1 for _, kind, reason in rows
+                           if kind == "contract" and reason != "already declared")
+            if writable:
+                print(f"report-only — write Record Kind into {writable} legacy "
+                      f"contract record(s) with `{_self_command(base, '--apply')}`")
+            else:
+                print("report-only — no legacy contract record needs a "
+                      "Record Kind write")
     return 0
 
 
