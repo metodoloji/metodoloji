@@ -160,11 +160,43 @@ def trusted_secrets() -> list[bytes]:
     return ring
 
 
+def _init_secret_command() -> str:
+    """Runnable init-secret command anchored at this script (E-466).
+
+    The missing-key refusal used to print an unquoted script path, so a plugin
+    path with spaces broke the remedy and bare option spelling gave no command.
+    """
+    import shlex
+    return f"python3 {shlex.quote(str(_SELF))} --init-secret"
+
+
+def _import_key_command() -> str:
+    """Runnable peer-key import command shape anchored at this script (E-466)."""
+    import shlex
+    return ("METODOLOJI_PEER_GATE_KEY=<64-hex-key> "
+            f"python3 {shlex.quote(str(_SELF))} --import-key")
+
+
+def _gate_verify_command(record_path: str,
+                         project_root: str | None = None) -> str:
+    """Runnable --verify command for a record, anchored at script and root (E-466)."""
+    import shlex
+    resolved_record = pathlib.Path(record_path).resolve()
+    root = _derive_project_root(str(resolved_record), project_root) \
+        or str(resolved_record.parent)
+    return " ".join([
+        "python3", shlex.quote(str(_SELF)),
+        "--verify",
+        "--record", shlex.quote(str(resolved_record)),
+        "--project-root", shlex.quote(str(pathlib.Path(root).resolve())),
+    ])
+
+
 def require_secret() -> bytes:
     secret = load_secret()
     if secret is None:
         raise GateError(
-            f"gate key not found. Run first: python3 {_SELF} --init-secret "
+            f"gate key not found. Run first: `{_init_secret_command()}` "
             f"(writes: {SECRET_FILE}) or set the {SECRET_ENV} environment variable.")
     return secret
 
@@ -174,7 +206,7 @@ def require_any_secret() -> list[bytes]:
     secrets = trusted_secrets()
     if not secrets:
         raise GateError(
-            f"gate key not found. Run first: python3 {_SELF} --init-secret "
+            f"gate key not found. Run first: `{_init_secret_command()}` "
             f"(writes: {SECRET_FILE}) or set the {SECRET_ENV} environment variable.")
     return secrets
 
@@ -192,7 +224,9 @@ def import_key() -> int:
     peer = os.environ.get("METODOLOJI_PEER_GATE_KEY", "").strip()
     if not peer:
         print("ERROR: set METODOLOJI_PEER_GATE_KEY to the peer machine's key material "
-              "(stdin/argv transfer is refused — command lines leak).", file=sys.stderr)
+              "(stdin/argv transfer is refused — command lines leak); run "
+              f"`{_import_key_command()}` with that machine's key file.",
+              file=sys.stderr)
         return 2
     if not re.fullmatch(r"[0-9a-fA-F]{64}", peer):
         print("ERROR: key material must be 64 hex characters (the output of "
@@ -252,14 +286,13 @@ def check_secret() -> int:
         print(f"[OK] trust ring: {len(ring)} keys — own key + {len(ring) - 1} peer "
               f"key(s) from {SECRETS_DIR}")
     elif own:
-        print(f"[OK] trust ring: own key only (import peers with --import-key "
-              f"into {SECRETS_DIR})")
+        print(f"[OK] trust ring: own key only ({SECRETS_DIR})")
     if ring:
         if not own:
             print(f"[OK] no own key, but trust ring has {len(ring)} peer key(s) "
                   f"({SECRETS_DIR}) — verify works, signing does not.")
         return 0
-    print(f"[ERROR] gate key not found. Run: python3 {_SELF} --init-secret",
+    print(f"[ERROR] gate key not found. Run: `{_init_secret_command()}`",
           file=sys.stderr)
     return 1
 
@@ -451,8 +484,8 @@ def validate_doc(path: str) -> int:
         return 2
     fields = record_fields(text)
     if re.search(r"##\s+Experiment:", text):
-        print("This is a Mod A record (E-id) — --validate is for Mod B/C/D; use --verify for Mod A.",
-              file=sys.stderr)
+        print("This is a Mod A record (E-id) — --validate is for Mod B/C/D; "
+              f"use `{_gate_verify_command(path)}` for Mod A.", file=sys.stderr)
         return 2
     kind = None
     for k in ("Finding", "Design", "Contextual"):
@@ -3096,7 +3129,7 @@ def verify(path: str, *, diagnose: bool = False,
             # does NOT unlock code.
             uncertainty = fields.get("Uncertainty", "").strip()
             seal_state, seal_reason = evidence_seal(
-                fields, _derive_project_root(path, None) or os.getcwd())
+                fields, _derive_project_root(path, project_root) or os.getcwd())
             # A missing file is unambiguous: the record points at evidence that
             # no longer exists. Every other state is drift we cannot read as
             # tampering — a bench that appended samples (before E-168) or
@@ -3154,9 +3187,11 @@ def verify(path: str, *, diagnose: bool = False,
         print(
             f"UNVERIFIABLE: token {tok} is well-formed but re-derives under none "
             f"of this machine's trusted keys ({len(secrets)} in the ring) — either "
-            f"it was APPROVED on another machine (import that key: --import-key, "
-            f"key via METODOLOJI_PEER_GATE_KEY, label via METODOLOJI_PEER_LABEL; every record "
-            f"it signed then verifies here without re-measurement) or the record "
+            f"it was APPROVED on another machine (import that machine's key with "
+            f"`{_import_key_command()}` — key material via METODOLOJI_PEER_GATE_KEY, "
+            f"optional label via METODOLOJI_PEER_LABEL — then verify with "
+            f"`{_gate_verify_command(path, project_root)}`; every record it signed "
+            f"then verifies here without re-measurement) or the record "
             f"was tampered with HERE. Re-measure it under this machine's key with "
             f"a 'Re-Measured-By: E-XXX' marker to tell the two apart."
         )
