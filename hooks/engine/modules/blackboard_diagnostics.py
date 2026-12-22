@@ -244,11 +244,10 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
     # operator-facing surface for "the log hit its bound and history was
     # dropped" is this warning, pointing at `rotate` (archive + fresh log).
     if events_exist and lines >= MAX_EVENTS:
-        from .utils import plugin_script_cmd as _plugin_cmd
         warnings.append(f"event log at bound ({lines}/{MAX_EVENTS} lines) — "
                         "oldest events were already dropped by the truncation "
                         f"guard; archive history with "
-                        f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'rotate')}`")
+                        f"`{_doctor_board_cmd('rotate', project_root=project_root)}`")
 
     # caps
     cells_per_canvas = {name: len(cv.get("cells", {}))
@@ -289,14 +288,14 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
                 # protected keys are a fixed handful (8 bridges + the focus),
                 # so whenever any key is evictable there are enough: the short-
                 # by-few case cannot arise while that set stays this small.
-                from .utils import plugin_script_cmd as _plugin_cmd
-                flags = " ".join(f"--key {k}" for k in victims)
+                key_args: list[str] = []
+                for k in victims:
+                    key_args += ["--key", k]
                 cap_warnings.append(
                     f"keys {used}/{cap} (≥{_DOCTOR_CAP_WARN_PCT}% — the next "
                     f"write evicts '{next_eviction}', the oldest unprotected "
                     f"key); free {len(victims)} key(s) to clear this with "
-                    f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'unset')} "
-                    f"{flags}`")
+                    f"`{_doctor_board_cmd('unset', *key_args, project_root=project_root)}`")
             else:
                 # Every remaining key is protected (bridge keys / the hot
                 # focus), so the fold has nothing to drop and the plane can
@@ -317,7 +316,6 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
             victim = _board_api.alert_eviction_candidate(board)
             next_alert_eviction = victim
             if victim:
-                from .utils import plugin_script_cmd as _plugin_cmd
                 channel = victim.get("channel") or "session"
                 kind = victim.get("kind") or "info"
                 label = str(victim.get("text") or "")[:60]
@@ -330,8 +328,7 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
                     f"alerts {used}/{cap} (≥{_DOCTOR_CAP_WARN_PCT}% — the next "
                     f"alert evicts {what}, id {victim.get('id')}); free the slot "
                     f"first with "
-                    f"`{_plugin_cmd('hooks/scripts/blackboard.py', 'consume')} "
-                    f"--channel {channel}`")
+                    f"`{_doctor_board_cmd('consume', '--channel', channel, project_root=project_root)}`")
             continue
         cap_warnings.append(f"{name} {used}/{cap} (≥{_DOCTOR_CAP_WARN_PCT}% — "
                             "oldest will expire soon)")
@@ -412,12 +409,13 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
             continue
         record_orphans.append(_key)
     if record_orphans:
-        _unset = _plugin_cmd("hooks/scripts/blackboard.py", "unset")
         for _key in record_orphans[:8]:
+            _unset = _doctor_board_cmd("unset", "--key", _key,
+                                       project_root=project_root)
             warnings.append(
                 f"board key '{_key}' names a record with no file on disk — the "
                 f"evidence behind it is detached while the key still reads as "
-                f"live state; drop it with `{_unset} --key {_key}`"
+                f"live state; drop it with `{_unset}`"
             )
         if len(record_orphans) > 8:
             # Name the rest instead of printing a `<id>` placeholder: a real
