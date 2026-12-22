@@ -76,10 +76,10 @@ done
 if [ -f "$WS/.metodoloji/initialized" ]; then
     INIT_HINT="Record skeleton already installed (init is one-time) — do NOT re-run /metodoloji:init."
 elif [ "$SKELETON_PRESENT" -eq 1 ]; then
-    INIT_HINT="Record skeleton present but .metodoloji/initialized marker is MISSING (broken init) — repair once: python3 \"$SYNCED/hooks/scripts/skeleton.py\" --install (idempotent: copies nothing new, only writes the marker)."
+    INIT_HINT="Record skeleton present but .metodoloji/initialized marker is MISSING (broken init) — repair once: python3 \"$SYNCED/hooks/scripts/skeleton.py\" --install --project-root \"$WS\" (idempotent: copies nothing new, only writes the marker)."
 else
     mkdir -p "$WS/docs/experiments"
-    INIT_HINT="Record skeleton not installed — run /metodoloji:init once (no slash commands in this harness? run: python3 \"$SYNCED/hooks/scripts/skeleton.py\" --install)."
+    INIT_HINT="Record skeleton not installed — run /metodoloji:init once (no slash commands in this harness? run: python3 \"$SYNCED/hooks/scripts/skeleton.py\" --install --project-root \"$WS\")."
 fi
 
 # {metodoloji-root} is named in the context so no skill has to hunt for it —

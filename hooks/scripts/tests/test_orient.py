@@ -448,9 +448,9 @@ def test_build_all_disabled_servers_get_honest_enable_step(tmp_path, monkeypatch
     digest = orient.build(tmp_path)
     assert digest["mcp"]["count"] == 1
     assert digest["mcp"]["steering_line"] == ""  # nothing active → no steering line
-    steps = [s for s in digest["next_steps"] if "disabled" in s]
-    assert steps and steps[0].startswith(
-        "1 MCP server(s) configured but all disabled")
+    steps = [s for s in digest["next_steps"]
+             if s.startswith("1 MCP server(s) configured but all disabled")]
+    assert steps, digest["next_steps"]
     assert not any(s.startswith("no MCP servers") for s in digest["next_steps"])
     import contextlib
     import io

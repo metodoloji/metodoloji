@@ -823,7 +823,7 @@ def build(project_root: pathlib.Path) -> dict:
     if not skeleton_state["installed"] and not skeleton_state["problems"]:
         next_steps.append(
             f"record skeleton not installed — run: python3 {_PLUGIN_ROOT}/hooks/"
-            f"scripts/skeleton.py --install")
+            f"scripts/skeleton.py --install --project-root {project_root}")
     for problem in skeleton_state["problems"]:
         next_steps.append(f"skeleton/marker drift: {problem}")
     if board.get("status_stale"):
@@ -1156,7 +1156,7 @@ def _print_text(digest: dict) -> None:
     print(f"  skeleton        : {'installed' if skeleton['installed'] else 'NOT installed'}"
           f" (marker {'present' if skeleton['marker_present'] else 'absent'})"
           + ("" if skeleton['installed'] else
-             f" — run: python3 {digest['plugin_root']}/hooks/scripts/skeleton.py --install"))
+             f" — run: python3 {digest['plugin_root']}/hooks/scripts/skeleton.py --install --project-root {digest['project_root']}"))
     print(f"  gate_key        : {'present' if digest['gate_key']['present'] else 'MISSING'}"
           f" ({digest['gate_key']['path']})")
     catalog = digest["catalog"]
