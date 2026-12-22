@@ -70,6 +70,13 @@ def _doctor_board_cmd(*args: str) -> str:
     return _plugin_cmd("hooks/scripts/blackboard.py", *args)
 
 
+def _focus_stale_remedy() -> str:
+    """Runnable plugin-anchored status write for a stale focus warning (E-434)."""
+    return "run `" + _doctor_board_cmd(
+        "write", "--key", "status", "--value", "in-progress",
+        "--type", "state") + "`"
+
+
 def _stale_handoff_remedy(obsolete: bool) -> str:
     """Runnable plugin-anchored remedy text for a stale hand-off warning (E-430)."""
     if obsolete:
@@ -550,8 +557,8 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
     if focus_stale:
         warnings.append(
             f"focus says '{bridge_status}' but '{board['hot']}' is hot — the "
-            f"live run never marked itself in-progress (write `--key status "
-            f"--value in-progress`); readers route on status"
+            f"live run never marked itself in-progress ({_focus_stale_remedy()}); "
+            f"readers route on status"
         )
 
     # Blocked-run tag (blackboard full-integration P1): `blocked` is the
