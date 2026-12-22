@@ -166,6 +166,21 @@ def regenerate(manifest: Path) -> None:
 _SCOPED_EVENTS = ("PreToolUse", "PostToolUse")
 
 
+def _remedy_command(manifest: Path) -> str:
+    """Runnable, absolute `--write` remedy for a drifted manifest (E-454).
+
+    `check` printed `run: python3 scripts/sync-hooks-json.py --write` — a
+    relative script path that only resolved from the repo root, and it dropped
+    the manifest actually checked, so a custom or elsewhere-checked hooks.json
+    was repaired at the default path instead (or not at all). Anchor the
+    script's absolute path and the resolved manifest checked.
+    """
+    return " ".join([
+        "python3", str(Path(__file__).resolve()), "--write",
+        str(manifest.resolve()),
+    ])
+
+
 def _check_matcher_scope(data: dict) -> int:
     problems = 0
     events = data.get("hooks", {})
@@ -210,7 +225,7 @@ def check(manifest: Path) -> int:
     if drifted:
         problems += 1
         print(f"  MISS: hook command(s) {sorted(drifted)} drifted from the canonical locator")
-        print("        run: python3 scripts/sync-hooks-json.py --write")
+        print(f"        run: `{_remedy_command(manifest)}`")
     missing = sorted(set(_DISPATCHED_HOOKS) - seen)
     if missing:
         problems += 1
