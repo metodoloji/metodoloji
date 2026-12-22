@@ -23,6 +23,7 @@ import argparse
 import contextlib
 import json
 import re
+import shlex
 import shutil
 import sys
 from datetime import date, timedelta
@@ -658,6 +659,23 @@ def _write_index(root: Path, registry: Path) -> tuple[bool, str]:
 # Commands
 # --------------------------------------------------------------------------
 
+def _self_command(project_root: str | Path, *args: str) -> str:
+    """Runnable re-invocation of this tool for a printed remedy (E-458).
+
+    Prepare, finalize, refresh, discard and check used to print bare subcommand
+    or option advice (`then run finalize`, `re-run finalize`, `run
+    rebuild-index`, `pass --force`) with no script path and no resolved
+    project root, so a caller in another cwd could not run them and a
+    non-default root or slug was lost. Anchor this script's absolute path and
+    the resolved --project-root, and quote every part for spaces.
+    """
+    root = Path(project_root).resolve()
+    return " ".join([
+        "python3", shlex.quote(str(Path(__file__).resolve())),
+        *[shlex.quote(str(part)) for part in args],
+        "--project-root", shlex.quote(str(root)),
+    ])
+
 def prepare(project_root: str | Path, source: str, name: str = "",
             slug: str = "", today: str | None = None) -> dict:
     root = Path(project_root).resolve()
@@ -710,7 +728,8 @@ def prepare(project_root: str | Path, source: str, name: str = "",
         "ok": True, "action": "prepare", "slug": chosen_slug, "name": chosen_name,
         "source": canonical, "source_kind": kind, "date": day,
         "entry": _rel(root, entry), "template": _rel(root, template_path),
-        "next": f"complete the analysis in {_rel(root, entry)}, then run finalize",
+        "next": (f"complete the analysis in {_rel(root, entry)}, then run "
+                 f"`{_self_command(root, 'finalize', '--slug', chosen_slug)}`"),
     }
 
 
@@ -751,7 +770,8 @@ def finalize(project_root: str | Path, slug: str, today: str | None = None) -> d
         if errors:
             return {"ok": False, "action": "finalize", "entry": _rel(root, entry),
                     "findings": errors, "warnings": warnings,
-                    "next": "fix the findings and re-run finalize"}
+                    "next": ("fix the findings and re-run "
+                             f"`{_self_command(root, 'finalize', '--slug', slug)}`")}
         # The index rebuild is part of the same transaction: a malformed
         # README must fail before the review evidence is written.
         index, index_before = _index_precheck(root)
@@ -812,8 +832,9 @@ def refresh(project_root: str | Path, slug: str, today: str | None = None) -> di
             "entry": _rel(root, entry), "date": day,
             "previous_status": previous_status,
             "last_analyzed_on": fields.get("analyzed on", ""),
-            "next": "re-analyze the source, update the refs/sections, set "
-                    "Status: reviewed and Last reviewed on, then run finalize"}
+            "next": ("re-analyze the source, update the refs/sections, set "
+                     "Status: reviewed and Last reviewed on, then run "
+                     f"`{_self_command(root, 'finalize', '--slug', slug)}`")}
 
 
 def discard(project_root: str | Path, slug: str, force: bool = False,
@@ -845,8 +866,9 @@ def discard(project_root: str | Path, slug: str, force: bool = False,
         if ever_reviewed and not force:
             raise ContextError(
                 f"{_rel(root, entry)} was reviewed (status: {status or 'unknown'}); "
-                "pass --force to archive it (the folder is kept under .archive/, "
-                "not deleted)")
+                "archive it by re-running "
+                f"`{_self_command(root, 'discard', '--slug', slug, '--force')}` "
+                "(the folder is kept under .archive/, not deleted)")
         archive_root = registry / ARCHIVE_DIR
         # `.archive` is skipped by the audit (dot-directory), so a linked
         # archive directory would move the entry outside the project without
@@ -1158,11 +1180,12 @@ def check(project_root: str | Path, strict: bool = False,
             if current and current.group(0) != _generated_block(entries):
                 index_findings.append(
                     "generated index block does not match the entries; run "
-                    "`rebuild-index` to regenerate it")
+                    f"`{_self_command(root, 'rebuild-index')}` to regenerate it")
         else:
             index_findings.append(
-                "registry index is hand-maintained; run `rebuild-index` to "
-                "generate it from the entries")
+                "registry index is hand-maintained; run "
+                f"`{_self_command(root, 'rebuild-index')}` to generate it "
+                "from the entries")
     ok = not findings and not index_findings and not (strict and warnings)
     return {"ok": ok, "action": "check", "registry": "available",
             "entries": len(entries), "findings": findings,
@@ -1205,6 +1228,8 @@ def _emit(result: dict, as_json: bool) -> None:
                 print(f"- {finding}")
         for warning in result.get("warnings", []):
             print(f"Warning: {warning}")
+        if result.get("next"):
+            print(f"Next: {result['next']}.")
         return
     if action == "refresh":
         print(f"Started revalidation for {result['entry']} "
