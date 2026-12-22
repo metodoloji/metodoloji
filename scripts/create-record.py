@@ -51,6 +51,48 @@ SCHEMA_FIELD = "Record Schema"
 GATE_SCRIPT_REL = ("skills", "research-experiment", "scripts", "run_experiment.py")
 
 
+def self_command(root: pathlib.Path, argv: list[str], *,
+                 force: bool = False, free_id: str = "") -> str:
+    """Runnable re-invocation of this CLI for a refusal remedy (E-453).
+
+    The duplicate and claimed-id refusals printed bare option advice
+    (`use --force to overwrite`, `Pick a free id with --id`) with no script
+    path, no diagnosed project root and no actual id to use, so a caller in
+    another cwd had to rebuild the whole invocation. Rebuild the caller's own
+    argv anchored at this script's absolute path with the resolved
+    --project-root, an explicit --force for an overwrite, or the next free
+    --id for a claimed id.
+    """
+    import shlex
+    args = list(argv)
+    cleaned: list[str] = []
+    skip = False
+    for index, token in enumerate(args):
+        if skip:
+            skip = False
+            continue
+        if token == "--project-root":
+            skip = True
+            continue
+        if token.startswith("--project-root="):
+            continue
+        if free_id and (token == "--id" or token.startswith("--id=")):
+            if token == "--id":
+                skip = True
+            continue
+        if token == "--force":
+            continue
+        cleaned.append(token)
+    if free_id:
+        cleaned += ["--id", free_id]
+    if force:
+        cleaned.append("--force")
+    cleaned += ["--project-root", str(root)]
+    return " ".join(
+        ["python3", shlex.quote(str(pathlib.Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in cleaned])
+
+
 def gate_next_command(root: pathlib.Path, record_path: pathlib.Path) -> str:
     """Runnable, plugin-anchored gate command for a fresh draft (E-449).
 
@@ -643,13 +685,18 @@ def main() -> int:
 
     out = root.joinpath(*spec["dir"]) / f"{rid}.md"
     if out.exists() and not args.force:
-        print(f"ERROR: {out} already exists (use --force to overwrite)", file=sys.stderr)
+        command = self_command(root, sys.argv[1:], force=True)
+        print(f"ERROR: {out} already exists (overwrite it with `{command}`)",
+              file=sys.stderr)
         return 2
     if not out.exists():
         claimed = _duplicate_claim(root, out)
         if claimed:
-            print(f"ERROR: {claimed} Pick a free id with --id; --force only "
-                  f"overwrites this exact path.", file=sys.stderr)
+            free = _next_id(kind, root)
+            command = self_command(root, sys.argv[1:], free_id=free)
+            print(f"ERROR: {claimed} Create the next free id {free} with "
+                  f"`{command}`; a forced overwrite only replaces this exact "
+                  f"path, never a second id.", file=sys.stderr)
             return 2
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
