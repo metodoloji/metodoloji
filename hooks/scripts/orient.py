@@ -337,7 +337,7 @@ def handoff_digest(project_root: pathlib.Path) -> dict:
         text = _clip(signals[0].get("text", "")) if signals else ""
         waiting[skill] = {"count": count, "oldest_age": _age(now - oldest) if oldest else "?",
                           "preview": text,
-                          "peek": f"blackboard.py handoffs --skill {skill}"}
+                          "peek": _board_cmd(project_root, "handoffs", "--skill", skill)}
     return {"available": True, "waiting": waiting, "total": sum(counts.values())}
 
 

@@ -339,7 +339,8 @@ def test_handoff_digest_is_read_only_and_names_the_peek(tmp_path):
     digest = orient.handoff_digest(tmp_path)
     assert digest["total"] == 1
     assert digest["waiting"]["ux"]["preview"].startswith("prd.mailjs:")
-    assert digest["waiting"]["ux"]["peek"] == "blackboard.py handoffs --skill ux"
+    assert digest["waiting"]["ux"]["peek"].endswith(
+        f"hooks/scripts/blackboard.py handoffs --skill ux --project-root {tmp_path}")
     # read-only: the baton is still waiting (orient never consumes it)
     assert len(bb.pending_handoffs(str(tmp_path), "ux")) == len(before) == 1
 
