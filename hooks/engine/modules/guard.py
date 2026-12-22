@@ -970,24 +970,31 @@ def _cached_verify(rec: str) -> tuple[int, str]:
         _VERIFY_CACHE[rec] = (key, rc, scope, time.time())
     return rc, scope
 
-def _freshness_advice(fresh: dict) -> str:
+def _freshness_advice(fresh: dict, root: str = "", rel: str = "") -> str:
     """The remedy a write-time freshness warning offers for one verdict.
 
     A supersede verdict is not age or drift: the record carries the very
     `Re-Measured-By` line the generic remedy tells the reader to add, so that
     advice sent them in a circle (E-210). The remedy then is the operative
-    record, not a marker on the superseded one.
+    record, not a marker on the superseded one. When the diagnosed root and
+    target are known, the amendment is a runnable rooted command naming the
+    project's open plan (E-445), not a bare option name.
     """
     try:
         from . import freshness as fr
         stale = fresh.get("verdict") == fr.STALE
     except Exception:
         stale = False
+    try:
+        from .utils import amend_plan_command
+        amend_cmd = amend_plan_command(root, rel)
+    except Exception:
+        amend_cmd = "--amend-plan"
     if stale and fresh.get("superseded_by"):
-        return ("re-measure in a new E record, or plan this file in a "
-                "current record (--amend-plan)")
-    return ("re-measure it, add a `- **Re-Measured-By:**` line, or plan "
-            "this file in a current record (--amend-plan)")
+        return ("re-measure in a new E record, or add this file to a "
+                f"current record's plan: {amend_cmd}")
+    return ("re-measure it, add a `- **Re-Measured-By:**` line, or add "
+            f"this file to a current record's plan: {amend_cmd}")
 
 def _record_freshness(root: str, rec_path: str) -> dict | None:
     """Derived freshness of an APPROVED record (E-053), or None when unavailable.
@@ -1128,11 +1135,14 @@ def _freshness_chain_row(root: str, blocked_action: str) -> dict:
         if unknown_blocks:
             parts.append(f"{len(unknown)} unverifiable approval(s): "
                          + counted_list(unknown, 3, noun="approval"))
+        from .utils import plugin_board_cmd
+        retire_cmd = plugin_board_cmd(
+            root, "handoff-retire", "--retire", "<key>", "--reason", "<why>")
         return {"decision": "deny",
                 "reason": (f"{blocked_action}: freshness denies — "
                            + "; ".join(parts)
                            + ". Re-measure in a new E record, or retire the "
-                             "old one (blackboard.py handoff-retire) so the "
+                             f"old one ({retire_cmd}) so the "
                              "claim stops unlocking code."
                            + (f" Scan: {scan_note}." if scan_note else ""))}
     shown = counted_list(stale + unknown, 3, noun="approval")
@@ -1426,7 +1436,8 @@ def guard(json_in: dict) -> dict:
                 if not quiet:
                     _soft_warnings.append(
                         f"{rel}: {fresh['record']} is {fresh['verdict']} — "
-                        f"{fresh['reason']}; {_freshness_advice(fresh)}.")
+                        f"{fresh['reason']}; "
+                        f"{_freshness_advice(fresh, root, rel)}.")
             continue
         if not approved:
             from .utils import plugin_project_cmd

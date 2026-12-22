@@ -1043,6 +1043,51 @@ def plugin_project_cmd(script: str, project_root: str, *args: str) -> str:
     return plugin_script_cmd(script, *args, "--project-root", str(project_root))
 
 
+def current_plan_record(project_root: str, target_rel: str = "") -> str:
+    """The record an --amend-plan remedy should target (E-445).
+
+    Prefer the open record whose plan already covers ``target_rel``, else the
+    first open plan in the diagnosed project, else the conventional absolute
+    placeholder. Decided records are skipped: an amendment on them is refused.
+    Fail-open: a read error still produces the runnable placeholder path.
+    """
+    base = pathlib.Path(project_root) if project_root else pathlib.Path(".")
+    recs_dir = base / "docs" / "experiments"
+    try:
+        from . import plan as plan_mod
+        if target_rel:
+            found = plan_mod.active_plan_for(
+                target_rel, str(recs_dir), require_open=True)
+            if found:
+                return str(found)
+        if project_root:
+            rows = plan_mod.open_plans(str(recs_dir), str(base))
+            if rows:
+                return str(rows[0]["path"])
+    except Exception:
+        pass
+    return str(recs_dir / "E-XXX.md")
+
+
+def amend_plan_command(project_root: str = "", target_rel: str = "") -> str:
+    """Runnable, root-anchored --amend-plan remedy for the diagnosed project (E-445).
+
+    The record is the project's open plan when one exists, otherwise the
+    absolute E-XXX placeholder under the diagnosed root; the target file and
+    --project-root are filled so the printed command runs from any cwd.
+    """
+    record = (current_plan_record(project_root, target_rel) if project_root
+              else "<project>/docs/experiments/E-XXX.md")
+    files = target_rel or "<file>"
+    if project_root:
+        return plugin_project_cmd(
+            "skills/research-experiment/scripts/run_experiment.py", project_root,
+            "--amend-plan", record, "--files", files, "--reason", '"<why>"')
+    return plugin_script_cmd(
+        "skills/research-experiment/scripts/run_experiment.py",
+        "--amend-plan", record, "--files", files, "--reason", '"<why>"')
+
+
 def repo_root(json_in: dict) -> str:
     """Get repository root from environment variables.
 

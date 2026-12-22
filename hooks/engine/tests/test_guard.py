@@ -264,9 +264,12 @@ def test_emitted_remedies_are_plugin_rooted():
                                                  body[0].end_lineno + 1))
         # Constants the tree proves are NOT emitted text: the script argument
         # handed TO the plugin-cmd helpers (guard's _plugin_script_cmd, the
-        # utils plugin_script_cmd they wrap), and Path-division operands
-        # (`gate_scripts / "run_experiment.py"` — a filesystem probe).
-        _HELPERS = {"_plugin_script_cmd", "plugin_script_cmd"}
+        # utils plugin_script_cmd they wrap, and the shared root-carrying
+        # plugin_project_cmd/_project_cmd helpers routed through them), and
+        # Path-division operands (`gate_scripts / "run_experiment.py"` — a
+        # filesystem probe).
+        _HELPERS = {"_plugin_script_cmd", "plugin_script_cmd",
+                    "plugin_project_cmd", "_project_cmd"}
         allowed = set()
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call)

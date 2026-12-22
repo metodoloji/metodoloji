@@ -88,6 +88,8 @@ def find_approved(target: str, recs_dir: str | None = None,
                     blocks = fr.blocks(fresh["verdict"])
                 except Exception:
                     blocks = False
+                from .utils import amend_plan_command
+                amend_cmd = amend_plan_command(root, target_rel)
                 if (fresh["verdict"] == fr.STALE
                         and fresh.get("superseded_by")):
                     # E-210: a supersede carries no changed paths, so the
@@ -98,8 +100,8 @@ def find_approved(target: str, recs_dir: str | None = None,
                         f"record {rec} is APPROVED and scope-matched, "
                         f"but a later record supersedes it: {fresh['reason']}. "
                         f"Its decision is no longer operative — re-measure in a "
-                        f"new E record, or declare this file in the current "
-                        f"record's plan (--amend-plan). "
+                        f"new E record, or add this file to a current record's "
+                        f"plan: {amend_cmd}. "
                         f"[hooks] freshness = deny blocks stale; "
                         f"[freshness] unknown_policy = deny blocks unverifiable.")
                 else:
@@ -124,8 +126,8 @@ def find_approved(target: str, recs_dir: str | None = None,
                         f"{trouble}"
                         f"Re-measure in a new E record (add a plain "
                         f"`- **Re-Measured-By:** E-NNN (date)` line to {rec.name}), or "
-                        f"declare this file in the current record's plan "
-                        f"(--amend-plan). "
+                        f"add this file to a current record's plan: "
+                        f"{amend_cmd}. "
                         f"[hooks] freshness = deny blocks stale; "
                         f"[freshness] unknown_policy = deny blocks unverifiable.")
                 if blocks:
