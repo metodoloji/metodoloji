@@ -343,8 +343,9 @@ def _validate_story_experiment_refs(content: str, root: str = "") -> tuple[bool,
             ), []
         rc, _ = verify_record(str(exp_file))
         if rc != 0:
-            verify_command = _plugin_script_cmd(
-                'skills/research-experiment/scripts/run_experiment.py',
+            from .utils import plugin_project_cmd
+            verify_command = plugin_project_cmd(
+                'skills/research-experiment/scripts/run_experiment.py', root,
                 '--verify', '--record', str(exp_file))
             return False, (
                 f"Experiment record {exp_id} is not verified (rc={rc}). "
@@ -1428,6 +1429,9 @@ def guard(json_in: dict) -> dict:
                         f"{fresh['reason']}; {_freshness_advice(fresh)}.")
             continue
         if not approved:
+            from .utils import plugin_project_cmd
+            project_path = pathlib.Path(root)
+            placeholder_record = str(project_path / "docs" / "experiments" / "E-XXX.md")
             # Staged instrument: a bench under a matching undecided record
             # stages BEFORE approval (otherwise the first experiment under
             # code_guard=hard deadlocks: no bench → no measurement → no
@@ -1435,9 +1439,13 @@ def guard(json_in: dict) -> dict:
             if _is_instrument_path(rel):
                 staged, staged_msg = find_staged_instrument(rel, root=root)
                 if staged:
-                    measurement_command = _plugin_script_cmd(
-                        'skills/research-experiment/scripts/run_experiment.py',
-                        '--record', 'docs/experiments/E-XXX.md',
+                    staged_match = re.search(r"undecided (\S+\.md)", staged_msg)
+                    staged_record = (
+                        str(project_path / "docs" / "experiments" / staged_match.group(1))
+                        if staged_match else placeholder_record)
+                    measurement_command = plugin_project_cmd(
+                        'skills/research-experiment/scripts/run_experiment.py', root,
+                        '--record', staged_record,
                         '--run', '<cmd>')
                     _soft_warnings.append(
                         f"{rel}: {staged_msg} — instrument staging only; the "
@@ -1452,9 +1460,9 @@ def guard(json_in: dict) -> dict:
                         f"{rel}: {smsg} — this write is NOT backed by a measurement; "
                         f"a QR must ratify the declaration before the story closes.")
                     continue
-            run_command = _plugin_script_cmd(
-                'skills/research-experiment/scripts/run_experiment.py',
-                '--record', 'docs/experiments/E-XXX.md', '--run', '<cmd>')
+            run_command = plugin_project_cmd(
+                'skills/research-experiment/scripts/run_experiment.py', root,
+                '--record', placeholder_record, '--run', '<cmd>')
             msg = (f"No approved experiment record for {rel}: {detail}. "
                    f"Create a hypothesis, measure, and get approval with "
                    f"{run_command}")
@@ -1474,9 +1482,9 @@ def guard(json_in: dict) -> dict:
             # the operation's plan can absorb the file WITHOUT re-measurement
             # (mechanically chained, HMAC-signed). Replaces the retry loop the
             # old static deny text fed (_prior_attempts history).
-            amend_command = _plugin_script_cmd(
-                'skills/research-experiment/scripts/run_experiment.py',
-                '--amend-plan', 'docs/experiments/E-XXX.md',
+            amend_command = plugin_project_cmd(
+                'skills/research-experiment/scripts/run_experiment.py', root,
+                '--amend-plan', placeholder_record,
                 '--files', rel, '--reason', '"<why>"')
             msg += (f" Plan path (E-065): if '{rel}' belongs to this operation's "
                     f"declared plan, add it without re-measuring: "
@@ -1485,9 +1493,9 @@ def guard(json_in: dict) -> dict:
             try:
                 tries = _prior_attempts(root, rel)
                 if tries >= 3:
-                    next_command = _plugin_script_cmd(
-                        'skills/research-experiment/scripts/run_experiment.py',
-                        '--record', '<rec>', '--run', '<cmd>')
+                    next_command = plugin_project_cmd(
+                        'skills/research-experiment/scripts/run_experiment.py', root,
+                        '--record', placeholder_record, '--run', '<cmd>')
                     msg += (f" This is attempt #{tries + 1} on the same target — retrying "
                             f"the write cannot succeed. Next: create docs/experiments/E-XXX.md "
                             f"from docs/experiments/_template.md with this target in Code Scope, "

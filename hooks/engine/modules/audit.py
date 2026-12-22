@@ -674,7 +674,7 @@ def session_start(json_in: dict) -> dict:
     can inject it.
     """
     from .utils import (repo_root, plugin_board_cmd as _board_cmd,
-                        plugin_script_cmd as _plugin_cmd)
+                        plugin_project_cmd as _project_cmd)
     root = repo_root(json_in)
     try:
         from .stop import record_session_start
@@ -722,12 +722,14 @@ def session_start(json_in: dict) -> dict:
     # silent when nothing is pending or the records dir is absent. Fail-open.
     try:
         from . import plan as _plan
-        opens = _plan.open_plans_text(
-            str(pathlib.Path(root) / "docs" / "experiments"), root)
+        records_dir = str(pathlib.Path(root) / "docs" / "experiments")
+        opens = _plan.open_plans_text(records_dir, root)
         if opens:
+            rows = _plan.open_plans(records_dir, root)
+            target = rows[0]["path"] if rows else "<rec>"
             context += (f" Plan progress (GRP): {opens} — extend an operation's "
                         f"plan with "
-                        f"{_plugin_cmd('skills/research-experiment/scripts/run_experiment.py', '--amend-plan')}.")
+                        f"{_project_cmd('skills/research-experiment/scripts/run_experiment.py', root, '--amend-plan', target, '--files', '<file>', '--reason', '\"<why>\"')}.")
     except Exception:
         pass
     # Both peeks below are read-only (never consume, never mutate) and

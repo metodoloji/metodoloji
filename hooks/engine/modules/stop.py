@@ -296,12 +296,13 @@ def _plan_progress_note(root: str, writes: list[str]) -> str:
             parts.append(line)
     if not parts:
         return ""
-    from .utils import plugin_script_cmd
+    from .utils import plugin_project_cmd
+    record = seen[0] if seen else "<rec>"
     return ("plan progress (GRP): " + "; ".join(parts)
             + " — extend an operation's plan with "
-            + plugin_script_cmd(
-                'skills/research-experiment/scripts/run_experiment.py',
-                '--amend-plan', '<rec>', '--files', '<file>',
+            + plugin_project_cmd(
+                'skills/research-experiment/scripts/run_experiment.py', root,
+                '--amend-plan', str(record), '--files', '<file>',
                 '--reason', '\"<why>\"') + ".")
 
 
