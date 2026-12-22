@@ -255,25 +255,71 @@ def _live_index(entries: list[dict]) -> dict[str, str]:
     return index
 
 
+def _free_slug(entries: list[dict], slug: str) -> str:
+    """A slug no registered entry owns, as slug, name, or alias (E-460)."""
+    keys = set(_live_index(entries))
+    base = slug or "external-context"
+    candidate = base
+    suffix = 2
+    while fold(candidate).strip() in keys:
+        candidate = f"{base}-{suffix}"
+        suffix += 1
+    return candidate
+
+
+def _source_owner(entries: list[dict], root: Path, canonical: str) -> str:
+    """The slug that already registers this source, or '' (E-460)."""
+    wanted = source_key(canonical, root)
+    for entry in entries:
+        rows = source_rows(parse_sections(entry["text"]).get("Sources inspected", ""))
+        for row in rows:
+            cells = table_cells(row)
+            if len(cells) >= 1 and source_key(cells[0], root) == wanted:
+                return entry["slug"]
+    return ""
+
+
+def _prepare_remedy(root: Path, canonical: str, name: str, slug: str) -> str:
+    return _self_command(root, "prepare", "--source", canonical,
+                         "--name", name, "--slug", slug)
+
+
 def _collision(root: Path, slug: str, name: str, canonical: str) -> None:
     registry = registry_root(root, create=True)
     entries = _entries(registry)
     aliases = _alias_index(entries)
+    # E-460: every collision refusal names the runnable command that clears it
+    # — refresh on the owning entry, or prepare with a free slug — because the
+    # pre-fix wording said only `update that entry`, `choose --slug`, or
+    # `refresh` with no script path and no project root.
+    source_owner = _source_owner(entries, root, canonical)
+    if source_owner:
+        raise ContextError(
+            f"this source is already registered under "
+            f"{REGISTRY_REL}/{source_owner}/context.md; update it with "
+            f"`{_self_command(root, 'refresh', '--slug', source_owner)}` "
+            "instead of creating a second entry")
+    free = _free_slug(entries, slug)
+    prepare_cmd = _prepare_remedy(root, canonical, name, free)
     key = fold(name).strip()
     owner = aliases.get(key)
     if owner and owner != slug:
         raise ContextError(
             f"'{name}' (or one of its aliases) is already registered as "
-            f"{REGISTRY_REL}/{owner}/context.md; update that entry instead of "
-            "creating a duplicate")
+            f"{REGISTRY_REL}/{owner}/context.md; update that entry with "
+            f"`{_self_command(root, 'refresh', '--slug', owner)}` instead of "
+            "creating a duplicate, or prepare a distinct entry with "
+            f"`{prepare_cmd}`")
     for entry in entries:
         if fold(entry["slug"]) == fold(slug):
             raise ContextError(
                 f"slug '{slug}' is already registered as "
-                f"{_rel(root, entry['entry'])}; choose --slug for a distinct entry")
+                f"{_rel(root, entry['entry'])}; prepare a distinct entry with "
+                f"`{prepare_cmd}`")
         if entry["slug"].casefold() == slug.casefold():
             raise ContextError(
-                f"slug '{slug}' differs only by case from '{entry['slug']}'")
+                f"slug '{slug}' differs only by case from '{entry['slug']}'; "
+                f"prepare a distinct entry with `{prepare_cmd}`")
     # A `Superseded by` pointer may name a slug or a display name/alias. Two
     # spaces share one key, but `_live_index` indexes slugs first, so a slug
     # that spells another entry's name/alias silently steals every pointer to
@@ -283,18 +329,8 @@ def _collision(root: Path, slug: str, name: str, canonical: str) -> None:
     if owner and owner != slug:
         raise ContextError(
             f"slug '{slug}' is already the display name or an alias of "
-            f"{REGISTRY_REL}/{owner}/context.md; choose a slug outside the "
-            "pointer names of other entries")
-    wanted = source_key(canonical, root)
-    for entry in entries:
-        rows = source_rows(parse_sections(entry["text"]).get("Sources inspected", ""))
-        for row in rows:
-            cells = table_cells(row)
-            if len(cells) >= 1 and source_key(cells[0], root) == wanted:
-                raise ContextError(
-                    f"this source is already registered under "
-                    f"{REGISTRY_REL}/{entry['slug']}/context.md; update it with "
-                    "refresh instead of creating a second entry")
+            f"{REGISTRY_REL}/{owner}/context.md; prepare a distinct entry with "
+            f"`{prepare_cmd}`")
 
 
 def _entry_report_text(root: Path, text: str,
@@ -698,7 +734,9 @@ def prepare(project_root: str | Path, source: str, name: str = "",
     chosen_name = " ".join(raw_name.split()) if raw_name else derive_name(
         canonical, kind, identity).strip()
     if not chosen_name or chosen_name.isdigit():
-        raise ContextError("cannot derive a name from the source; pass --name")
+        raise ContextError(
+            "cannot derive a name from the source; supply one with "
+            f"`{_self_command(root, 'prepare', '--source', canonical, '--name', '<display name>')}`")
     chosen_slug = slugify(slug or chosen_name)
     if "<Technology or Project>" not in template:
         raise ContextError("the template has no '<Technology or Project>' heading placeholder")
@@ -729,8 +767,10 @@ def prepare(project_root: str | Path, source: str, name: str = "",
         require_inside_target(entry, registry, _rel(root, entry))
         if entry.exists():
             raise ContextError(
-                f"entry already exists: {_rel(root, entry)} — update it instead of "
-                "creating a second folder (choose --slug for a distinct entry)")
+                f"entry already exists: {_rel(root, entry)} — update it with "
+                f"`{_self_command(root, 'refresh', '--slug', chosen_slug)}` or "
+                "create a distinct entry with "
+                f"`{_prepare_remedy(root, canonical, chosen_name, _free_slug(entries, chosen_slug))}`")
         atomic_write_text(entry, text)
     return {
         "ok": True, "action": "prepare", "slug": chosen_slug, "name": chosen_name,
@@ -819,20 +859,31 @@ def refresh(project_root: str | Path, slug: str, today: str | None = None) -> di
         previous_status = fields.get("status", "")
         if previous_status.casefold() == "draft":
             raise ContextError(
-                f"{_rel(root, entry)} is still a draft; complete and finalize it "
-                "instead of refreshing it")
+                f"{_rel(root, entry)} is still a draft; complete and finalize "
+                "it with "
+                f"`{_self_command(root, 'finalize', '--slug', slug)}` instead "
+                "of refreshing it")
         if previous_status.casefold() == "superseded":
             replacement = fields.get("superseded by", "").strip()
             where = f" (superseded by {replacement})" if replacement else ""
+            owner = (_live_index(_entries(registry)).get(_pointer_key(replacement))
+                     if replacement else None)
+            action = (f"`{_self_command(root, 'refresh', '--slug', owner)}`"
+                      if owner else
+                      f"`{_self_command(root, 'check')}`")
             raise ContextError(
                 f"{_rel(root, entry)} is superseded{where}; revalidate the "
-                "replacement instead of reviving this entry")
+                f"replacement instead of reviving this entry: {action}")
         if previous_status.casefold() == "revalidating":
             started = fields.get("revalidation started on", "").strip()
             since = f" since {started}" if started else ""
             raise ContextError(
                 f"{_rel(root, entry)} is already being revalidated{since}; "
-                "finalize or discard it instead of restarting the pass")
+                "finalize it with "
+                f"`{_self_command(root, 'finalize', '--slug', slug)}` or "
+                "discard it with "
+                f"`{_self_command(root, 'discard', '--slug', slug, '--force')}` "
+                "instead of restarting the pass")
         text = _set_field(text, "Status", "revalidating")
         text = _set_field(text, "Revalidation started on", day)
         atomic_write_text(entry, text)
