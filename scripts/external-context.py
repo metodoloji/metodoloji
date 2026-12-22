@@ -108,6 +108,24 @@ EMPTY_REGISTRY = "No external contexts registered yet."
 # Template and metadata helpers
 # --------------------------------------------------------------------------
 
+def _skeleton_install_command(project_root: str | Path) -> str:
+    """Runnable init command for a missing external-context skeleton (E-462).
+
+    `check` and the template lookup told the operator to `run
+    /metodoloji:init` or said only `registry is missing`, naming neither the
+    executable half of init nor the diagnosed project root. Anchor the
+    skeleton installer at the plugin tree and carry the resolved root so the
+    printed command works from any cwd.
+    """
+    root = Path(project_root).resolve()
+    script = (Path(__file__).resolve().parents[1]
+              / "hooks" / "scripts" / "skeleton.py")
+    return " ".join([
+        "python3", shlex.quote(str(script)),
+        "--install", "--project-root", shlex.quote(str(root)),
+    ])
+
+
 def _template(root: Path) -> tuple[Path, str]:
     project = root / PROJECT_TEMPLATE_REL
     if project.is_file():
@@ -116,8 +134,9 @@ def _template(root: Path) -> tuple[Path, str]:
     if plugin.is_file():
         return plugin, read_text(plugin)
     raise ContextError(
-        "no external-context template found: run /metodoloji:init (expected "
-        f"{PROJECT_TEMPLATE_REL} or {PLUGIN_TEMPLATE_REL})")
+        "no external-context template found (expected "
+        f"{PROJECT_TEMPLATE_REL} or {PLUGIN_TEMPLATE_REL}); install the record "
+        f"skeleton with `{_skeleton_install_command(root)}`")
 
 
 def _placeholders(template: str) -> set[str]:
@@ -1063,8 +1082,10 @@ def check(project_root: str | Path, strict: bool = False,
     registry_path = root / REGISTRY_REL
     if not registry_path.exists() and not registry_path.is_symlink():
         return {"ok": False, "action": "check", "registry": "missing",
-                "entries": 0, "findings": [], "warnings": [], "index_findings": [
-                    f"registry is missing: {REGISTRY_REL}"]}
+                "entries": 0, "findings": [], "warnings": [],
+                "index_findings": [
+                    f"registry is missing: {REGISTRY_REL}; install the record "
+                    f"skeleton with `{_skeleton_install_command(root)}`"]}
     try:
         registry = registry_root(root)
     except ContextError as exc:
@@ -1191,7 +1212,9 @@ def check(project_root: str | Path, strict: bool = False,
     index = registry / "README.md"
     index_findings: list[str] = []
     if not index.is_file():
-        index_findings.append("registry README is missing")
+        index_findings.append(
+            "registry README is missing; run "
+            f"`{_self_command(root, 'rebuild-index')}` to seed it")
     else:
         index_text = read_text(index)
         listed = re.sub(r"<!--.*?-->", "", index_text, flags=re.DOTALL)
@@ -1200,8 +1223,12 @@ def check(project_root: str | Path, strict: bool = False,
         missing = sorted(slugs - linked)
         dead = sorted(linked - slugs)
         if missing:
-            index_findings.append(f"entries missing from the index: {missing}")
+            index_findings.append(
+                f"entries missing from the index: {missing}; run "
+                f"`{_self_command(root, 'rebuild-index')}` to regenerate it")
         if dead:
+            # A dead link outside the generated block is not removed by a
+            # rebuild, so no command here claims to repair it.
             index_findings.append(f"index links with no entry: {dead}")
         by_slug = {entry["slug"]: entry for entry in entries}
         for slug in sorted(slugs & linked):
