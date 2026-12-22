@@ -298,7 +298,8 @@ def _collision(root: Path, slug: str, name: str, canonical: str) -> None:
 
 
 def _entry_report_text(root: Path, text: str,
-                       today: date | None = None) -> list[dict]:
+                       today: date | None = None,
+                       slug: str = "") -> list[dict]:
     """Structured findings for one entry's text: error or warning (F-18).
 
     Validation is separated from the file read so `finalize` can validate a
@@ -311,6 +312,7 @@ def _entry_report_text(root: Path, text: str,
     def add(severity: str, message: str) -> None:
         findings.append({"severity": severity, "message": message})
 
+    entry_slug = slug or "<slug>"
     _, template = _template(root)
     placeholders = _placeholders(template)
     fields = parse_fields(text)
@@ -331,8 +333,9 @@ def _entry_report_text(root: Path, text: str,
 
     schema = fields.get("schema", "")
     if schema and schema.strip() != str(SCHEMA_VERSION):
-        add("error", f"Schema must be {SCHEMA_VERSION}; run `migrate` for "
-                     f"schema {schema.strip()} entries")
+        add("error", f"Schema must be {SCHEMA_VERSION}; migrate schema "
+                     f"{schema.strip()} entries with "
+                     f"`{_self_command(root, 'migrate')}`")
     status = fields.get("status", "").casefold()
     if status and status not in STATUSES:
         add("error", "Status must be one of: " + ", ".join(STATUSES))
@@ -342,7 +345,10 @@ def _entry_report_text(root: Path, text: str,
         add("warning", "revalidation is in progress; the last reviewed analysis "
                        "is still readable but is not current evidence")
     if status == "stale":
-        add("warning", "entry is explicitly marked stale; refresh and finalize it")
+        add("warning", "entry is explicitly marked stale; revalidate it with "
+                       f"`{_self_command(root, 'refresh', '--slug', entry_slug)}`, "
+                       "then finalize with "
+                       f"`{_self_command(root, 'finalize', '--slug', entry_slug)}`")
     if status == "superseded":
         if not fields.get("superseded by", "").strip():
             add("error", "Status is 'superseded' but 'Superseded by' is empty")
@@ -363,7 +369,9 @@ def _entry_report_text(root: Path, text: str,
     if status == "reviewed" and not fields.get("last reviewed on", "").strip():
         add("error", "reviewed entry has no 'Last reviewed on' date")
     if status == "reviewed" and fields.get("last reviewed on", "").casefold() == "pending":
-        add("error", "reviewed entry still has 'Last reviewed on: pending'; run finalize")
+        add("error", "reviewed entry still has 'Last reviewed on: pending'; "
+                     "finalize it with "
+                     f"`{_self_command(root, 'finalize', '--slug', entry_slug)}`")
     if analyzed and revalidate and revalidate < analyzed:
         add("error", "Revalidate after is earlier than Analyzed on")
     if revalidate and revalidate < (today or date.today()) and status == "reviewed":
@@ -490,7 +498,7 @@ def _entry_report(root: Path, entry: Path,
     except ContextError as exc:
         add("error", str(exc))
         return findings
-    return _entry_report_text(root, text, today)
+    return _entry_report_text(root, text, today, slug=entry.parent.name)
 
 
 def validate(project_root: str | Path, entry: str | Path) -> list[str]:
@@ -760,7 +768,7 @@ def finalize(project_root: str | Path, slug: str, today: str | None = None) -> d
                 reviewer = "unrecorded"
             candidate = _append_revision(
                 candidate, day, fields.get("analyzed version/ref", ""), reviewer)
-        report = _entry_report_text(root, candidate, day_date)
+        report = _entry_report_text(root, candidate, day_date, slug=slug)
         errors = [finding["message"] for finding in report
                   if finding["severity"] == "error"]
         warnings = [finding["message"] for finding in report
