@@ -34,6 +34,13 @@ _SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 _PLUGIN_ROOT = _SCRIPTS_DIR.parent.parent
 
 
+def _board_cmd(project_root, *args: str) -> str:
+    """Runnable plugin-anchored blackboard command for orient next steps (E-435)."""
+    tail = " ".join(str(a) for a in args)
+    return (f"python3 {_PLUGIN_ROOT}/hooks/scripts/blackboard.py {tail} "
+            f"--project-root {project_root}")
+
+
 def _load(name: str, path: pathlib.Path):
     """Load a sibling script by path (the repo's own import convention)."""
     spec = importlib.util.spec_from_file_location(name, path)
@@ -823,14 +830,13 @@ def build(project_root: pathlib.Path) -> dict:
         next_steps.append(
             f"board focus says '{board['focus'].get('status')}' while "
             f"'{board['hot']}' is hot — the run is live; write "
-            f"`blackboard.py write --key status --value in-progress`")
+            f"`{_board_cmd(project_root, 'write', '--key', 'status', '--value', 'in-progress', '--type', 'state')}`")
     if board.get("hot_dangling"):
         next_steps.append(
             f"board hot run '{board['hot']}' names no record file — the run "
             f"was reset or its record deleted while the board kept the "
             f"claim. Either re-create the record or clear the stale focus: "
-            f"`python3 {_PLUGIN_ROOT}/hooks/scripts/blackboard.py hot --clear "
-            f"--project-root {project_root}`")
+            f"`{_board_cmd(project_root, 'hot', '--clear')}`")
     for sv in board.get("verdict_stale") or []:
         # A gate verdict is a snapshot verdict, not a permanent one: name the
         # superseding artifact and the re-run so no session (and no help turn)
