@@ -475,7 +475,8 @@ def _print_status(state: dict) -> None:
         print(f"  [ERROR] {problem}")
     if not state["installed"]:
         print("  → install once: python3 "
-              f"{state['plugin_root']}/hooks/scripts/skeleton.py --install")
+              f"{state['plugin_root']}/hooks/scripts/skeleton.py --install "
+              f"--project-root {state['project_root']}")
 
 
 def main() -> int:
