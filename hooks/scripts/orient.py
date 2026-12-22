@@ -825,7 +825,9 @@ def build(project_root: pathlib.Path) -> dict:
             f"record skeleton not installed — run: python3 {_PLUGIN_ROOT}/hooks/"
             f"scripts/skeleton.py --install --project-root {project_root}")
     for problem in skeleton_state["problems"]:
-        next_steps.append(f"skeleton/marker drift: {problem}")
+        next_steps.append(
+            f"skeleton/marker drift: {problem} — repair: "
+            f"{_skeleton.install_command(project_root)}")
     if board.get("status_stale"):
         next_steps.append(
             f"board focus says '{board['focus'].get('status')}' while "

@@ -320,7 +320,7 @@ def status(project_root: pathlib.Path) -> dict:
     if unreadable:
         problems.append(
             ".metodoloji/initialized is unreadable (not valid UTF-8) — "
-            "re-run skeleton.py --install to repair it")
+            "re-run the install to repair it")
     if skeleton and not marker and not unreadable:
         problems.append("skeleton installed but .metodoloji/initialized is missing")
     if marker and not skeleton:
@@ -333,7 +333,7 @@ def status(project_root: pathlib.Path) -> dict:
             missing.append("templates: " + ", ".join(missing_templates))
         problems.append(
             "record skeleton is incomplete — " + "; ".join(missing) +
-            "; repair safely with skeleton.py --install (existing files are preserved)")
+            "; repair safely with the install (existing files are preserved)")
     if absent_sources:
         problems.append("plugin ships no templates/: " + ", ".join(absent_sources))
     return {
@@ -458,6 +458,19 @@ def _ensure_gitignore(project_root: pathlib.Path) -> bool:
     return True
 
 
+def install_command(project_root) -> str:
+    """Runnable anchored repair command for the diagnosed project (E-446).
+
+    The drift and incomplete-skeleton remedies appear on orient and the CLI
+    itself; both must carry the plugin anchor and the project root so pasting
+    the command from another cwd still repairs the diagnosed project.
+    """
+    root = plugin_root()
+    resolved = pathlib.Path(project_root).resolve()
+    return (f"python3 {root}/hooks/scripts/skeleton.py --install "
+            f"--project-root {resolved}")
+
+
 def _print_status(state: dict) -> None:
     print(f"record skeleton: {'installed' if state['installed'] else 'NOT installed'}")
     print(f"  project_root: {state['project_root']}")
@@ -477,6 +490,8 @@ def _print_status(state: dict) -> None:
         print("  → install once: python3 "
               f"{state['plugin_root']}/hooks/scripts/skeleton.py --install "
               f"--project-root {state['project_root']}")
+    elif state["problems"]:
+        print("  → repair: " + install_command(state["project_root"]))
 
 
 def main() -> int:
