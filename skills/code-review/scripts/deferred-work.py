@@ -55,6 +55,28 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "hooks" / "
 
 from modules import state  # noqa: E402  (the single parser every surface reads)
 
+_SELF = pathlib.Path(__file__).resolve()
+_SKELETON = _SELF.parents[3] / "hooks" / "scripts" / "skeleton.py"
+
+
+def _rooted(root: pathlib.Path, *args: str) -> str:
+    """Runnable command for this CLI anchored at the plugin and project (E-450).
+
+    The bare flags this CLI printed (`--migrate --write`, `--check`, `--add`,
+    `--close`) were not runnable outside a session that already knew the
+    script path and cwd. Every remedy now carries the absolute script path and
+    the diagnosed --project-root.
+    """
+    return " ".join(["python3", str(_SELF), *args,
+                     "--project-root", str(pathlib.Path(root).resolve())])
+
+
+def _skeleton_install(root: pathlib.Path) -> str:
+    """Runnable skeleton install that materializes a missing ledger template."""
+    return " ".join(["python3", str(_SKELETON), "--install",
+                     "--project-root", str(pathlib.Path(root).resolve())])
+
+
 _LEGACY_HEADING = re.compile(r"^##\s+Deferred from:\s*(.+?)\s*$")
 _MIGRATED_HEADING = re.compile(r"^##\s+Migrated from:\s*(.+?)\s*$")
 # A legacy section ends at the next heading through H3: canonical DW
@@ -206,8 +228,9 @@ def check(project_root: pathlib.Path, as_json: bool) -> int:
                         "entries are never renumbered, so two findings share an id")
     warnings: list[str] = []
     if info["legacy_items"]:
-        warnings.append(f"{info['legacy_items']} un-migrated legacy item(s) — "
-                        "run `--migrate --write`")
+        warnings.append(
+            f"{info['legacy_items']} un-migrated legacy item(s) — migrate with "
+            f"`{_rooted(project_root, '--migrate', '--write')}`")
     # Severity orders triage over the OPEN entries; reporting it is what makes
     # the count a signal instead of a stored number. The ids are named because
     # a count alone cannot be acted on (E-204's rule, one surface over).
@@ -257,7 +280,7 @@ def migrate(project_root: pathlib.Path, write: bool) -> int:
         for line in new_text.splitlines()[:40]:
             print(f"  | {line}")
         print("  | ...")
-        print("  pass --write to apply")
+        print(f"  apply with `{_rooted(project_root, '--migrate', '--write')}`")
         return 0
     path.write_text(new_text, encoding="utf-8")
     after = state.deferred_work_inventory(project_root)
@@ -265,7 +288,8 @@ def migrate(project_root: pathlib.Path, write: bool) -> int:
     print(f"     before: {before['total']} entries / {before['legacy_items']} legacy"
           f" · after: {after['total']} entries / {after['legacy_items']} legacy")
     if after["legacy_items"] or after["malformed"] or after["duplicate_seq"]:
-        print("[WARN] the ledger still reports problems — run --check")
+        print("[WARN] the ledger still reports problems — check with "
+              f"`{_rooted(project_root, '--check')}`")
         return 1
     return 0
 
@@ -278,8 +302,8 @@ def add(project_root: pathlib.Path, title: str, origin: str, location: str,
         severity: str | None, reason: str) -> int:
     path = state.deferred_work_path(project_root)
     if path is None:
-        print("[ERROR] no ledger — run init, or create "
-              "docs/development/native/deferred-work.md from the template")
+        print("[ERROR] no ledger — install the skeleton with "
+              f"`{_skeleton_install(project_root)}`")
         return 1
     text = path.read_text(encoding="utf-8")
 
@@ -346,8 +370,8 @@ def close(project_root: pathlib.Path, seq: int, resolution: str,
     """
     path = state.deferred_work_path(project_root)
     if path is None:
-        print("[ERROR] no ledger — run init, or create "
-              "docs/development/native/deferred-work.md from the template")
+        print("[ERROR] no ledger — install the skeleton with "
+              f"`{_skeleton_install(project_root)}`")
         return 1
     text = path.read_text(encoding="utf-8")
     span = _entry_span(text, seq)
@@ -360,7 +384,8 @@ def close(project_root: pathlib.Path, seq: int, resolution: str,
     resolution = " ".join(str(resolution or "").split())
     if not resolution:
         print("[ERROR] --close needs --resolution: a close without a stated "
-              "outcome cannot be told apart from a dropped entry")
+              "outcome cannot be told apart from a dropped entry — e.g. "
+              f"`{_rooted(project_root, '--close', '--id', f'DW-{seq}', '--resolution', '"<outcome>"')}`")
         return 1
     decision = " ".join(str(decision or "").split())
     if decision.lower().startswith("keep-open"):
@@ -368,7 +393,9 @@ def close(project_root: pathlib.Path, seq: int, resolution: str,
         # it next to `status: done` would produce a line that contradicts the
         # status it annotates — the exact "record disagrees with itself" shape.
         print("[ERROR] --decision keep-open contradicts --close: a keep-open "
-              "decision leaves the entry open, so record it without closing")
+              "decision leaves the entry open, so record it without closing; "
+              "to close it anyway omit --decision and run "
+              f"`{_rooted(project_root, '--close', '--id', f'DW-{seq}', '--resolution', '"<outcome>"')}`")
         return 1
 
     status = re.search(r"^status:[ \t]*(\S+)[^\n]*$", block, re.MULTILINE)
@@ -396,8 +423,8 @@ def close(project_root: pathlib.Path, seq: int, resolution: str,
             print(f"[OK] DW-{seq} is already closed with this resolution — no change")
             return 0
         print(f"[ERROR] DW-{seq} is already closed ({status.group(0).strip()}); "
-              "a regression is a new entry (`--add` with a `seen-again` note), "
-              "not a rewind")
+              "a regression is a new entry, not a rewind — append one with "
+              f"`{_rooted(project_root, '--add', '--title', '"<title>"', '--origin', '"<origin>"')}`")
         return 1
 
     new_status = f"status: done {date}"
@@ -453,7 +480,9 @@ def main(argv: list[str] | None = None) -> int:
         return migrate(root, args.write)
     if args.close:
         if not args.id:
-            print("[ERROR] --close needs --id DW-<n>", file=sys.stderr)
+            print("[ERROR] --close needs --id DW-<n> — e.g. "
+                  f"`{_rooted(root, '--close', '--id', 'DW-<n>', '--resolution', '"<outcome>"')}`",
+                  file=sys.stderr)
             return 1
         match = re.fullmatch(r"(?:DW-)?(\d+)", str(args.id).strip(), re.IGNORECASE)
         if not match:
@@ -470,7 +499,8 @@ def main(argv: list[str] | None = None) -> int:
     missing = [name for name in ("title", "origin")
                if not getattr(args, name)]
     if missing:
-        print(f"[ERROR] --add needs {', '.join('--' + m for m in missing)}",
+        print(f"[ERROR] --add needs {', '.join('--' + m for m in missing)} — e.g. "
+              f"`{_rooted(root, '--add', '--title', '"<title>"', '--origin', '"<origin>"')}`",
               file=sys.stderr)
         return 1
     return add(root, args.title, args.origin, args.location, args.severity,
