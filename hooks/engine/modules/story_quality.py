@@ -984,10 +984,11 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                 except OSError:
                     pass
             if not found_sp:
+                from .utils import sp_draft_cmd
                 issues.append(
                     f"Story references {sp_id} but no SP record found for {story_key}. "
                     f"Binding rule: {tier_label}. "
-                    f"Run sprint-planning to create SP record."
+                    f"Run: `{sp_draft_cmd(root, sp_id, [story_key])}`"
                 )
             else:
                 # NEW: Check backreference chain S→SP→IR→E (HIGH #4 / HIGH #8)
@@ -1017,9 +1018,10 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                                 ir_file_found = ir_file
                                 break
                         if not found_ir:
+                            from .utils import ir_draft_cmd
                             issues.append(
                                 f"SP {sp_id} references {ir_id} but IR record not found. "
-                                f"Create IR record before sprint planning."
+                                f"Run: `{ir_draft_cmd(root, [story_key], rid=ir_id)}`"
                             )
                         else:
                             # Check if IR references E
@@ -1038,9 +1040,11 @@ def _validate_methodology_chain(content: str, rel_path: str, root: str = "") -> 
                                     )
                     else:
                         # NEW: SP exists but does NOT reference any IR (HIGH #4 - orphaned detection)
+                        from .utils import ir_draft_cmd
                         issues.append(
                             f"SP record {sp_id} does not reference any Implementation Readiness (IR) record. "
-                            f"Stories cannot be planned without IR. Create IR record first."
+                            f"Run: `{ir_draft_cmd(root, [story_key])}` then add its IR "
+                            f"id to SP {sp_id}."
                         )
 
     # Check 4: a cited experiment must still be able to back a criterion.

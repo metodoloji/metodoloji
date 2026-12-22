@@ -1043,6 +1043,72 @@ def plugin_project_cmd(script: str, project_root: str, *args: str) -> str:
     return plugin_script_cmd(script, *args, "--project-root", str(project_root))
 
 
+def record_draft_cmd(project_root: str, kind: str, title: str, *,
+                     rid: str = "",
+                     fields: tuple[tuple[str, str], ...] = ()) -> str:
+    """Runnable `create-record.py` draft command for a missing chain record (E-463).
+
+    The chain gates used to answer a missing IR/SP/PR record with a bare skill
+    name (`Run sprint-planning...`) that named neither the generator script,
+    the diagnosed project root, nor the values the schema requires, so a caller
+    in another cwd could not act on it. Anchor the generator at the plugin
+    tree, carry the resolved project root, and quote every option value so a
+    project path or field with spaces still round-trips through the shell.
+    """
+    import shlex
+    root = pathlib.Path(project_root).resolve()
+    args = ["--kind", shlex.quote(kind)]
+    if rid:
+        args += ["--id", shlex.quote(str(rid))]
+    args += ["--title", shlex.quote(str(title))]
+    for name, value in fields:
+        args += ["--field", shlex.quote(f"{name}={value}")]
+    args += ["--project-root", shlex.quote(str(root))]
+    return plugin_script_cmd("scripts/create-record.py", *args)
+
+
+def ir_draft_cmd(project_root: str, stories: list[str], *,
+                 rid: str = "") -> str:
+    """Anchored Implementation Readiness draft command for the given stories."""
+    joined = ", ".join(stories)
+    return record_draft_cmd(
+        project_root, "ir", f"Implementation readiness for {joined}", rid=rid,
+        fields=(
+            ("Research inputs", f"approved experiments backing {joined}"),
+            ("Success criteria", f"acceptance criteria for {joined}"),
+            ("Decision", "record the Implementation Readiness verdict"),
+            ("Next step", "review the readiness evidence and set Status"),
+        ))
+
+
+def sp_draft_cmd(project_root: str, sp_id: str, stories: list[str], *,
+                 rid: str = "") -> str:
+    """Anchored Sprint Planning draft command declaring the given stories."""
+    joined = ", ".join(stories)
+    return record_draft_cmd(
+        project_root, "sp", f"Sprint planning for {joined}",
+        rid=rid or sp_id,
+        fields=(
+            ("Readiness input",
+             f"Implementation Readiness record backing {joined}"),
+            ("Sprint goal", f"complete {joined}"),
+            ("Stories", joined),
+        ))
+
+
+def pr_draft_cmd(project_root: str, stories: list[str], *,
+                 rid: str = "") -> str:
+    """Anchored Production Readiness draft command declaring the given stories."""
+    joined = ", ".join(stories)
+    return record_draft_cmd(
+        project_root, "pr", f"Production readiness for {joined}", rid=rid,
+        fields=(
+            ("Release type", "standard release"),
+            ("Version", "set the release version"),
+            ("Stories", joined),
+        ))
+
+
 def current_plan_record(project_root: str, target_rel: str = "") -> str:
     """The record an --amend-plan remedy should target (E-445).
 

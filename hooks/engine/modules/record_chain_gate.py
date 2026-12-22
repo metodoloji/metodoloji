@@ -5,9 +5,40 @@ from __future__ import annotations
 from types import ModuleType
 
 
+def _sp_draft_commands(root: str, missing: list[str], g: ModuleType) -> list[str]:
+    """Anchored SP draft commands keyed by the SP id each missing story cites.
+
+    The gate denies a story that references `SP-NNN` without a matching record;
+    a remedy that created some other id would leave the story denied. Read the
+    cited ids from the same story files the gate read, group the missing keys
+    per id, and emit one anchored generator command per cited sprint.
+    """
+    from . import utils as _utils
+    wanted = set(missing)
+    by_sp: dict[str, list[str]] = {}
+    for story_file in g._iter_story_files(root):
+        try:
+            content = g._chain_text(story_file)
+        except OSError:
+            continue
+        key = g._story_key_of(content, story_file)
+        if key not in wanted and story_file.stem not in wanted:
+            continue
+        refs = [m.group(0) for m in g._SP_REF_RE.finditer(content)]
+        for ref in refs:
+            stories = by_sp.setdefault(ref, [])
+            if key not in stories:
+                stories.append(key)
+    if not by_sp:
+        return [_utils.sp_draft_cmd(root, "", missing)]
+    return [_utils.sp_draft_cmd(root, sp_id, keys)
+            for sp_id, keys in by_sp.items()]
+
+
 def check_gate_records(root: str, blocked_action: str, *, include_pr: bool = False,
                        guard_module: ModuleType) -> dict:
     """Return a deny result for the first missing required record, if any."""
+    from . import utils as _utils
     g = guard_module
     missing_ir = g._find_done_stories_without_ir(root)
     if missing_ir:
@@ -16,7 +47,7 @@ def check_gate_records(root: str, blocked_action: str, *, include_pr: bool = Fal
             "reason": (
                 f"{blocked_action}: {len(missing_ir)} done story(s) exist but no Implementation Readiness (IR) record. "
                 f"Stories: {', '.join(missing_ir)}. "
-                "Run check-implementation-readiness to create IR record."
+                f"Create IR with: `{_utils.ir_draft_cmd(root, missing_ir)}`"
             ),
         }
 
@@ -45,12 +76,14 @@ def check_gate_records(root: str, blocked_action: str, *, include_pr: bool = Fal
 
     missing_sp = g._find_done_stories_without_sp(root)
     if missing_sp:
+        drafts = _sp_draft_commands(root, missing_sp, g)
         return {
             "decision": "deny",
             "reason": (
                 f"{blocked_action}: {len(missing_sp)} story(s) reference SP but lack Sprint Planning record. "
                 f"Stories: {', '.join(missing_sp)}. "
-                "Run sprint-planning to create SP record."
+                "Create SP with: "
+                + "; ".join(f"`{command}`" for command in drafts)
             ),
         }
 
@@ -64,7 +97,7 @@ def check_gate_records(root: str, blocked_action: str, *, include_pr: bool = Fal
                     f"Stories: {', '.join(missing_pr)}. "
                     "A PR record covers a release's stories when it DECLARES them "
                     "(`- **Stories:** S-001, S-002` or a `| Story | … |` row). "
-                    "Create PR record before deploying."
+                    f"Create PR with: `{_utils.pr_draft_cmd(root, missing_pr)}`"
                 ),
             }
 
