@@ -2064,6 +2064,27 @@ def _derive_project_root(record_path: str, explicit: str | None) -> str | None:
     return None
 
 
+def _gate_run_command(record_path: str, project_root: str | None = None) -> str:
+    """Runnable, plugin-anchored gate command for an undecided record (E-457).
+
+    `--verify` told an undecided record's reader "Run the gate with --record
+    and --run" — bare option names with no script path, no record, and no
+    project root, so a caller in another cwd had to reconstruct all three.
+    Anchor this gate's absolute path and fill in the exact record, a
+    measurement placeholder, and the derived or explicit project root.
+    """
+    resolved_record = pathlib.Path(record_path).resolve()
+    root = _derive_project_root(str(resolved_record), project_root) \
+        or str(resolved_record.parent)
+    import shlex
+    return " ".join([
+        "python3", shlex.quote(str(_SELF)),
+        "--record", shlex.quote(str(resolved_record)),
+        "--run", '"<measurement command>"',
+        "--project-root", shlex.quote(str(pathlib.Path(root).resolve())),
+    ])
+
+
 def _record_ref(project_root: str | None, record_path: str | None,
                 did: str) -> str:
     """The path a mirror note may safely name — a file that actually exists.
@@ -2258,7 +2279,8 @@ def main() -> int:
             ap.error("--verify requires --record")
         if args.strict_evidence:
             os.environ["METODOLOJI_STRICT_EVIDENCE"] = "1"
-        return verify(args.record, diagnose=True)
+        return verify(args.record, diagnose=True,
+                      project_root=args.project_root)
     if args.verify_corpus is not None:
         return verify_corpus(args.verify_corpus, args.verify_corpus_format)
     if args.reproduce:
@@ -2890,7 +2912,8 @@ def corpus_report(records_dir: str) -> int:
     return 0
 
 
-def verify(path: str, *, diagnose: bool = False) -> int:
+def verify(path: str, *, diagnose: bool = False,
+           project_root: str | None = None) -> int:
     """Return 0 if the record's APPROVED is backed by a genuine gate token, else:
     1 = FORGED / undecided / rejected, 2 = ADVISORY-BLOCK (genuine but no code),
     3 = gate key missing (cannot verify).
@@ -3141,7 +3164,8 @@ def verify(path: str, *, diagnose: bool = False) -> int:
     if "REJECTED" in decision:
         print(f"{path} — REJECTED (no code). Reason: {decision}")
         return 1
-    print(f"{path} — undecided (no Decision). Run the gate with --record and --run.")
+    print(f"{path} — undecided (no Decision). Run the gate with "
+          f"`{_gate_run_command(path, project_root)}`.")
     return 1
 
 

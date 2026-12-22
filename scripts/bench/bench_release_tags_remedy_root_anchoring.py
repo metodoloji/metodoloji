@@ -159,9 +159,8 @@ def _run(command: str, cwd) -> dict:
 
 
 def _target(root: pathlib.Path, tag: str) -> str:
-    return _git(root, "rev-parse", "-q", "--verify",
-                f"refs/tags/{tag}^{{commit}}", check=False) if False else _git_opt(
-        root, "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}")
+    return _git_opt(root, "rev-parse", "-q", "--verify",
+                    f"refs/tags/{tag}^{{commit}}")
 
 
 def _git_opt(root: pathlib.Path, *args: str) -> str:
@@ -248,7 +247,7 @@ def _probe_not_pushed_and_push(root):
     _git(repo, "tag", "v0.1.0", shas[0])
     remote = pathlib.Path(root) / "remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True,
-                   env=_ENV, capture_output=True)
+                   env=_ENV, capture_output=True, stdin=subprocess.DEVNULL)
     _git(repo, "remote", "add", "origin", str(remote))
     _git(repo, "push", "-q", "origin", "main", "refs/tags/v0.1.0")
     cwd = _cwd_of(root)
@@ -271,7 +270,7 @@ def _probe_non_default_remote(root):
     _git(repo, "tag", "v0.1.0", shas[0])
     remote = pathlib.Path(root) / "upstream.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True,
-                   env=_ENV, capture_output=True)
+                   env=_ENV, capture_output=True, stdin=subprocess.DEVNULL)
     _git(repo, "remote", "add", "upstream", str(remote))
     _git(repo, "push", "-q", "upstream", "main", "refs/tags/v0.1.0")
     cwd = _cwd_of(root)

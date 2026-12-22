@@ -65,7 +65,8 @@ def _commands(text: str) -> list[str]:
 def _target(root: pathlib.Path, tag: str) -> str:
     proc = subprocess.run(["git", "rev-parse", "-q", "--verify",
                            f"refs/tags/{tag}^{{commit}}"], cwd=root,
-                          capture_output=True, text=True, env=_ENV)
+                          capture_output=True, text=True, env=_ENV,
+                          stdin=subprocess.DEVNULL)
     return proc.stdout.strip() if proc.returncode == 0 else ""
 
 
@@ -115,7 +116,7 @@ def test_blocked_move_remedy_repoints_and_push_remedy_publishes(tmp_path):
 
     remote = tmp_path / "remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True,
-                   env=_ENV, capture_output=True)
+                   env=_ENV, capture_output=True, stdin=subprocess.DEVNULL)
     _git(repo, "remote", "add", "origin", str(remote))
     _git(repo, "push", "-q", "origin", "main", "refs/tags/v0.1.0")
     first = _run(" ".join(["python3", str(SCRIPT), "--root", str(repo),
@@ -141,7 +142,7 @@ def test_non_default_remote_and_unplaceable_stay_consistent(tmp_path):
     _git(repo, "tag", "v0.1.0", shas[0])
     remote = tmp_path / "upstream.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True,
-                   env=_ENV, capture_output=True)
+                   env=_ENV, capture_output=True, stdin=subprocess.DEVNULL)
     _git(repo, "remote", "add", "upstream", str(remote))
     _git(repo, "push", "-q", "upstream", "main", "refs/tags/v0.1.0")
     cwd = tmp_path / "elsewhere"
