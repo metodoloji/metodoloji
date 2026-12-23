@@ -49,6 +49,7 @@ import datetime as _dt
 import json
 import pathlib
 import re
+import shlex
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "hooks" / "engine"))
@@ -59,22 +60,36 @@ _SELF = pathlib.Path(__file__).resolve()
 _SKELETON = _SELF.parents[3] / "hooks" / "scripts" / "skeleton.py"
 
 
+def _quote_arg(arg: str) -> str:
+    """Shell-quote one remedy argument, keeping pre-quoted placeholders intact."""
+    text = str(arg)
+    if re.fullmatch(r'"[^"\n]*"', text):
+        return text
+    return shlex.quote(text)
+
+
 def _rooted(root: pathlib.Path, *args: str) -> str:
     """Runnable command for this CLI anchored at the plugin and project (E-450).
 
     The bare flags this CLI printed (`--migrate --write`, `--check`, `--add`,
     `--close`) were not runnable outside a session that already knew the
     script path and cwd. Every remedy now carries the absolute script path and
-    the diagnosed --project-root.
+    the diagnosed --project-root, quoted so spaced or apostrophe roots survive
+    a copy-paste from any cwd (E-476).
     """
-    return " ".join(["python3", str(_SELF), *args,
-                     "--project-root", str(pathlib.Path(root).resolve())])
+    return " ".join([
+        "python3", shlex.quote(str(_SELF)),
+        *[_quote_arg(arg) for arg in args],
+        "--project-root", shlex.quote(str(pathlib.Path(root).resolve())),
+    ])
 
 
 def _skeleton_install(root: pathlib.Path) -> str:
     """Runnable skeleton install that materializes a missing ledger template."""
-    return " ".join(["python3", str(_SKELETON), "--install",
-                     "--project-root", str(pathlib.Path(root).resolve())])
+    return " ".join([
+        "python3", shlex.quote(str(_SKELETON)), "--install",
+        "--project-root", shlex.quote(str(pathlib.Path(root).resolve())),
+    ])
 
 
 _LEGACY_HEADING = re.compile(r"^##\s+Deferred from:\s*(.+?)\s*$")

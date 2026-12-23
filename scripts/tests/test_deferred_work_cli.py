@@ -238,8 +238,8 @@ def test_cli_is_stdlib_only():
     source = SCRIPT.read_text(encoding="utf-8")
     imports = set(re.findall(r"^(?:from|import)\s+([a-zA-Z_][\w.]*)", source, re.M))
     third_party = {m.split(".")[0] for m in imports} - {
-        "argparse", "datetime", "json", "pathlib", "re", "sys",
-        "modules", "__future__",
+        "argparse", "datetime", "json", "pathlib", "re", "shlex",
+        "sys", "modules", "__future__",
     }
     assert not third_party, f"non-stdlib imports: {third_party}"
 
