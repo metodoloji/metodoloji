@@ -37,6 +37,12 @@ for cand in python3 python py; do
     if command -v "$cand" >/dev/null 2>&1; then PY="$cand"; break; fi
 done
 
+# Quote one path for a printed remedy so spaces and apostrophes survive a
+# copy-paste from any cwd (E-471).
+_sq() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
 FIX_MODE=false
 VERBOSE=false
 
@@ -886,6 +892,8 @@ SCHEMA_MISSING=0
 SCHEMA_SKIPPED=0
 SCHEMA_RETIRED=0
 SCHEMA_UNDATED=0
+SCHEMA_CLI="$PY $(_sq "$SCRIPT_DIR/create-record.py")"
+SCHEMA_ROOT_Q=$(_sq "$PROJECT_ROOT")
 SCHEMA_CUTOFF=$("$PY" - "$SCRIPT_DIR/create-record.py" <<'PY' 2>/dev/null || echo 2026-11-10
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("cr", sys.argv[1])
@@ -953,10 +961,10 @@ if [ -n "$_schema_records" ] && [ -n "$PY" ]; then
             undated)
                 # The schema requires Date, so an undated record also skipped
                 # the writer. Skipping it silently was the whole gap.
-                log_warn "record has no readable Date: $rec_rel — the schema requires it; regenerate with $PY $SCRIPT_DIR/create-record.py, or add the field"
+                log_warn "record has no readable Date: $rec_rel — the schema requires it; regenerate with $SCHEMA_CLI --project-root $SCHEMA_ROOT_Q --help, or add the field"
                 SCHEMA_UNDATED=$((SCHEMA_UNDATED + 1)) ;;
             unattested)
-                log_warn "record dated $detail has no schema attestation: $rec_rel (generate with $PY $SCRIPT_DIR/create-record.py)"
+                log_warn "record dated $detail has no schema attestation: $rec_rel (generate with $SCHEMA_CLI --project-root $SCHEMA_ROOT_Q --help)"
                 SCHEMA_MISSING=$((SCHEMA_MISSING + 1)) ;;
             *)
                 log_warn "record could not be classified: $rec_rel" ;;
@@ -982,7 +990,7 @@ if [ -n "$_schema_records" ] && [ -n "$PY" ]; then
             rc="${rest%%"$_schema_tab"*}"
             [ "$rc" = "0" ] && continue
             rec_rel="${rec#"$PROJECT_ROOT"/}"
-            log_issue "schema-attested record failed validation: $rec_rel (run: $PY $SCRIPT_DIR/create-record.py --check $rec_rel)"
+            log_issue "schema-attested record failed validation: $rec_rel (run: $SCHEMA_CLI --check $(_sq "$PROJECT_ROOT/$rec_rel"))"
             SCHEMA_FAILED=$((SCHEMA_FAILED + 1))
         done < "${TMPDIR:-/tmp}/methodology-schema-verdicts.$$"
         rm -f "${TMPDIR:-/tmp}/methodology-schema-attested.$$" \

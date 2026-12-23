@@ -411,7 +411,7 @@ fi
 echo "== 0) Is the gate key installed? =="
 INIT_SECRET_CMD=$("$PY" "$GATE" --print-init-secret-command 2>/dev/null | tr -d '\r' || true)
 if [ -z "$INIT_SECRET_CMD" ]; then
-    INIT_SECRET_CMD="python3 $GATE --init-secret"
+    INIT_SECRET_CMD="python3 \"$GATE\" --init-secret"
 fi
 if "$PY" "$GATE" --check-secret >/dev/null 2>&1; then
     echo "[OK]   gate key present (HMAC — tokens can be produced)"
@@ -633,7 +633,7 @@ else
     sed 's/^/       /' /tmp/meth-locator.$$.log
     SYNC_REPAIR_CMD=$("$PY" "$PLUGIN_ROOT/scripts/sync-hooks-json.py" --print-remedy "$PLUGIN_ROOT/hooks/hooks.json" 2>/dev/null | tr -d '\r' || true)
     if [ -z "$SYNC_REPAIR_CMD" ]; then
-        SYNC_REPAIR_CMD="python3 $PLUGIN_ROOT/scripts/sync-hooks-json.py --write $PLUGIN_ROOT/hooks/hooks.json"
+        SYNC_REPAIR_CMD="python3 \"$PLUGIN_ROOT/scripts/sync-hooks-json.py\" --write \"$PLUGIN_ROOT/hooks/hooks.json\""
     fi
     echo "[ERROR] hooks.json locator drifted from scripts/sync-hooks-json.py — run: $SYNC_REPAIR_CMD"
     PROBLEMS=$((PROBLEMS + 1))
@@ -1750,6 +1750,9 @@ for f in $SKELETON_PROBE_LIST; do
     if [ -f "$PROJECT_ROOT/$f" ]; then SKELETON_PRESENT=1; break; fi
 done
 INIT_REPAIR_CMD=$("$PY" "$PLUGIN_ROOT/hooks/scripts/skeleton.py" --print-install-command --project-root "$PROJECT_ROOT" 2>/dev/null | tr -d '\r' || true)
+if [ -z "$INIT_REPAIR_CMD" ]; then
+    INIT_REPAIR_CMD="python3 \"$PLUGIN_ROOT/hooks/scripts/skeleton.py\" --install --project-root \"$PROJECT_ROOT\""
+fi
 if [ "$SKELETON_PRESENT" -eq 1 ] && [ ! -f "$INIT_MARKER" ]; then
     echo "[ERROR] record skeleton installed but .metodoloji/initialized is missing"
     echo "        → run: $INIT_REPAIR_CMD"

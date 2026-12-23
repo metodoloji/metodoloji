@@ -1254,11 +1254,15 @@ def guard(json_in: dict) -> dict:
 
         # Check for secret references in command
         if _secret_ref(command):
+            from .utils import plugin_script_cmd
+            check_command = plugin_script_cmd(
+                "skills/research-experiment/scripts/run_experiment.py",
+                "--check-secret")
             return {
                 "decision": "deny",
                 "reason": "Gate key reference detected in command — blocked. "
                           "To check key presence see the orient digest gate_key line or run "
-                          "/metodoloji:verify; never print or cat the key file itself."
+                          f"{check_command}; never print or cat the key file itself."
             }
 
         if _var_drop:

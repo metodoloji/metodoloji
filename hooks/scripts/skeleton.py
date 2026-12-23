@@ -511,7 +511,7 @@ def _print_status(state: dict) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Record-skeleton status/install (the executable half of "
-                    "/metodoloji:init; safe to re-run).",
+                    "init; safe to re-run).",
     )
     parser.add_argument("--project-root", "-p", default=None,
                         help="Target project root (default: CLAUDE_PROJECT_DIR / "
