@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -679,8 +680,9 @@ def _self_command(root: Path, *args: str) -> str:
     printed apply/check command runs from another cwd against the same tree.
     """
     return " ".join([
-        "python3", str(Path(__file__).resolve()), *args,
-        "--project-root", str(Path(root).resolve()),
+        "python3", shlex.quote(str(Path(__file__).resolve())),
+        *[shlex.quote(str(part)) for part in args],
+        "--project-root", shlex.quote(str(Path(root).resolve())),
     ])
 
 

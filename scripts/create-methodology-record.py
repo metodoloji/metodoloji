@@ -24,6 +24,7 @@ the process, never the target.
 import argparse
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -250,10 +251,11 @@ def _self_command(project_root: Path, story_path: Path, sira: int,
     printed.
     """
     return " ".join([
-        "python3", str(Path(__file__).resolve()),
-        "--story", str(Path(story_path).resolve()),
-        "--sira", str(sira), *extra,
-        "--project-root", str(Path(project_root).resolve()),
+        "python3", shlex.quote(str(Path(__file__).resolve())),
+        "--story", shlex.quote(str(Path(story_path).resolve())),
+        "--sira", shlex.quote(str(sira)),
+        *[shlex.quote(str(part)) for part in extra],
+        "--project-root", shlex.quote(str(Path(project_root).resolve())),
     ])
 
 
