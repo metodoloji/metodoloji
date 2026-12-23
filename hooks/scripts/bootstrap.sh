@@ -13,6 +13,12 @@ WS="${CLAUDE_PROJECT_DIR:-$OPENHANDS_PROJECT_DIR}"
 # filesystem work and every injected path are dialect-safe.
 WS=$(printf '%s' "$WS" | tr '\\' '/')
 
+# Quote one path for a printed remedy so spaces, apostrophes, and shell
+# metacharacters survive a copy-paste from any cwd (E-484).
+_sq() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
 # Find a working python interpreter (cross-platform).
 PY=
 for c in python3 python py; do
@@ -71,7 +77,7 @@ mkdir -p "$WS/.metodoloji/logs"
 # nothing new, writes the marker) — the hint must name the drift as drift.
 SKELETON_CMD=$("$PY" "$SYNCED/hooks/scripts/skeleton.py" --print-install-command --project-root "$WS" 2>/dev/null | tr -d '\r' || true)
 if [ -z "$SKELETON_CMD" ]; then
-    SKELETON_CMD="python3 \"$SYNCED/hooks/scripts/skeleton.py\" --install --project-root \"$WS\""
+    SKELETON_CMD="python3 $(_sq "$SYNCED/hooks/scripts/skeleton.py") --install --project-root $(_sq "$WS")"
 fi
 SKELETON_PRESENT=0
 for _f in docs/experiments/_template.md docs/development/_template_IR.md docs/development/stories/_template_S.md; do
@@ -93,7 +99,7 @@ fi
 # Short context: gate-key status + record chain reminder.
 INIT_SECRET_CMD=$("$PY" "$SYNCED/skills/research-experiment/scripts/run_experiment.py" --print-init-secret-command 2>/dev/null | tr -d '\r' || true)
 if [ -z "$INIT_SECRET_CMD" ]; then
-    INIT_SECRET_CMD="python3 \"$SYNCED/skills/research-experiment/scripts/run_experiment.py\" --init-secret"
+    INIT_SECRET_CMD="python3 $(_sq "$SYNCED/skills/research-experiment/scripts/run_experiment.py") --init-secret"
 fi
 if [ -f "$HOME/.metodoloji/gate-key" ]; then KEY="present"; else KEY="MISSING — $INIT_SECRET_CMD"; fi
 

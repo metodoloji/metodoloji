@@ -415,15 +415,15 @@ if [ -z "$PY" ]; then
     exit 1
 fi
 
-# Quote one path for a printed remedy so spaces and apostrophes survive a
-# copy-paste from any cwd (E-472).
+# Quote one path for a printed remedy so spaces, apostrophes, and shell
+# metacharacters survive a copy-paste from any cwd (E-472, E-484).
 _sq() {
     printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
 }
 
 # Canonical anchors for provenance remedies (E-472). The gate owners print the
-# quoted commands; the fallbacks keep a spaced/apostrophe path runnable if an
-# older gate copy lacks the print flag.
+# quoted commands; the fallbacks keep a spaced/apostrophe/metacharacter path
+# runnable if an older gate copy lacks the print flag.
 IMPORT_KEY_CMD=$("$PY" "$GATE" --print-import-key-command 2>/dev/null | tr -d '\r' || true)
 if [ -z "$IMPORT_KEY_CMD" ]; then
     IMPORT_KEY_CMD="METODOLOJI_PEER_GATE_KEY=<64-hex-key> python3 $(_sq "$GATE") --import-key"
@@ -434,7 +434,7 @@ gate_verify_cmd() {   # gate_verify_cmd <record-path> [extra gate flags...]
     _out=$("$PY" "$GATE" --print-verify-command "$_rec" --project-root "$PROJECT_ROOT" "$@" 2>/dev/null | tr -d '\r' || true)
     if [ -z "$_out" ]; then
         _out="python3 $(_sq "$GATE") --verify"
-        for _arg in "$@"; do _out="$_out $_arg"; done
+        for _arg in "$@"; do _out="$_out $(_sq "$_arg")"; done
         _out="$_out --record $(_sq "$_rec") --project-root $(_sq "$PROJECT_ROOT")"
     fi
     printf '%s' "$_out"
@@ -452,7 +452,7 @@ gate_run_cmd() {      # gate_run_cmd <record-path>
 echo "== 0) Is the gate key installed? =="
 INIT_SECRET_CMD=$("$PY" "$GATE" --print-init-secret-command 2>/dev/null | tr -d '\r' || true)
 if [ -z "$INIT_SECRET_CMD" ]; then
-    INIT_SECRET_CMD="python3 \"$GATE\" --init-secret"
+    INIT_SECRET_CMD="python3 $(_sq "$GATE") --init-secret"
 fi
 if "$PY" "$GATE" --check-secret >/dev/null 2>&1; then
     echo "[OK]   gate key present (HMAC — tokens can be produced)"
@@ -674,7 +674,7 @@ else
     sed 's/^/       /' /tmp/meth-locator.$$.log
     SYNC_REPAIR_CMD=$("$PY" "$PLUGIN_ROOT/scripts/sync-hooks-json.py" --print-remedy "$PLUGIN_ROOT/hooks/hooks.json" 2>/dev/null | tr -d '\r' || true)
     if [ -z "$SYNC_REPAIR_CMD" ]; then
-        SYNC_REPAIR_CMD="python3 \"$PLUGIN_ROOT/scripts/sync-hooks-json.py\" --write \"$PLUGIN_ROOT/hooks/hooks.json\""
+        SYNC_REPAIR_CMD="python3 $(_sq "$PLUGIN_ROOT/scripts/sync-hooks-json.py") --write $(_sq "$PLUGIN_ROOT/hooks/hooks.json")"
     fi
     echo "[ERROR] hooks.json locator drifted from scripts/sync-hooks-json.py — run: $SYNC_REPAIR_CMD"
     PROBLEMS=$((PROBLEMS + 1))
@@ -1801,7 +1801,7 @@ for f in $SKELETON_PROBE_LIST; do
 done
 INIT_REPAIR_CMD=$("$PY" "$PLUGIN_ROOT/hooks/scripts/skeleton.py" --print-install-command --project-root "$PROJECT_ROOT" 2>/dev/null | tr -d '\r' || true)
 if [ -z "$INIT_REPAIR_CMD" ]; then
-    INIT_REPAIR_CMD="python3 \"$PLUGIN_ROOT/hooks/scripts/skeleton.py\" --install --project-root \"$PROJECT_ROOT\""
+    INIT_REPAIR_CMD="python3 $(_sq "$PLUGIN_ROOT/hooks/scripts/skeleton.py") --install --project-root $(_sq "$PROJECT_ROOT")"
 fi
 if [ "$SKELETON_PRESENT" -eq 1 ] && [ ! -f "$INIT_MARKER" ]; then
     echo "[ERROR] record skeleton installed but .metodoloji/initialized is missing"
