@@ -57,9 +57,11 @@ state yields an empty result and exit 0.
 import argparse
 import json
 import os
+import shlex
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
+_SELF = os.path.realpath(__file__)
 _ENGINE = os.path.join(_HERE, "..", "..", "hooks", "engine")
 sys.path.insert(0, _ENGINE)
 
@@ -87,6 +89,24 @@ def _root(args) -> str:
 
 def _emit(obj) -> None:
     print(json.dumps(obj, ensure_ascii=False))
+
+
+def _quote_arg(arg) -> str:
+    """Quote one shell argument, keeping pre-quoted placeholders readable."""
+    text = str(arg)
+    if (len(text) >= 2 and text[0] == '"' and text[-1] == '"'
+            and "<" in text and ">" in text):
+        return text
+    return shlex.quote(text)
+
+
+def _remedy_command(root, *args: str) -> str:
+    """Anchored, shell-safe command naming this script and the resolved root."""
+    resolved = os.path.realpath(str(root))
+    parts = ["python3", _quote_arg(_SELF),
+             *(_quote_arg(arg) for arg in args),
+             "--project-root", _quote_arg(resolved)]
+    return " ".join(parts)
 
 
 def _normalized_key_arg(value) -> str:
@@ -427,7 +447,10 @@ def cmd_canvas(args) -> int:
     elif args.action == "focus":
         name = None if args.clear else args.name
         if name is None and not args.clear:
-            _emit({"ok": False, "error": "canvas-focus requires --name or --clear"})
+            _emit({"ok": False,
+                   "error": "canvas-focus requires --name or --clear",
+                   "remedy": _remedy_command(
+                       root, "canvas", "focus", "--name", '"<name>"')})
             return 1
         ack = bb.canvas_focus(root, name)
     elif args.action == "watch":
@@ -495,11 +518,14 @@ def cmd_contribute(args) -> int:
 
 
 def cmd_hot(args) -> int:
+    root = _root(args)
     key = None if args.clear else args.key
     if key is None and not args.clear:
-        _emit({"ok": False, "error": "hot requires --key or --clear"})
+        _emit({"ok": False, "error": "hot requires --key or --clear",
+               "remedy": _remedy_command(
+                   root, "hot", "--key", '"<key>"')})
         return 1
-    _emit(bb.set_hot(_root(args), key))
+    _emit(bb.set_hot(root, key))
     return 0
 
 
