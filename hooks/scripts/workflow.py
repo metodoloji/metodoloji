@@ -59,12 +59,17 @@ def _resolve_slug(root: str, slug: str | None) -> str | None:
     return engine.resolve_slug(root, slug)
 
 
-def _load_spec_arg(args) -> dict:
+def _load_spec_arg(args, root: str) -> dict:
     path = args.spec
     if not path and getattr(args, "builtin", None):
         path = os.path.join(_builtin_dir(), f"{args.builtin}.json")
     if not path:
-        raise spec_mod.SpecError("provide --spec FILE or --builtin ID")
+        if getattr(args, "cmd", "") == "validate":
+            remedy = engine.cli_command(root, "validate", "--spec", "<spec file>")
+        else:
+            remedy = engine.cli_command(root, "create", "--builtin", "<id>")
+        raise spec_mod.SpecError(
+            f"provide --spec FILE or --builtin ID — run `{remedy}`")
     return spec_mod.load(path)
 
 
@@ -145,6 +150,12 @@ def _adopt(root: str, story: str) -> dict:
     """
     sid, path, problem = _story_record(root, story)
     if problem:
+        if problem.startswith("--story must name"):
+            remedy = engine.cli_command(root, "adopt", "--story", "<S-NNN>")
+            problem = f"{problem} — run `{remedy}`"
+        elif problem.startswith("no story record for"):
+            remedy = engine.cli_command(root, "adopt", "--story", "<S-NNN>")
+            problem = f"{problem} — after creating it, run `{remedy}`"
         return {"ok": False, "error": problem}
     from hooks.engine.modules import state as state_mod
     from hooks.engine.modules.config import story_rigor_tier
@@ -265,19 +276,34 @@ def main(argv=None) -> int:
 
     try:
         if args.cmd == "validate":
-            data = _load_spec_arg(args)
+            data = _load_spec_arg(args, root)
             problems = spec_mod.validate(data)
             if problems:
                 return _emit({"ok": False, "error": "spec invalid", "problems": problems})
             return _emit({"ok": True, "id": data.get("id"),
                           "stages": [s["id"] for s in data["stages"]]})
         if args.cmd == "create":
-            data = _load_spec_arg(args)
+            data = _load_spec_arg(args, root)
             flags = {}
-            for raw in args.flag:
+            for index, raw in enumerate(args.flag):
                 if "=" not in raw:
+                    remedy_args = ["create"]
+                    if args.spec:
+                        remedy_args += ["--spec", args.spec]
+                    elif args.builtin:
+                        remedy_args += ["--builtin", args.builtin]
+                    for valid in args.flag[:index]:
+                        if "=" in valid:
+                            remedy_args += ["--flag", valid]
+                    if args.slug:
+                        remedy_args += ["--slug", args.slug]
+                    if args.force:
+                        remedy_args.append("--force")
+                    remedy_args += ["--flag", "<KEY=VALUE>"]
+                    remedy = engine.cli_command(root, *remedy_args)
                     return _emit({"ok": False,
-                                  "error": f"--flag must be KEY=VALUE, got {raw!r}"})
+                                  "error": (f"--flag must be KEY=VALUE, got {raw!r} "
+                                            f"— run `{remedy}`")})
                 key, value = raw.split("=", 1)
                 flags[key.strip()] = value.strip()
             return _emit(engine.create(root, data, slug=args.slug,
@@ -289,8 +315,11 @@ def main(argv=None) -> int:
         if args.cmd in ("status", "next", "resume", "history"):
             slug = _resolve_slug(root, args.slug)
             if not slug:
+                pick = engine.cli_command(root, args.cmd, "--slug", "<slug>")
+                listing = engine.cli_command(root, "list")
                 return _emit({"ok": False,
-                              "error": "no --slug given and no single run to resolve"})
+                              "error": (f"no --slug given and no single run to resolve "
+                                        f"— run `{pick}` or list runs with `{listing}`")})
             args.slug = slug
         if args.cmd == "status":
             return _emit(engine.status(root, args.slug))
