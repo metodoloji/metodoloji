@@ -36,6 +36,7 @@ Output: [OK] / [WARNING] / [ERROR] lines; exit 0 clean, 1 problems.
 
 import argparse
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -302,6 +303,34 @@ RAW_HANDOFFS_RE = re.compile(r"blackboard\.py handoffs(?! --skill)")
 MODULE_DUMP_RE = re.compile(r"resolve_config\.py[^\n`]*--module(?!-)")
 
 
+def _quote_arg(arg: str) -> str:
+    """Shell-quote one argument while keeping <placeholder> notation readable."""
+    text = str(arg)
+    if ("<" in text and ">" in text
+            and re.fullmatch(r"[A-Za-z0-9_.:/=|<>-]+", text) is not None):
+        return text
+    return shlex.quote(text)
+
+
+def _board_cmd(project_root: str | Path, *args: str) -> str:
+    """Runnable blackboard command anchored at the plugin and diagnosed root.
+
+    The traceability warnings used to print bare option templates (`link --a ...`,
+    `subscribe --watcher ...`) with no script path, no project root, and no
+    quoting, so a caller in another cwd could not paste them and a spaced or
+    apostrophe root split into separate arguments (E-473). Each command now
+    anchors the plugin's own blackboard CLI, carries the resolved project root,
+    and quotes every non-placeholder argument so it round-trips through
+    shlex.split and a real shell.
+    """
+    script = Path(PLUGIN) / "hooks" / "scripts" / "blackboard.py"
+    root = Path(project_root).resolve()
+    parts = ["python3", shlex.quote(str(script)),
+             *[_quote_arg(arg) for arg in args],
+             "--project-root", shlex.quote(str(root))]
+    return " ".join(parts)
+
+
 def activation_body(text: str) -> str:
     """The activation section's text ("" when the skill has none)."""
     match = _ACTIVATION_RE.search(text)
@@ -355,7 +384,7 @@ FORWARDERS = {
 }
 
 
-def check() -> int:
+def check(project_root: str | Path = ".") -> int:
     problems = 0
     for skill, wants in EXPECTED_POSTS.items():
         md = SKILLS / skill / "SKILL.md"
@@ -447,10 +476,13 @@ def check() -> int:
             missing = [e for e in want if not _edge_satisfied(e, got)]
             undeclared = sorted(e for e in got if not _edge_declared(e, want))
             if missing:
+                link_cmds = " ; ".join(
+                    _board_cmd(project_root, "link", "--a", "<run-key>",
+                               "--b", "<next-run-key>", "--relation", r)
+                    for _, _, r in missing)
                 print(f"[WARNING] {skill}: close-out graph edge missing "
                       f"{[f'{s}* -> {d}* ({r})' for s, d, r in missing]} — trace "
-                      f"the relay with 'link --a <run-key> --b <next-run-key> "
-                      f"--relation <informs|constrains|validates>'")
+                      f"the relay with `{link_cmds}`")
             if undeclared:
                 print(f"[WARNING] {skill}: undeclared graph edge {undeclared} — "
                       f"update EXPECTED_LINKS or fix the link")
@@ -469,10 +501,13 @@ def check() -> int:
                 print(f"[WARNING] {skill}: subscribes under a foreign watcher "
                       f"{rogue} — the change radar must watch as '{skill}'")
             if missing:
+                subscribe_cmds = " ; ".join(
+                    _board_cmd(project_root, "subscribe", "--watcher", skill,
+                               "--pattern", p, "--channel", c)
+                    for _, p, c in missing)
                 print(f"[WARNING] {skill}: change-radar subscription missing "
-                      f"{[(p, c) for _, p, c in missing]} — run "
-                      f"'subscribe --watcher {skill} --pattern \"<p>\" "
-                      f"--channel <c>'")
+                      f"{[(p, c) for _, p, c in missing]} — subscribe with "
+                      f"`{subscribe_cmds}`")
             if extra:
                 print(f"[WARNING] {skill}: change-radar subscription not in the "
                       f"declared contract {[(p, c) for _, p, c in extra]} — "
@@ -1045,13 +1080,14 @@ if __name__ == "__main__":
     ap.add_argument("--runtime", action="store_true",
                     help="also inspect the live board event log")
     ap.add_argument("--project-root", default=".",
-                    help="project root for --runtime (default: cwd)")
+                    help="project root for --runtime and traceability remedies "
+                         "(default: cwd)")
     ns = ap.parse_args()
     if ns.negtest:
         sys.exit(negtest())
     if ns.freshness_only:
         sys.exit(1 if check_freshness_contract() else 0)
-    rc = check()
+    rc = check(ns.project_root)
     if ns.runtime:
         rc = runtime_check(ns.project_root) or rc
     sys.exit(rc)
