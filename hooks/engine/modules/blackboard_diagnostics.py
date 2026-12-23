@@ -418,13 +418,20 @@ def doctor(project_root: str, *, post: bool = False) -> dict:
                 f"live state; drop it with `{_unset}`"
             )
         if len(record_orphans) > 8:
-            # Name the rest instead of printing a `<id>` placeholder: a real
+            # Name the rest instead of printing a `<placeholder>`: a real
             # session pasted a literal placeholder from a warning and wrote a
-            # key called `<slug>`.
+            # key called `<slug>`. `unset` accepts repeated --key flags, so
+            # the tail warning carries one complete anchored command that
+            # clears every remaining key (E-483).
+            _rest_args: list[str] = []
+            for _key in record_orphans[8:]:
+                _rest_args += ["--key", _key]
+            _unset_rest = _doctor_board_cmd(
+                "unset", *_rest_args, project_root=project_root)
             warnings.append(
                 f"{len(record_orphans) - 8} more board key(s) name records with "
                 f"no file on disk ({', '.join(record_orphans[8:])}) — same "
-                f"remedy (`{_unset} --key …`); {len(record_orphans)} in total"
+                f"remedy (`{_unset_rest}`); {len(record_orphans)} in total"
             )
 
     # NEW: Detect stale sessions (MEDIUM #5 / ISSUE #64)
