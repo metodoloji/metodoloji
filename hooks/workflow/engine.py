@@ -218,6 +218,32 @@ def _spec_snapshot(project_root: str, state: dict, slug: str) -> str:
                         f"{store.safe_slug(slug)}.json")
 
 
+def _fallback_cli_command(project_root: str, *args: str) -> str:
+    """Quoted, script-anchored workflow.py command for the import-failure path (E-478).
+
+    The fallback is the one surface that cannot delegate to
+    ``utils.plugin_project_cmd``, so it must still resolve the plugin's own
+    ``hooks/scripts/workflow.py`` from this file, quote the script path and
+    the diagnosed project root, and keep ``<placeholder>`` tokens readable.
+    """
+    import re
+    import shlex
+    workflow = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "workflow.py"
+
+    def _quote(arg: str) -> str:
+        text = str(arg)
+        if ("<" in text and ">" in text
+                and re.fullmatch(r"[A-Za-z0-9_.:/=|<>-]+", text) is not None):
+            return text
+        return shlex.quote(text)
+
+    return " ".join([
+        "python3", shlex.quote(str(workflow)),
+        *[_quote(a) for a in args],
+        "--project-root", shlex.quote(str(project_root)),
+    ])
+
+
 def cli_command(project_root: str, *args: str) -> str:
     """Runnable workflow.py command anchored at the plugin and the project (E-447).
 
@@ -230,7 +256,7 @@ def cli_command(project_root: str, *args: str) -> str:
         from hooks.engine.modules.utils import plugin_project_cmd
         return plugin_project_cmd("hooks/scripts/workflow.py", project_root, *args)
     except Exception:
-        return "workflow.py " + " ".join([*args, "--project-root", str(project_root)])
+        return _fallback_cli_command(project_root, *args)
 
 
 def _missing_or_corrupt(project_root: str, slug: str) -> dict:
