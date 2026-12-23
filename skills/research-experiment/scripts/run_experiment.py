@@ -2279,6 +2279,9 @@ def main() -> int:
                          "METODOLOJI_PEER_LABEL) so records approved on that machine verify here")
     ap.add_argument("--check-secret", action="store_true",
                     help="report whether the gate key is configured")
+    ap.add_argument("--print-init-secret-command", action="store_true",
+                    help="print the quoted, script-anchored --init-secret "
+                         "remedy command for this checkout and exit (E-468)")
     ap.add_argument("--validate", metavar="PATH",
                     help="validate a Mod B/C/D (belgesel) record for completeness/honesty")
     ap.add_argument("--project-root", default=None,
@@ -2302,6 +2305,9 @@ def main() -> int:
         return import_key()
     if args.check_secret:
         return check_secret()
+    if args.print_init_secret_command:
+        print(_init_secret_command())
+        return 0
     if args.validate:
         return validate_doc(args.validate)
     if args.amend_plan:

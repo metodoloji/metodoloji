@@ -175,9 +175,10 @@ def _remedy_command(manifest: Path) -> str:
     was repaired at the default path instead (or not at all). Anchor the
     script's absolute path and the resolved manifest checked.
     """
+    import shlex
     return " ".join([
-        "python3", str(Path(__file__).resolve()), "--write",
-        str(manifest.resolve()),
+        "python3", shlex.quote(str(Path(__file__).resolve())), "--write",
+        shlex.quote(str(manifest.resolve())),
     ])
 
 
@@ -245,6 +246,9 @@ def main() -> int:
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--write", action="store_true", help="rewrite hooks.json from the canonical locator")
     g.add_argument("--check", action="store_true", help="verify hooks.json matches the canonical locator")
+    g.add_argument("--print-remedy", action="store_true",
+                   help="print the quoted, script-anchored --write remedy for "
+                        "the manifest and exit (E-468)")
     ap.add_argument("manifest", nargs="?", type=Path, default=_DEFAULT_MANIFEST,
                     help="path to hooks.json (default: alongside this script's repo)")
     args = ap.parse_args()
@@ -252,6 +256,9 @@ def main() -> int:
     if not args.manifest.is_file():
         print(f"ERROR: manifest not found: {args.manifest}")
         return 1
+    if args.print_remedy:
+        print(_remedy_command(args.manifest))
+        return 0
     if args.write:
         regenerate(args.manifest)
         return 0

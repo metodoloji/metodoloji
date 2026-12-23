@@ -409,10 +409,14 @@ if [ -z "$PY" ]; then
 fi
 
 echo "== 0) Is the gate key installed? =="
+INIT_SECRET_CMD=$("$PY" "$GATE" --print-init-secret-command 2>/dev/null | tr -d '\r' || true)
+if [ -z "$INIT_SECRET_CMD" ]; then
+    INIT_SECRET_CMD="python3 $GATE --init-secret"
+fi
 if "$PY" "$GATE" --check-secret >/dev/null 2>&1; then
     echo "[OK]   gate key present (HMAC — tokens can be produced)"
 elif [ "$STRICT_KEYS" -eq 1 ]; then
-    echo "[ERROR] gate key MISSING. Run: $PY $GATE --init-secret"
+    echo "[ERROR] gate key MISSING. Run: $INIT_SECRET_CMD"
     echo "       (writes ~/.metodoloji/gate-key outside the repo; without a key no approval/token can be produced)"
     PROBLEMS=$((PROBLEMS + 1))
 else
@@ -426,7 +430,7 @@ else
     echo "[WARN] gate key not installed — tokens cannot be re-derived here, so"
     echo "       approved records read UNVERIFIABLE (warning by default). The"
     echo "       structure audits below still run. Install one with:"
-    echo "       $PY $GATE --init-secret   (or --strict-keys to make this fatal)"
+    echo "       $INIT_SECRET_CMD   (or --strict-keys to make this fatal)"
 fi
 
 echo "== 0b) Plugin base config carries no project-name leak =="
@@ -627,7 +631,11 @@ if "$PY" "$PLUGIN_ROOT/scripts/sync-hooks-json.py" --check "$PLUGIN_ROOT/hooks/h
     echo "[OK]   hooks.json generated dispatch commands in sync (sync-hooks-json.py)"
 else
     sed 's/^/       /' /tmp/meth-locator.$$.log
-    echo "[ERROR] hooks.json locator drifted from scripts/sync-hooks-json.py — run: python3 scripts/sync-hooks-json.py --write"
+    SYNC_REPAIR_CMD=$("$PY" "$PLUGIN_ROOT/scripts/sync-hooks-json.py" --print-remedy "$PLUGIN_ROOT/hooks/hooks.json" 2>/dev/null | tr -d '\r' || true)
+    if [ -z "$SYNC_REPAIR_CMD" ]; then
+        SYNC_REPAIR_CMD="python3 $PLUGIN_ROOT/scripts/sync-hooks-json.py --write $PLUGIN_ROOT/hooks/hooks.json"
+    fi
+    echo "[ERROR] hooks.json locator drifted from scripts/sync-hooks-json.py — run: $SYNC_REPAIR_CMD"
     PROBLEMS=$((PROBLEMS + 1))
 fi
 rm -f /tmp/meth-locator.$$.log
