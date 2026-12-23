@@ -86,6 +86,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -475,6 +476,52 @@ def load_cases(cases_file: Path) -> list[dict]:
     return cases
 
 
+def _quote_arg(arg: object) -> str:
+    text = str(arg)
+    if text.startswith("<") and text.endswith(">"):
+        return f'"{text}"'
+    return shlex.quote(text)
+
+
+def _remedy_command(args: argparse.Namespace, *, cases: Path | None = None,
+                    skill_path: Path | None = None,
+                    variant_path: Path | None = None) -> str:
+    cases_path = (cases if cases is not None else args.cases).resolve()
+    skill_dir = (skill_path if skill_path is not None
+                 else args.skill_path).resolve()
+    out_dir = args.output_dir.resolve()
+    project_root = (args.project_root.resolve() if args.project_root
+                    else cases_path.parent)
+    parts = [
+        "python3", _quote_arg(Path(__file__).resolve()),
+        "--cases", _quote_arg(cases_path),
+        "--skill-path", _quote_arg(skill_dir),
+        "--output-dir", _quote_arg(out_dir),
+    ]
+    if args.mode != "quality":
+        parts += ["--mode", args.mode]
+    if variant_path is not None:
+        parts += ["--variant-path", _quote_arg(variant_path.resolve())]
+    elif args.mode == "variant":
+        parts += ["--variant-path", _quote_arg("<variant skill directory>")]
+    if args.adapter is not None:
+        parts += ["--adapter", _quote_arg(args.adapter.resolve())]
+    if args.case_ids:
+        parts += ["--case-ids", _quote_arg(args.case_ids)]
+    if args.runs != 1:
+        parts += ["--runs", str(args.runs)]
+    if args.timeout != 600:
+        parts += ["--timeout", str(args.timeout)]
+    if args.workers != 4:
+        parts += ["--workers", str(args.workers)]
+    if args.label != "evals":
+        parts += ["--label", _quote_arg(args.label)]
+    if args.quiet:
+        parts += ["--quiet"]
+    parts += ["--project-root", _quote_arg(project_root)]
+    return " ".join(parts)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         description=__doc__,
@@ -506,21 +553,28 @@ def main(argv: list[str] | None = None) -> int:
 
     cases_file = args.cases.resolve()
     if not cases_file.is_file():
-        print(f"cases file not found: {cases_file}", file=sys.stderr)
+        remedy = _remedy_command(args)
+        print(f"cases file not found: {cases_file} — run `{remedy}`",
+              file=sys.stderr)
         return 2
 
     skill_path = args.skill_path.resolve()
     if not (skill_path / "SKILL.md").is_file():
-        print(f"skill path has no SKILL.md: {skill_path}", file=sys.stderr)
+        remedy = _remedy_command(args)
+        print(f"skill path has no SKILL.md: {skill_path} — run `{remedy}`",
+              file=sys.stderr)
         return 2
 
     if args.mode == "variant":
         if args.variant_path is None:
-            print("--mode variant requires --variant-path", file=sys.stderr)
+            remedy = _remedy_command(args)
+            print(f"--mode variant requires --variant-path — run `{remedy}`",
+                  file=sys.stderr)
             return 2
         variant_path = args.variant_path.resolve()
         if not (variant_path / "SKILL.md").is_file():
-            print(f"variant path has no SKILL.md: {variant_path}",
+            remedy = _remedy_command(args, variant_path=variant_path)
+            print(f"variant path has no SKILL.md: {variant_path} — run `{remedy}`",
                   file=sys.stderr)
             return 2
     else:
