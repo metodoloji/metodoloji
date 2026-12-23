@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>metodoloji — Change Radar &amp; Graph Links Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--background, #fff); color: var(--foreground, #171717); font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif); font-size: 13px; line-height: 1.5; }
+  body { max-width: 980px; margin: 0 auto; padding: 24px 20px 32px; }
+  .ui { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+  .title { margin: 0; font-size: 16px; font-weight: 700; }
+  .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted-foreground, #64748b); }
+  .surface { background: var(--card, #f8fafc); border: 1px solid var(--border, #e2e8f0); border-radius: var(--radius, 10px); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .btn { appearance: none; border: 1px solid var(--border, #cbd5e1); background: var(--background, #fff); color: var(--foreground, #0f172a); font: 600 11px var(--font-mono, monospace); padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+  .btn.active { border-color: var(--primary, #2563eb); background: color-mix(in srgb, var(--primary, #2563eb) 12%, var(--background, #fff)); }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
+  .box { background: var(--background, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-foreground, #64748b); }
+  .row { display: flex; justify-content: space-between; font-size: 11.5px; padding: 4px 6px; border-radius: 5px; }
+  .row.hit { background: color-mix(in srgb, var(--chart-3, #d97706) 16%, transparent); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="ui">
+  <div>
+    <h2 class="title">Change Radar &amp; Graph Links (<code>check-handoff.py</code>)</h2>
+    <p class="sub">Highlight which skills are alerted on <code>session</code> or <code>stop</code> when an upstream key mutates.</p>
+  </div>
+  <div class="surface">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+      <span class="lbl">Changed key:</span>
+      <button class="btn active" data-pat="prd.*">prd.*</button>
+      <button class="btn" data-pat="ux.*">ux.*</button>
+      <button class="btn" data-pat="architecture.*">architecture.*</button>
+      <button class="btn" data-pat="spec.*">spec.*</button>
+      <button class="btn" data-pat="epics.*">epics.*</button>
+      <button class="btn" data-pat="story.*">story.*</button>
+      <button class="btn" data-pat="E-*">E-*</button>
+      <button class="btn" data-pat="IR-*">IR-*</button>
+      <button class="btn" data-pat="SP-*">SP-*</button>
+      <button class="btn" data-pat="QR-*">QR-*</button>
+      <button class="btn" data-pat="retro.*">retro.*</button>
+    </div>
+    <div class="grid2">
+      <div class="box">
+        <div class="lbl">EXPECTED_SUBSCRIPTIONS (11 watchers)</div>
+        <div id="rd-subs"></div>
+      </div>
+      <div class="box">
+        <div class="lbl">EXPECTED_LINKS (declared graph edges)</div>
+        <div id="rd-links"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const SUBS=[
+    ['architecture',['prd.*','ux.*'],'session'],
+    ['spec',['architecture.*','prd.*'],'session'],
+    ['create-epics-and-stories',['spec.*'],'session'],
+    ['create-story',['epics.*','SP-*'],'session'],
+    ['dev-story',['story.*'],'session'],
+    ['check-implementation-readiness',['E-*','prd.*'],'session'],
+    ['sprint-planning',['IR-*'],'session'],
+    ['quality-record',['story.*'],'stop'],
+    ['production-readiness',['QR-*'],'stop'],
+    ['research-experiment',['retro.*'],'session'],
+    ['correct-course',['SP-*'],'session']
+  ];
+  const LINKS=[
+    ['prd.','ux.','informs'],['ux.','architecture.','informs'],
+    ['architecture.','spec.','constrains'],['spec.','epics.','informs'],
+    ['epics.','story.','informs'],['E-','IR-','informs'],
+    ['IR-','SP-','informs'],['story.','QR-','validates'],['QR-','PR-','validates']
+  ];
+  let sel='prd.*';
+  function render(){
+    const pref=sel.replace('*','');
+    document.getElementById('rd-subs').innerHTML=SUBS.map(([s,ps,ch])=>{
+      const hit=ps.includes(sel);
+      return `<div class="row ${hit?'hit':''}"><span>${s}</span><span style="font-family:var(--font-mono,monospace);font-size:10.5px;">${ps.join(', ')} → ${ch}</span></div>`;
+    }).join('');
+    document.getElementById('rd-links').innerHTML=LINKS.map(([a,b,r])=>{
+      const hit=a===pref;
+      return `<div class="row ${hit?'hit':''}"><span><code>${a}</code> → <code>${b}</code></span><span style="font-family:var(--font-mono,monospace);font-size:10.5px;">${r}</span></div>`;
+    }).join('');
+  }
+  const bs=document.querySelectorAll('[data-pat]');
+  bs.forEach(b=>b.addEventListener('click',()=>{sel=b.dataset.pat;bs.forEach(x=>x.classList.toggle('active',x===b));render();}));
+  render();
+})();
+</script>
+</body>
+</html>

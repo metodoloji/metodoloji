@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>metodoloji — Live Canvas &amp; Path Watch Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--background, #fff); color: var(--foreground, #171717); font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif); font-size: 13px; line-height: 1.5; }
+  body { max-width: 980px; margin: 0 auto; padding: 24px 20px 32px; }
+  .ui { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+  .title { margin: 0; font-size: 16px; font-weight: 700; }
+  .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted-foreground, #64748b); }
+  .surface { background: var(--card, #f8fafc); border: 1px solid var(--border, #e2e8f0); border-radius: var(--radius, 10px); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .btn { appearance: none; border: 1px solid var(--border, #cbd5e1); background: var(--background, #fff); color: var(--foreground, #0f172a); font: 600 11.5px inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  .btn.primary { background: var(--primary, #2563eb); color: var(--primary-foreground, #fff); border-color: transparent; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .cell { min-height: 52px; border: 1px dashed var(--border, #cbd5e1); border-radius: 7px; padding: 6px 8px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 10px; color: var(--muted-foreground, #64748b); background: var(--background, #fff); }
+  .cell.manual { border-style: solid; border-color: var(--chart-1, #2563eb); color: var(--foreground, #0f172a); background: color-mix(in srgb, var(--chart-1, #2563eb) 9%, var(--background, #fff)); }
+  .cell.auto { border-style: solid; border-color: var(--chart-4, #7c3aed); color: var(--foreground, #0f172a); background: color-mix(in srgb, var(--chart-4, #7c3aed) 10%, var(--background, #fff)); }
+  .meta { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--muted-foreground, #64748b); }
+</style>
+</head>
+<body>
+<div class="ui">
+  <div>
+    <h2 class="title">Live Canvas &amp; Path Watch (<code>blackboard_canvas.py</code>)</h2>
+    <p class="sub"><code>MAX_CANVASES = 8</code> · <code>MAX_CELLS = 256</code> · <code>MAX_AUTO_CELLS = 32</code> · <code>MAX_WATCH_PATHS = 4</code> · Max grid <code>64×64</code>.</p>
+  </div>
+  <div class="surface">
+    <div class="row">
+      <button class="btn primary" id="cv-touch">Path Touch: src/auth.py</button>
+      <button class="btn" id="cv-touch2">Path Touch: hooks/guard.py</button>
+      <button class="btn" id="cv-manual">Manual Cell (canvas set)</button>
+      <button class="btn" id="cv-clear">Clear</button>
+      <span class="meta" id="cv-meta">auto: 0/32 · watch: src/, hooks/ (2/4)</span>
+    </div>
+    <div class="grid" id="cv-grid"></div>
+  </div>
+</div>
+<script>
+(function(){
+  const SLOTS=8;
+  let cells=[{kind:'manual',id:'A1',txt:'PRD → Auth'}], autoCount=0;
+  function render(){
+    const out=[];
+    for(let i=0;i<SLOTS;i++){
+      const c=cells[i];
+      out.push(c?`<div class="cell ${c.kind}"><strong>${c.id}</strong><br>${c.txt}</div>`:`<div class="cell">empty cell</div>`);
+    }
+    document.getElementById('cv-grid').innerHTML=out.join('');
+    document.getElementById('cv-meta').textContent=`auto: ${autoCount}/32 · watch: src/, hooks/ (2/4)`;
+  }
+  function pushCell(kind,txt){
+    if(kind==='auto') autoCount++;
+    cells.push({kind,id:kind==='auto'?`auto:${autoCount}`:`M${cells.length+1}`,txt});
+    if(cells.length>SLOTS) cells.shift();
+    render();
+  }
+  document.getElementById('cv-touch').addEventListener('click',()=>pushCell('auto','touch: src/auth.py'));
+  document.getElementById('cv-touch2').addEventListener('click',()=>pushCell('auto','touch: hooks/guard.py'));
+  document.getElementById('cv-manual').addEventListener('click',()=>pushCell('manual','note: E-053 linked'));
+  document.getElementById('cv-clear').addEventListener('click',()=>{cells=[];autoCount=0;render();});
+  render();
+})();
+</script>
+</body>
+</html>

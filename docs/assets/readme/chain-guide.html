@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>metodoloji — Interactive Record Chain Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--background, #ffffff);
+    color: var(--foreground, #171717);
+    font-family: var(--font-sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  body {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 24px 20px 32px;
+  }
+
+  .ch-root {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 4px 0 8px 0;
+  }
+
+  .ch-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .ch-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--foreground, #171717);
+  }
+  .ch-sub {
+    margin: 2px 0 0 0;
+    font-size: 12px;
+    color: var(--muted-foreground, #64748b);
+  }
+
+  .ch-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--radius, 8px);
+    background: var(--muted, #f1f5f9);
+    border: 1px solid var(--border, #e2e8f0);
+  }
+  .ch-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #475569);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 11px;
+    border-radius: calc(var(--radius, 8px) - 2px);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+  }
+  .ch-tab:hover {
+    background: var(--accent, #e2e8f0);
+    color: var(--accent-foreground, #0f172a);
+  }
+  .ch-tab.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #0f172a);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+
+  .ch-panel { display: none; flex-direction: column; gap: 12px; }
+  .ch-panel.active { display: flex; }
+
+  .ch-surface {
+    background: var(--card, #f8fafc);
+    color: var(--card-foreground, #171717);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: var(--radius, 10px);
+    padding: 16px;
+  }
+
+  .ch-svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .ch-svg-wrap svg {
+    display: block;
+    width: 100%;
+    min-width: 680px;
+    height: auto;
+  }
+
+  .ch-node {
+    cursor: pointer;
+    transition: opacity 140ms ease;
+  }
+  .ch-node:hover rect {
+    filter: brightness(0.95);
+    stroke-width: 2.2;
+  }
+  .ch-node.selected rect {
+    stroke-width: 2.8;
+  }
+
+  .ch-inspector {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: var(--radius, 8px);
+    background: var(--muted, #f1f5f9);
+    border: 1px solid var(--border, #e2e8f0);
+  }
+  .ch-inspector-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 220px;
+    flex: 1;
+  }
+  .ch-inspector-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--foreground, #0f172a);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .ch-badge {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--secondary, #e2e8f0);
+    color: var(--secondary-foreground, #1e293b);
+    border: 1px solid var(--border, #cbd5e1);
+  }
+  .ch-code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--background, #ffffff);
+    color: var(--foreground, #0f172a);
+    border: 1px solid var(--border, #cbd5e1);
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+  }
+
+  /* Rigor & Gate Simulator */
+  .ch-tier-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .ch-tier-btn {
+    appearance: none;
+    border: 1px solid var(--border, #cbd5e1);
+    background: var(--background, #ffffff);
+    color: var(--foreground, #0f172a);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 12px;
+    border-radius: var(--radius, 8px);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .ch-tier-btn small {
+    font-weight: 400;
+    font-size: 10.5px;
+    color: var(--muted-foreground, #64748b);
+  }
+  .ch-tier-btn.active {
+    border-color: var(--primary, #2563eb);
+    background: color-mix(in srgb, var(--primary, #2563eb) 10%, var(--background, #ffffff));
+  }
+
+  .ch-toggle-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 720px) {
+    .ch-toggle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .ch-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: var(--background, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+  }
+  .ch-toggle input { margin: 0; accent-color: var(--primary, #2563eb); }
+
+  .ch-gate-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 720px) {
+    .ch-gate-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .ch-gate-card {
+    background: var(--background, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-top-width: 3px;
+    border-radius: var(--radius, 8px);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .ch-gate-card.allow { border-top-color: var(--chart-2, #10b981); }
+  .ch-gate-card.deny { border-top-color: var(--destructive, #dc2626); }
+  .ch-gate-card.report { border-top-color: var(--chart-1, #2563eb); }
+  .ch-gate-name {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--foreground, #0f172a);
+  }
+  .ch-gate-verdict {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    align-self: flex-start;
+  }
+  .ch-gate-verdict.allow {
+    background: color-mix(in srgb, var(--chart-2, #10b981) 14%, transparent);
+    color: var(--chart-2, #059669);
+  }
+  .ch-gate-verdict.deny {
+    background: color-mix(in srgb, var(--destructive, #dc2626) 14%, transparent);
+    color: var(--destructive, #dc2626);
+  }
+  .ch-gate-verdict.report {
+    background: color-mix(in srgb, var(--chart-1, #2563eb) 14%, transparent);
+    color: var(--chart-1, #2563eb);
+  }
+  .ch-gate-reason {
+    font-size: 11px;
+    color: var(--muted-foreground, #475569);
+    line-height: 1.4;
+  }
+
+  /* Verification & Dual Chain */
+  .ch-two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  @media (max-width: 700px) {
+    .ch-two-col { grid-template-columns: 1fr; }
+  }
+  .ch-box {
+    background: var(--background, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: var(--radius, 8px);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .ch-box-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted-foreground, #64748b);
+  }
+  .ch-kv-list { display: flex; flex-direction: column; gap: 6px; }
+  .ch-kv-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+    font-size: 11.5px;
+  }
+  .ch-kv-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .ch-kv-k {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.8px;
+    font-weight: 700;
+    color: var(--foreground, #0f172a);
+  }
+  .ch-kv-v {
+    color: var(--muted-foreground, #475569);
+    text-align: right;
+    font-size: 11.2px;
+  }
+  .ch-pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .ch-pill {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.2px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: var(--muted, #f1f5f9);
+    border: 1px solid var(--border, #cbd5e1);
+    color: var(--foreground, #0f172a);
+  }
+</style>
+</head>
+<body>
+<div class="ch-root">
+  <div class="ch-header">
+    <div>
+      <h2 class="ch-title">Record Chain: E → IR → SP → S → QR → PR</h2>
+      <p class="ch-sub">The 6-stage evidence, signature, and approval chain enforced mechanically at runtime hook boundaries.</p>
+    </div>
+    <div class="ch-tabs" role="tablist" aria-label="Chain views">
+      <button class="ch-tab active" role="tab" aria-selected="true" data-tab="map">1. 6 Stages &amp; Gates</button>
+      <button class="ch-tab" role="tab" aria-selected="false" data-tab="sim">2. Rigor Tier &amp; Gate Simulator</button>
+      <button class="ch-tab" role="tab" aria-selected="false" data-tab="verify">3. Verification &amp; Dual Chain</button>
+    </div>
+  </div>
+
+  <!-- TAB 1: 6-STAGE RECORD CHAIN & HOOK GATES -->
+  <section class="ch-panel active" id="panel-map" role="tabpanel">
+    <div class="ch-surface">
+      <div class="ch-svg-wrap">
+        <svg viewBox="0 0 880 315" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="6-stage record chain and runtime hook gates">
+          <defs>
+            <marker id="ca-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-1, #2563eb)"/>
+            </marker>
+            <marker id="ca-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-2, #10b981)"/>
+            </marker>
+            <marker id="ca-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-3, #d97706)"/>
+            </marker>
+            <marker id="ca-pink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-5, #ec4899)"/>
+            </marker>
+          </defs>
+
+          <!-- Top label -->
+          <text x="14" y="20" font-size="10" font-weight="700" fill="var(--muted-foreground, #64748b)" letter-spacing="0.06em">6-STAGE EVIDENCE CHAIN (click any stage for details &amp; CLI command)</text>
+
+          <!-- Chain edges -->
+          <line x1="138" y1="88" x2="158" y2="88" stroke="var(--chart-1, #2563eb)" stroke-width="2" marker-end="url(#ca-blue)"/>
+          <line x1="282" y1="88" x2="302" y2="88" stroke="var(--chart-1, #2563eb)" stroke-width="2" marker-end="url(#ca-blue)"/>
+          <line x1="426" y1="88" x2="446" y2="88" stroke="var(--chart-1, #2563eb)" stroke-width="2" marker-end="url(#ca-blue)"/>
+          <line x1="570" y1="88" x2="590" y2="88" stroke="var(--chart-2, #10b981)" stroke-width="2" marker-end="url(#ca-green)"/>
+          <line x1="714" y1="88" x2="734" y2="88" stroke="var(--chart-5, #ec4899)" stroke-width="2" marker-end="url(#ca-pink)"/>
+
+          <!-- Relation labels on edges -->
+          <text x="148" y="76" text-anchor="middle" font-size="8.2" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">informs</text>
+          <text x="292" y="76" text-anchor="middle" font-size="8.2" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">informs</text>
+          <text x="436" y="76" text-anchor="middle" font-size="8.2" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">informs</text>
+          <text x="580" y="76" text-anchor="middle" font-size="8.2" font-family="var(--font-mono,monospace)" fill="var(--chart-2, #10b981)">validates</text>
+          <text x="724" y="76" text-anchor="middle" font-size="8.2" font-family="var(--font-mono,monospace)" fill="var(--chart-5, #ec4899)">validates</text>
+
+          <!-- 6 Stage Nodes -->
+          <g class="ch-node selected" data-stage="E">
+            <rect x="14" y="42" width="124" height="92" rx="9" fill="color-mix(in srgb, var(--chart-1, #2563eb) 12%, var(--background, #fff))" stroke="var(--chart-1, #2563eb)" stroke-width="2.4"/>
+            <text x="76" y="66" text-anchor="middle" font-size="18" font-weight="800" fill="var(--chart-1, #2563eb)">E</text>
+            <text x="76" y="84" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">Experiment</text>
+            <text x="76" y="99" text-anchor="middle" font-size="8.8" fill="var(--muted-foreground, #64748b)">--broken bench</text>
+            <text x="76" y="116" text-anchor="middle" font-size="8.4" font-family="var(--font-mono,monospace)" fill="var(--chart-1, #2563eb)">APPROVED + GATE-OK</text>
+          </g>
+
+          <g class="ch-node" data-stage="IR">
+            <rect x="158" y="42" width="124" height="92" rx="9" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.5"/>
+            <text x="220" y="66" text-anchor="middle" font-size="18" font-weight="800" fill="var(--chart-1, #2563eb)">IR</text>
+            <text x="220" y="84" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">Impl. Readiness</text>
+            <text x="220" y="99" text-anchor="middle" font-size="8.8" fill="var(--muted-foreground, #64748b)">watches E-*, prd.*</text>
+            <text x="220" y="116" text-anchor="middle" font-size="8.4" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">Tier 3 required</text>
+          </g>
+
+          <g class="ch-node" data-stage="SP">
+            <rect x="302" y="42" width="124" height="92" rx="9" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.5"/>
+            <text x="364" y="66" text-anchor="middle" font-size="18" font-weight="800" fill="var(--chart-1, #2563eb)">SP</text>
+            <text x="364" y="84" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">Sprint Planning</text>
+            <text x="364" y="99" text-anchor="middle" font-size="8.8" fill="var(--muted-foreground, #64748b)">watches IR-*</text>
+            <text x="364" y="116" text-anchor="middle" font-size="8.4" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">Tier 3 required</text>
+          </g>
+
+          <g class="ch-node" data-stage="S">
+            <rect x="446" y="42" width="124" height="92" rx="9" fill="color-mix(in srgb, var(--chart-3, #d97706) 11%, var(--background, #fff))" stroke="var(--chart-3, #d97706)" stroke-width="1.8"/>
+            <text x="508" y="66" text-anchor="middle" font-size="18" font-weight="800" fill="var(--chart-3, #d97706)">S</text>
+            <text x="508" y="84" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">Story</text>
+            <text x="508" y="99" text-anchor="middle" font-size="8.8" fill="var(--muted-foreground, #64748b)">BRIDGE · AC metadata</text>
+            <text x="508" y="116" text-anchor="middle" font-size="8.4" font-family="var(--font-mono,monospace)" fill="var(--chart-3, #d97706)">dev + QR fan-out</text>
+          </g>
+
+          <g class="ch-node" data-stage="QR">
+            <rect x="590" y="42" width="124" height="92" rx="9" fill="var(--background, #fff)" stroke="var(--chart-2, #10b981)" stroke-width="1.6"/>
+            <text x="652" y="66" text-anchor="middle" font-size="18" font-weight="800" fill="var(--chart-2, #10b981)">QR</text>
+            <text x="652" y="84" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">Quality Record</text>
+            <text x="652" y="99" text-anchor="middle" font-size="8.8" fill="var(--muted-foreground, #64748b)">| Story | row required</text>
+            <text x="652" y="116" text-anchor="middle" font-size="8.4" font-family="var(--font-mono,monospace)" fill="var(--chart-2, #10b981)">approved QR required</text>
+          </g>
+
+          <g class="ch-node" data-stage="PR">
+            <rect x="734" y="42" width="132" height="92" rx="9" fill="color-mix(in srgb, var(--chart-5, #ec4899) 11%, var(--background, #fff))" stroke="var(--chart-5, #ec4899)" stroke-width="1.8"/>
+            <text x="800" y="66" text-anchor="middle" font-size="18" font-weight="800" fill="var(--chart-5, #ec4899)">PR</text>
+            <text x="800" y="84" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">Prod. Readiness</text>
+            <text x="800" y="99" text-anchor="middle" font-size="8.8" fill="var(--muted-foreground, #64748b)">rollback + release</text>
+            <text x="800" y="116" text-anchor="middle" font-size="8.4" font-family="var(--font-mono,monospace)" fill="var(--chart-5, #ec4899)">terminal · deploy</text>
+          </g>
+
+          <!-- Alternative Basis: STRUCT & contract -->
+          <g class="ch-node" data-stage="STRUCT">
+            <rect x="14" y="150" width="210" height="36" rx="7" fill="var(--muted, #f1f5f9)" stroke="var(--border, #94a3b8)" stroke-width="1.2" stroke-dasharray="4 3"/>
+            <text x="119" y="166" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--foreground, #171717)">Alternative: STRUCT-NNN · contract</text>
+            <text x="119" y="179" text-anchor="middle" font-size="8.5" fill="var(--muted-foreground, #64748b)">non-measured wiring / deterministic claim</text>
+          </g>
+          <path d="M 76 150 L 76 136" stroke="var(--border, #94a3b8)" stroke-width="1.3" stroke-dasharray="3 2" fill="none"/>
+
+          <!-- Runtime Hook Gates Band -->
+          <text x="14" y="218" font-size="10" font-weight="700" fill="var(--muted-foreground, #64748b)" letter-spacing="0.06em">RUNTIME HOOK GATES (mechanical enforcement on edits, commits &amp; deploys)</text>
+
+          <rect x="14" y="228" width="204" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.5"/>
+          <text x="28" y="249" font-size="11" font-weight="700" fill="var(--chart-1, #2563eb)">guard (Pre-Edit)</text>
+          <text x="28" y="265" font-size="9.2" fill="var(--foreground, #171717)">edits to src/, lib/</text>
+          <text x="28" y="282" font-size="8.8" fill="var(--muted-foreground, #64748b)">APPROVED + signed E-* / STRUCT</text>
+          <line x1="76" y1="228" x2="76" y2="188" stroke="var(--chart-1, #2563eb)" stroke-width="1.3" stroke-dasharray="3 3"/>
+
+          <rect x="234" y="228" width="212" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--chart-2, #10b981)" stroke-width="1.5"/>
+          <text x="248" y="249" font-size="11" font-weight="700" fill="var(--chart-2, #10b981)">quality (Pre-Commit)</text>
+          <text x="248" y="265" font-size="9.2" fill="var(--foreground, #171717)">git commit validation</text>
+          <text x="248" y="282" font-size="8.8" fill="var(--muted-foreground, #64748b)">S + approved QR (+ Tier 3: IR / SP)</text>
+          <line x1="395" y1="228" x2="508" y2="136" stroke="var(--chart-2, #10b981)" stroke-width="1.2" stroke-dasharray="3 3"/>
+
+          <rect x="462" y="228" width="204" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--chart-5, #ec4899)" stroke-width="1.5"/>
+          <text x="476" y="249" font-size="11" font-weight="700" fill="var(--chart-5, #ec4899)">deploy (Pre-Deploy)</text>
+          <text x="476" y="265" font-size="9.2" fill="var(--foreground, #171717)">terraform / kubectl / make deploy</text>
+          <text x="476" y="282" font-size="8.8" fill="var(--muted-foreground, #64748b)">IR + SP + approved QR + PR + freshness</text>
+          <line x1="620" y1="228" x2="800" y2="136" stroke="var(--chart-5, #ec4899)" stroke-width="1.2" stroke-dasharray="3 3"/>
+
+          <rect x="682" y="228" width="184" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--muted-foreground, #64748b)" stroke-width="1.4"/>
+          <text x="696" y="249" font-size="11" font-weight="700" fill="var(--foreground, #171717)">stop (Session End)</text>
+          <text x="696" y="265" font-size="9.2" fill="var(--foreground, #171717)">session-end summary</text>
+          <text x="696" y="282" font-size="8.8" fill="var(--muted-foreground, #64748b)">report-only — never blocks exit</text>
+        </svg>
+      </div>
+
+      <div class="ch-inspector">
+        <div class="ch-inspector-main">
+          <div class="ch-inspector-title">
+            <span id="st-name">E — Experiment Record</span>
+            <span class="ch-badge" id="st-skill">research-experiment</span>
+            <span class="ch-badge" id="st-path">docs/experiments/E-NNN.md</span>
+          </div>
+          <div id="st-desc" style="font-size:12px;color:var(--muted-foreground,#475569);">
+            Mandatory evidence gate before editing product code (<code>src/</code>, <code>lib/</code>). Must pass a <code>--broken</code>-controlled bench and be signed with the machine-local HMAC key as <code>APPROVED + GATE-OK-...</code>.
+          </div>
+        </div>
+        <pre class="ch-code" id="st-cmd">python3 scripts/create-record.py --type E --slug "..."
+# Verify signature:
+/metodoloji:verify E-NNN</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: RIGOR TIER & GATE SIMULATOR -->
+  <section class="ch-panel" id="panel-sim" role="tabpanel">
+    <div class="ch-surface">
+      <div class="ch-tier-row" role="group" aria-label="Select rigor tier">
+        <button class="ch-tier-btn" data-tier="1">
+          <span>Tier 1 · Light</span>
+          <small>Trivial fix, docs, hotfix (E bypass → S → QR)</small>
+        </button>
+        <button class="ch-tier-btn" data-tier="2">
+          <span>Tier 2 · Standard</span>
+          <small>Feature or refactor (E → S → QR + AC + tests)</small>
+        </button>
+        <button class="ch-tier-btn active" data-tier="3">
+          <span>Tier 3 · Full (default)</span>
+          <small>Core, security, ML, probabilistic (E → IR → SP → S → QR → PR)</small>
+        </button>
+      </div>
+
+      <div class="ch-toggle-grid">
+        <label class="ch-toggle"><input type="checkbox" id="tg-e" checked /> E-* (APPROVED + signed)</label>
+        <label class="ch-toggle"><input type="checkbox" id="tg-ir" checked /> IR-* (Readiness record)</label>
+        <label class="ch-toggle"><input type="checkbox" id="tg-sp" /> SP-* (Sprint plan)</label>
+        <label class="ch-toggle"><input type="checkbox" id="tg-s" checked /> S-* (done + AC)</label>
+        <label class="ch-toggle"><input type="checkbox" id="tg-qr" checked /> QR-* (record present)</label>
+        <label class="ch-toggle"><input type="checkbox" id="tg-qrok" checked /> QR approved (not REJECTED)</label>
+        <label class="ch-toggle"><input type="checkbox" id="tg-pr" /> PR-* (rollback ready)</label>
+        <label class="ch-toggle"><input type="checkbox" id="tg-fresh" checked /> Freshness: CURRENT (t2)</label>
+      </div>
+
+      <div class="ch-gate-grid" id="gate-results"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: DUAL CHAIN & VERIFICATION -->
+  <section class="ch-panel" id="panel-verify" role="tabpanel">
+    <div class="ch-surface">
+      <div class="ch-two-col">
+        <div class="ch-box">
+          <div class="ch-box-label">Two Chains Meet at One Bridge</div>
+          <div class="ch-kv-list">
+            <div class="ch-kv-row">
+              <span class="ch-kv-k">Delivery Chain</span>
+              <span class="ch-kv-v"><code>prd → ux → architecture → spec → epics → create-story → dev-story → code-review</code></span>
+            </div>
+            <div class="ch-kv-row">
+              <span class="ch-kv-k">Methodology Chain</span>
+              <span class="ch-kv-v"><code>E → IR → SP → S → QR → PR</code></span>
+            </div>
+            <div class="ch-kv-row">
+              <span class="ch-kv-k">Shared Bridge</span>
+              <span class="ch-kv-v"><code>create-story</code> (fans out to <code>dev-story</code> &amp; <code>quality-record</code>)</span>
+            </div>
+            <div class="ch-kv-row">
+              <span class="ch-kv-k">t2 Freshness Digest</span>
+              <span class="ch-kv-v">SHA-256 content digest — stale approvals cannot replay</span>
+            </div>
+            <div class="ch-kv-row">
+              <span class="ch-kv-k">HMAC Gate Key</span>
+              <span class="ch-kv-v"><code>~/.metodoloji/</code> (0600, outside repo, machine-local)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ch-box">
+          <div class="ch-box-label">/metodoloji:verify Outcomes</div>
+          <div class="ch-kv-list">
+            <div class="ch-kv-row">
+              <span class="ch-kv-k" style="color:var(--chart-2,#10b981);">VERIFIED</span>
+              <span class="ch-kv-v">Local HMAC signature and content match</span>
+            </div>
+            <div class="ch-kv-row">
+              <span class="ch-kv-k" style="color:var(--destructive,#dc2626);">FORGED</span>
+              <span class="ch-kv-v">Signature mismatch (or teammate's local key)</span>
+            </div>
+            <div class="ch-kv-row">
+              <span class="ch-kv-k" style="color:var(--destructive,#dc2626);">REJECTED</span>
+              <span class="ch-kv-v">Record rejected — blocks commit and deploy</span>
+            </div>
+            <div class="ch-kv-row">
+              <span class="ch-kv-k" style="color:var(--chart-3,#d97706);">ADVISORY-BLOCK</span>
+              <span class="ch-kv-v">Flagged in advisory mode instead of hard deny</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ch-box" style="margin-top:10px;">
+        <div class="ch-box-label">The 7 Offline Local Checks Every Change Must Clear</div>
+        <div class="ch-pill-row" style="margin-top:2px;">
+          <span class="ch-pill">python -m pytest -q</span>
+          <span class="ch-pill">sh scripts/check-plugin.sh</span>
+          <span class="ch-pill">sh scripts/check-custom.sh</span>
+          <span class="ch-pill">sh scripts/check-methodology.sh</span>
+          <span class="ch-pill">sh scripts/check-techdebt.sh</span>
+          <span class="ch-pill">python scripts/check-handoff.py</span>
+          <span class="ch-pill">check-triggers.py + external-context.py --strict</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  // Tabs
+  const tabs = document.querySelectorAll('.ch-tab');
+  const panels = {
+    map: document.getElementById('panel-map'),
+    sim: document.getElementById('panel-sim'),
+    verify: document.getElementById('panel-verify'),
+  };
+  tabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.tab;
+      tabs.forEach(t => {
+        const active = t === btn;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
+      Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === target));
+    });
+  });
+
+  // Stage inspector
+  const STAGES = {
+    E: {
+      name: 'E — Experiment Record',
+      skill: 'research-experiment',
+      path: 'docs/experiments/E-NNN.md',
+      desc: 'Mandatory evidence gate before editing product code (src/, lib/). Must pass a --broken-controlled bench and be signed with the machine-local HMAC key as APPROVED + GATE-OK-....',
+      cmd: 'python3 scripts/create-record.py --type E --slug "..."\n/metodoloji:verify E-NNN'
+    },
+    IR: {
+      name: 'IR — Implementation Readiness',
+      skill: 'check-implementation-readiness',
+      path: 'docs/development/IR-NNN.md',
+      desc: 'Watches E-* and prd.* changes; records pre-implementation risk and readiness review. Required at commit and deploy gates for Tier 3 work.',
+      cmd: 'blackboard.py link --a E-NNN --b IR-NNN --relation informs\nblackboard.py handoff --to sprint-planning --from-key IR-NNN'
+    },
+    SP: {
+      name: 'SP — Sprint Planning',
+      skill: 'sprint-planning',
+      path: 'docs/development/SP-NNN.md',
+      desc: 'Connects IR-* to sprint scope and planned stories. Any story citing SP-NNN is blocked at commit/deploy without a matching SP record.',
+      cmd: 'blackboard.py link --a IR-NNN --b SP-NNN --relation informs\nblackboard.py handoff --to create-story --from-key SP-NNN'
+    },
+    S: {
+      name: 'S — Story (Bridge)',
+      skill: 'create-story / dev-story',
+      path: 'docs/development/stories/S-NNN.md',
+      desc: 'Intersection of the Delivery and Methodology chains. Links [AC-N] criteria to Experiment (E-NNN or STRUCT-NNN); fans out to dev-story and quality-record at close-out.',
+      cmd: 'blackboard.py handoff --to dev-story --from-key story.S-NNN\nblackboard.py handoff --to quality-record --from-key S-NNN'
+    },
+    QR: {
+      name: 'QR — Quality Record',
+      skill: 'quality-record',
+      path: 'docs/quality/QR-NNN.md',
+      desc: 'Covers a done story only when explicitly declared (| Story | ... | or - **Story:** ...). A REJECTED QR blocks both commit and deploy.',
+      cmd: 'blackboard.py link --a story.S-NNN --b QR-NNN --relation validates\nblackboard.py handoff --to production-readiness --from-key QR-NNN'
+    },
+    PR: {
+      name: 'PR — Production Readiness',
+      skill: 'production-readiness',
+      path: 'docs/development/PR-NNN.md',
+      desc: 'Terminal gate of the chain. Declares release stories and rollback readiness; deploy commands (terraform, kubectl, make deploy, git push main) check this record.',
+      cmd: 'blackboard.py link --a QR-NNN --b PR-NNN --relation validates\nblackboard.py consume --channel handoff.production-readiness'
+    },
+    STRUCT: {
+      name: 'STRUCT-NNN & contract',
+      skill: 'structural-scope',
+      path: 'docs/structural/STRUCT-NNN.md',
+      desc: 'Non-measured wiring uses STRUCT-NNN declarations with justification; closed-set deterministic claims use contract records.',
+      cmd: '# Inside story AC:\n[AC-1] ... Experiment: STRUCT-001'
+    }
+  };
+
+  const nodeEls = document.querySelectorAll('.ch-node');
+  nodeEls.forEach(el => {
+    el.addEventListener('click', () => {
+      const info = STAGES[el.dataset.stage];
+      if (!info) return;
+      nodeEls.forEach(n => n.classList.remove('selected'));
+      el.classList.add('selected');
+      document.getElementById('st-name').textContent = info.name;
+      document.getElementById('st-skill').textContent = info.skill;
+      document.getElementById('st-path').textContent = info.path;
+      document.getElementById('st-desc').textContent = info.desc;
+      document.getElementById('st-cmd').textContent = info.cmd;
+    });
+  });
+
+  // Rigor Tier & Gate Simulator
+  let tier = 3;
+  const tierBtns = document.querySelectorAll('.ch-tier-btn');
+  const ids = ['tg-e', 'tg-ir', 'tg-sp', 'tg-s', 'tg-qr', 'tg-qrok', 'tg-pr', 'tg-fresh'];
+
+  function evaluate() {
+    const e = document.getElementById('tg-e').checked;
+    const ir = document.getElementById('tg-ir').checked;
+    const sp = document.getElementById('tg-sp').checked;
+    const s = document.getElementById('tg-s').checked;
+    const qr = document.getElementById('tg-qr').checked;
+    const qrok = document.getElementById('tg-qrok').checked;
+    const pr = document.getElementById('tg-pr').checked;
+    const fresh = document.getElementById('tg-fresh').checked;
+
+    const guardRes = e
+      ? { cls: 'allow', v: 'ALLOW', r: 'Signed APPROVED E-* record present; editing src/ and lib/ is allowed.' }
+      : { cls: 'deny', v: 'DENY', r: 'Product code edits require an APPROVED + GATE-OK-* experiment (or STRUCT).' };
+
+    let commitRes = { cls: 'allow', v: 'ALLOW', r: 'All required records and QR approval are in place.' };
+    if (tier === 3 && !ir) commitRes = { cls: 'deny', v: 'DENY', r: 'Tier 3 requires an IR-* record for done stories.' };
+    else if (!s) commitRes = { cls: 'deny', v: 'DENY', r: 'At least one valid Story (S-*) record is expected.' };
+    else if (!qr) commitRes = { cls: 'deny', v: 'DENY', r: 'Done story is missing an explicitly declared QR-* record.' };
+    else if (!qrok) commitRes = { cls: 'deny', v: 'DENY', r: 'QR-* verdict is REJECTED — commit is blocked.' };
+    else if (tier === 3 && !sp) commitRes = { cls: 'deny', v: 'DENY', r: 'Tier 3 / SP-referenced story is missing an SP-* record.' };
+    else if (!fresh) commitRes = { cls: 'deny', v: 'DENY', r: 'Record freshness is STALE — old approvals cannot replay.' };
+
+    let deployRes = { cls: 'allow', v: 'ALLOW', r: 'IR, SP, approved QR, PR, and freshness verified; deploy allowed.' };
+    if (commitRes.cls === 'deny') deployRes = { cls: 'deny', v: 'DENY', r: 'Commit chain incomplete: ' + commitRes.r };
+    else if (tier === 3 && !pr) deployRes = { cls: 'deny', v: 'DENY', r: 'Deploy is blocked without a Production Readiness (PR-*) record.' };
+
+    const openItems = [];
+    if (!e) openItems.push('E-*');
+    if (tier === 3 && !ir) openItems.push('IR-*');
+    if (tier === 3 && !sp) openItems.push('SP-*');
+    if (!qr || !qrok) openItems.push('QR-*');
+    if (tier === 3 && !pr) openItems.push('PR-*');
+    const stopRes = {
+      cls: 'report',
+      v: 'REPORT-ONLY',
+      r: openItems.length
+        ? `Exit is never blocked. Open items: ${openItems.join(', ')}.`
+        : 'Exit is never blocked. All chain records are complete.'
+    };
+
+    const cards = [
+      { name: 'guard (Pre-Edit)', ...guardRes },
+      { name: 'quality (Commit)', ...commitRes },
+      { name: 'deploy (Deploy)', ...deployRes },
+      { name: 'stop (Session End)', ...stopRes },
+    ];
+
+    document.getElementById('gate-results').innerHTML = cards.map(c => `
+      <div class="ch-gate-card ${c.cls}">
+        <div class="ch-gate-name">${c.name}</div>
+        <span class="ch-gate-verdict ${c.cls}">${c.v}</span>
+        <div class="ch-gate-reason">${c.r}</div>
+      </div>
+    `).join('');
+  }
+
+  tierBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tier = Number(btn.dataset.tier);
+      tierBtns.forEach(b => b.classList.toggle('active', b === btn));
+      evaluate();
+    });
+  });
+  ids.forEach(id => document.getElementById(id).addEventListener('change', evaluate));
+  evaluate();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>metodoloji — Skills &amp; Commands Ecosystem Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--background, #fff); color: var(--foreground, #171717); font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif); font-size: 13px; line-height: 1.5; }
+  body { max-width: 980px; margin: 0 auto; padding: 24px 20px 32px; }
+  .ui { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+  .title { margin: 0; font-size: 16px; font-weight: 700; }
+  .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted-foreground, #64748b); }
+  .surface { background: var(--card, #f8fafc); border: 1px solid var(--border, #e2e8f0); border-radius: var(--radius, 10px); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .btn { appearance: none; border: 1px solid var(--border, #cbd5e1); background: var(--background, #fff); color: var(--foreground, #0f172a); font: 600 11.5px inherit; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+  .btn.active { border-color: var(--primary, #2563eb); background: color-mix(in srgb, var(--primary, #2563eb) 12%, var(--background, #fff)); }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill { font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.5px; padding: 4px 8px; border-radius: 7px; background: var(--background, #fff); border: 1px solid var(--border, #cbd5e1); }
+  .pill.cmd { border-color: var(--chart-1, #2563eb); background: color-mix(in srgb, var(--chart-1, #2563eb) 9%, var(--background, #fff)); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="ui">
+  <div>
+    <h2 class="title">Skills &amp; Commands Ecosystem (49 Skills · 5 Commands)</h2>
+    <p class="sub">Filter by role; <code>DIGEST_FIRST</code> openers always start from <code>orient.py</code>.</p>
+  </div>
+  <div class="surface">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+      <button class="btn active" data-f="all">All</button>
+      <button class="btn" data-f="chain">Chain</button>
+      <button class="btn" data-f="discovery">Discovery</button>
+      <button class="btn" data-f="review">Inline / Review</button>
+      <button class="btn" data-f="contrib">Contributor / Router</button>
+      <button class="btn" data-f="tool">Tools</button>
+    </div>
+    <div class="pills" id="sk-list"></div>
+    <div style="font-size:10.5px;font-weight:700;color:var(--muted-foreground,#64748b);text-transform:uppercase;letter-spacing:.05em;margin-top:4px;">Slash Commands</div>
+    <div class="pills">
+      <span class="pill cmd">/metodoloji:init</span>
+      <span class="pill cmd">/metodoloji:gate-setup</span>
+      <span class="pill cmd">/metodoloji:verify</span>
+      <span class="pill cmd">/metodoloji:audit</span>
+      <span class="pill cmd">/metodoloji:add &lt;source&gt;</span>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const SK=[
+    ['prd','chain'],['ux','chain'],['architecture','chain'],['spec','chain'],
+    ['create-epics-and-stories','chain'],['create-story','chain'],['dev-story','chain'],['code-review','chain'],
+    ['research-experiment','chain'],['check-implementation-readiness','chain'],['sprint-planning','chain'],
+    ['quality-record','chain'],['production-readiness','chain'],['quick-dev','chain'],['dev-auto','chain'],
+    ['retrospective','chain'],['correct-course','chain'],
+    ['forge-idea','discovery'],['brainstorming','discovery'],['prfaq','discovery'],['product-brief','discovery'],
+    ['market-research','discovery'],['domain-research','discovery'],['technical-research','discovery'],
+    ['editorial-review-prose','review'],['editorial-review-structure','review'],
+    ['review-adversarial-general','review'],['review-edge-case-hunter','review'],
+    ['help','contrib'],['sprint-status','contrib'],['party-mode','contrib'],['advanced-elicitation','contrib'],['eval-runner','contrib'],
+    ['document-project','tool'],['generate-project-context','tool'],['index-docs','tool'],['shard-doc','tool'],
+    ['workflow-builder','tool'],['customize','tool'],['checkpoint-preview','tool'],['project-memory','tool']
+  ];
+  let f='all';
+  function render(){
+    document.getElementById('sk-list').innerHTML=SK.filter(x=>f==='all'||x[1]===f).map(([n])=>`<span class="pill">${n}</span>`).join('');
+  }
+  const bs=document.querySelectorAll('[data-f]');
+  bs.forEach(b=>b.addEventListener('click',()=>{f=b.dataset.f;bs.forEach(x=>x.classList.toggle('active',x===b));render();}));
+  render();
+})();
+</script>
+</body>
+</html>

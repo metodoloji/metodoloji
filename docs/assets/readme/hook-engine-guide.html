@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>metodoloji — Hook Engine &amp; 4 Runtimes Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--background, #fff); color: var(--foreground, #171717); font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif); font-size: 13px; line-height: 1.5; }
+  body { max-width: 980px; margin: 0 auto; padding: 24px 20px 32px; }
+  .ui { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+  .hdr { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .title { margin: 0; font-size: 16px; font-weight: 700; }
+  .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted-foreground, #64748b); }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: var(--radius, 8px); background: var(--muted, #f1f5f9); border: 1px solid var(--border, #e2e8f0); }
+  .tab { appearance: none; border: none; background: transparent; color: var(--muted-foreground, #475569); font: 600 12px inherit; padding: 5px 10px; border-radius: calc(var(--radius, 8px) - 2px); cursor: pointer; }
+  .tab.active { background: var(--card, #fff); color: var(--foreground, #0f172a); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .panel { display: none; flex-direction: column; gap: 10px; }
+  .panel.active { display: flex; }
+  .surface { background: var(--card, #f8fafc); border: 1px solid var(--border, #e2e8f0); border-radius: var(--radius, 10px); padding: 16px; }
+  .svg-wrap { width: 100%; overflow-x: auto; }
+  .svg-wrap svg { display: block; width: 100%; min-width: 660px; height: auto; }
+  .box { background: var(--background, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-foreground, #64748b); }
+  .btn { appearance: none; border: 1px solid var(--border, #cbd5e1); background: var(--background, #fff); color: var(--foreground, #0f172a); font: 600 11.5px inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  .btn.active { border-color: var(--primary, #2563eb); background: color-mix(in srgb, var(--primary, #2563eb) 12%, var(--background, #fff)); }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .pill { font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; align-self: flex-start; }
+  .pill.deny { background: color-mix(in srgb, var(--destructive, #dc2626) 14%, transparent); color: var(--destructive, #dc2626); }
+  .pill.allow { background: color-mix(in srgb, var(--chart-2, #10b981) 14%, transparent); color: var(--chart-2, #059669); }
+  .pill.warn { background: color-mix(in srgb, var(--chart-3, #d97706) 14%, transparent); color: var(--chart-3, #d97706); }
+  .rt-node { cursor: pointer; }
+  .rt-node.selected rect { stroke-width: 2.6; }
+</style>
+</head>
+<body>
+<div class="ui">
+  <div class="hdr">
+    <div>
+      <h2 class="title">Hook Engine &amp; 4 Runtimes Architecture</h2>
+      <p class="sub">One shared Python engine (<code>hooks/engine/main.py</code>), four agent runtimes, and <code>fail-closed</code> / <code>fail-open</code> routing.</p>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-t="arch">1. 4 Runtimes → 1 Engine</button>
+      <button class="tab" data-t="sim">2. Fail-Closed Simulator</button>
+    </div>
+  </div>
+
+  <section class="panel active" id="p-arch">
+    <div class="surface">
+      <div class="svg-wrap">
+        <svg viewBox="0 0 860 220" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="hm-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 1 L10 5 L0 9z" fill="var(--chart-1,#2563eb)"/>
+            </marker>
+            <marker id="hm-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 1 L10 5 L0 9z" fill="var(--chart-2,#10b981)"/>
+            </marker>
+          </defs>
+          <g class="rt-node selected" data-rt="cc">
+            <rect x="14" y="16" width="175" height="40" rx="7" fill="var(--background,#fff)" stroke="var(--chart-1,#2563eb)" stroke-width="2"/>
+            <text x="101" y="34" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground,#171717)">Claude Code [CC]</text>
+            <text x="101" y="48" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground,#64748b)">hooks/hooks.json</text>
+          </g>
+          <g class="rt-node" data-rt="oh">
+            <rect x="14" y="66" width="175" height="40" rx="7" fill="var(--background,#fff)" stroke="var(--chart-1,#2563eb)" stroke-width="1.4"/>
+            <text x="101" y="84" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground,#171717)">OpenHands</text>
+            <text x="101" y="98" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground,#64748b)">hooks/hooks.json</text>
+          </g>
+          <g class="rt-node" data-rt="oc">
+            <rect x="14" y="116" width="175" height="40" rx="7" fill="var(--background,#fff)" stroke="var(--chart-4,#7c3aed)" stroke-width="1.4"/>
+            <text x="101" y="134" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground,#171717)">OpenCode (v2)</text>
+            <text x="101" y="148" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground,#64748b)">opencode-plugin/</text>
+          </g>
+          <g class="rt-node" data-rt="hm">
+            <rect x="14" y="166" width="175" height="40" rx="7" fill="var(--background,#fff)" stroke="var(--chart-3,#d97706)" stroke-width="1.4"/>
+            <text x="101" y="184" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground,#171717)">Hermes Agent</text>
+            <text x="101" y="198" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground,#64748b)">hermes_adapter.py</text>
+          </g>
+          <path d="M189 36 L260 95" stroke="var(--chart-1,#2563eb)" stroke-width="1.5" marker-end="url(#hm-a)"/>
+          <path d="M189 86 L260 105" stroke="var(--chart-1,#2563eb)" stroke-width="1.5" marker-end="url(#hm-a)"/>
+          <path d="M189 136 L260 115" stroke="var(--chart-1,#2563eb)" stroke-width="1.5" marker-end="url(#hm-a)"/>
+          <path d="M189 186 L260 125" stroke="var(--chart-1,#2563eb)" stroke-width="1.5" marker-end="url(#hm-a)"/>
+          <rect x="262" y="64" width="210" height="92" rx="10" fill="color-mix(in srgb, var(--chart-1,#2563eb) 10%, var(--background,#fff))" stroke="var(--chart-1,#2563eb)" stroke-width="2"/>
+          <text x="367" y="92" text-anchor="middle" font-size="12" font-weight="800" fill="var(--foreground,#171717)">hooks/engine/main.py</text>
+          <text x="367" y="110" text-anchor="middle" font-size="9.5" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground,#64748b)">HOOK_TYPE env / argv</text>
+          <text x="367" y="126" text-anchor="middle" font-size="9.5" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground,#64748b)">--runtime=&lt;name&gt;</text>
+          <text x="367" y="144" text-anchor="middle" font-size="9" fill="var(--chart-1,#2563eb)">single source of truth</text>
+          <path d="M472 88 L560 40" stroke="var(--chart-2,#10b981)" stroke-width="1.6" marker-end="url(#hm-g)"/>
+          <path d="M472 102 L560 88" stroke="var(--chart-2,#10b981)" stroke-width="1.6" marker-end="url(#hm-g)"/>
+          <path d="M472 118 L560 136" stroke="var(--chart-2,#10b981)" stroke-width="1.6" marker-end="url(#hm-g)"/>
+          <path d="M472 134 L560 184" stroke="var(--chart-2,#10b981)" stroke-width="1.6" marker-end="url(#hm-g)"/>
+          <rect x="562" y="18" width="280" height="38" rx="7" fill="var(--background,#fff)" stroke="var(--chart-1,#2563eb)" stroke-width="1.4"/>
+          <text x="576" y="35" font-size="10.5" font-weight="700" fill="var(--foreground,#171717)">guard / pre</text>
+          <text x="576" y="49" font-size="9" fill="var(--destructive,#dc2626)">Always fail-closed</text>
+          <rect x="562" y="68" width="280" height="38" rx="7" fill="var(--background,#fff)" stroke="var(--chart-2,#10b981)" stroke-width="1.4"/>
+          <text x="576" y="85" font-size="10.5" font-weight="700" fill="var(--foreground,#171717)">quality (commit)</text>
+          <text x="576" y="99" font-size="9" fill="var(--muted-foreground,#64748b)">quality_gate == hard → fail-closed</text>
+          <rect x="562" y="118" width="280" height="38" rx="7" fill="var(--background,#fff)" stroke="var(--chart-5,#ec4899)" stroke-width="1.4"/>
+          <text x="576" y="135" font-size="10.5" font-weight="700" fill="var(--foreground,#171717)">deploy (push/deploy)</text>
+          <text x="576" y="149" font-size="9" fill="var(--muted-foreground,#64748b)">deploy_guard == hard → fail-closed</text>
+          <rect x="562" y="168" width="280" height="38" rx="7" fill="var(--background,#fff)" stroke="var(--muted-foreground,#64748b)" stroke-width="1.4"/>
+          <text x="576" y="185" font-size="10.5" font-weight="700" fill="var(--foreground,#171717)">stop (session end)</text>
+          <text x="576" y="199" font-size="9" fill="var(--chart-2,#10b981)">Report-only — never blocks exit</text>
+        </svg>
+      </div>
+      <div class="box" style="margin-top:10px;background:var(--muted,#f1f5f9);">
+        <div class="lbl" id="rt-name">Claude Code [CC]</div>
+        <div id="rt-desc" style="font-size:12px;">Invokes <code>hook-entry.sh</code> via <code>hooks/hooks.json</code>; mode is passed via <code>HOOK_TYPE</code> env. Manifest is generated by <code>sync-hooks-json.py --write</code>.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-sim">
+    <div class="surface">
+      <div class="row" style="margin-bottom:10px;">
+        <span class="lbl">Hook:</span>
+        <button class="btn active" data-h="guard">guard / pre</button>
+        <button class="btn" data-h="quality">quality</button>
+        <button class="btn" data-h="deploy">deploy</button>
+        <button class="btn" data-h="stop">stop</button>
+        <button class="btn" data-h="unknown">unknown</button>
+      </div>
+      <div class="row" style="margin-bottom:12px;">
+        <span class="lbl">State:</span>
+        <label><input type="checkbox" id="hm-hard" checked /> Gate mode = <code>hard</code></label>
+        <label><input type="checkbox" id="hm-err" checked /> Handler / runtime failure</label>
+      </div>
+      <div class="box">
+        <span class="pill deny" id="hm-verdict">FAIL-CLOSED → DENY</span>
+        <div id="hm-reason" style="font-size:12px;"></div>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+(function(){
+  const tabs=document.querySelectorAll('.tab');
+  tabs.forEach(t=>t.addEventListener('click',()=>{
+    tabs.forEach(x=>x.classList.toggle('active',x===t));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-'+t.dataset.t));
+  }));
+  const RTS={
+    cc:{n:'Claude Code [CC]',d:'Invokes hook-entry.sh via hooks/hooks.json; mode is passed via HOOK_TYPE env. Manifest is generated by sync-hooks-json.py --write.'},
+    oh:{n:'OpenHands',d:'Reads the same hooks/hooks.json manifest and connects via main.py --runtime=openhands.'},
+    oc:{n:'OpenCode (v2)',d:'opencode-plugin/ TypeScript bridge normalizes tool calls and routes them into the same Python engine.'},
+    hm:{n:'Hermes Agent',d:'plugin.yaml + hermes_adapter.py + hermes_tools.py bridge connects the shared engine and blackboard tools.'}
+  };
+  const nodes=document.querySelectorAll('.rt-node');
+  nodes.forEach(n=>n.addEventListener('click',()=>{
+    nodes.forEach(x=>x.classList.remove('selected'));n.classList.add('selected');
+    const i=RTS[n.dataset.rt];document.getElementById('rt-name').textContent=i.n;document.getElementById('rt-desc').textContent=i.d;
+  }));
+  let hk='guard';
+  const hbtns=document.querySelectorAll('[data-h]');
+  function evalSim(){
+    const hard=document.getElementById('hm-hard').checked;
+    const err=document.getElementById('hm-err').checked;
+    const v=document.getElementById('hm-verdict'), r=document.getElementById('hm-reason');
+    if(hk==='unknown'){v.className='pill deny';v.textContent='FAIL-CLOSED → DENY';r.textContent='_deny_unknown_hook_type(): unrecognized hook modes never fall through to allow.';return;}
+    if(!err){v.className='pill allow';v.textContent='NORMAL FLOW';r.textContent='Handler ran cleanly; the record gate rules (E/IR/SP/S/QR/PR) apply.';return;}
+    if(hk==='guard'||((hk==='quality'||hk==='deploy')&&hard)){
+      v.className='pill deny';v.textContent='FAIL-CLOSED → DENY';
+      r.textContent=hk==='guard'?'guard and pre always fail closed — failures block edits safely.':`${hk} is in hard mode, so failures block safely.`;
+    } else if(hk==='stop'){
+      v.className='pill allow';v.textContent='FAIL-OPEN → REPORT UNAVAILABLE';
+      r.textContent='stop is report-only; failures never block exiting the session.';
+    } else {
+      v.className='pill warn';v.textContent='SOFT ALLOW + WARNING';
+      r.textContent='In soft mode, the failure is surfaced in methodology_warnings and the call is allowed.';
+    }
+  }
+  hbtns.forEach(b=>b.addEventListener('click',()=>{hk=b.dataset.h;hbtns.forEach(x=>x.classList.toggle('active',x===b));evalSim();}));
+  document.getElementById('hm-hard').addEventListener('change',evalSim);
+  document.getElementById('hm-err').addEventListener('change',evalSim);
+  evalSim();
+})();
+</script>
+</body>
+</html>

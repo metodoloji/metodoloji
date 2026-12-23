@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>metodoloji — Experiment Integrity &amp; HMAC Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--background, #fff); color: var(--foreground, #171717); font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif); font-size: 13px; line-height: 1.5; }
+  body { max-width: 980px; margin: 0 auto; padding: 24px 20px 32px; }
+  .ui { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+  .title { margin: 0; font-size: 16px; font-weight: 700; }
+  .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted-foreground, #64748b); }
+  .surface { background: var(--card, #f8fafc); border: 1px solid var(--border, #e2e8f0); border-radius: var(--radius, 10px); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
+  .box { background: var(--background, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-foreground, #64748b); }
+  .row { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; padding-bottom: 4px; border-bottom: 1px solid var(--border, #e2e8f0); }
+  .row:last-child { border-bottom: none; padding-bottom: 0; }
+  .closed { color: var(--chart-2, #059669); font-family: var(--font-mono, monospace); font-weight: 700; font-size: 10.5px; }
+  .btn { appearance: none; border: 1px solid var(--border, #cbd5e1); background: var(--background, #fff); color: var(--foreground, #0f172a); font: 600 11.5px inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  .btn.active { border-color: var(--primary, #2563eb); background: color-mix(in srgb, var(--primary, #2563eb) 12%, var(--background, #fff)); }
+</style>
+</head>
+<body>
+<div class="ui">
+  <div>
+    <h2 class="title">Experiment Integrity &amp; HMAC Signing (<code>experiment-integrity.md</code>)</h2>
+    <p class="sub"><code>APPROVED + GATE-OK-...</code> tokens cannot be minted from fake stdout; raw samples are recounted and signed with a machine-local key.</p>
+  </div>
+  <div class="surface">
+    <div class="grid2">
+      <div class="box">
+        <div class="lbl">9 Closed Attack Surfaces</div>
+        <div class="row"><span>1. Manual number declaration (<code>--measured</code>)</span><span class="closed">CLOSED</span></div>
+        <div class="row"><span>2. Bench in free zone (<code>scratch/</code>, <code>tmp/</code>)</span><span class="closed">CLOSED</span></div>
+        <div class="row"><span>3. Inline eval (<code>node -e</code> / <code>-c</code>)</span><span class="closed">CLOSED</span></div>
+        <div class="row"><span>4. Printed aggregate without raw samples</span><span class="closed">CLOSED</span></div>
+        <div class="row"><span>5. Aggregate disagrees with raw samples</span><span class="closed">CLOSED</span></div>
+        <div class="row"><span>6. Stale sample file (mtime &lt; run start)</span><span class="closed">CLOSED</span></div>
+        <div class="row"><span>7. Sample file outside project root</span><span class="closed">CLOSED</span></div>
+        <div class="row"><span>8. Sample missing boolean <code>ok</code> verdict</span><span class="closed">CLOSED</span></div>
+        <div class="row"><span>9. Unfalsifiable test (<code>--broken</code> passes)</span><span class="closed">CLOSED</span></div>
+      </div>
+      <div class="box">
+        <div class="lbl">Why Does <code>FORGED</code> Appear? (Simulator)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px;">
+          <button class="btn active" data-k="same">Same machine key</button>
+          <button class="btn" data-k="peer">Teammate's record</button>
+          <button class="btn" data-k="tamper">Content modified</button>
+          <button class="btn" data-k="adv">Advisory mode</button>
+        </div>
+        <div id="ig-v" style="font-family:var(--font-mono,monospace);font-size:14px;font-weight:800;color:var(--chart-2,#059669);">VERIFIED</div>
+        <div id="ig-d" style="font-size:12px;color:var(--muted-foreground,#475569);"></div>
+        <div style="font-size:11px;color:var(--muted-foreground,#64748b);margin-top:4px;">Key path: <code>~/.metodoloji/</code> (<code>0600</code>, never committed or inspected).</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const M={
+    same:{v:'VERIFIED',c:'var(--chart-2,#059669)',d:'Signature computed with the local HMAC key matches the GATE-OK token in the record.'},
+    peer:{v:'FORGED',c:'var(--destructive,#dc2626)',d:'Expected! Every machine signs with its own local key, so a teammate record reads FORGED here.'},
+    tamper:{v:'FORGED',c:'var(--destructive,#dc2626)',d:'Content changed after approval, breaking the HMAC and t2 digest — the gate blocks.'},
+    adv:{v:'ADVISORY-BLOCK',c:'var(--chart-3,#d97706)',d:'Violation caught; reported in advisory mode instead of issuing a hard DENY.'}
+  };
+  const bs=document.querySelectorAll('[data-k]');
+  function set(k){const i=M[k];const v=document.getElementById('ig-v');v.textContent=i.v;v.style.color=i.c;document.getElementById('ig-d').textContent=i.d;}
+  bs.forEach(b=>b.addEventListener('click',()=>{bs.forEach(x=>x.classList.toggle('active',x===b));set(b.dataset.k);}));
+  set('same');
+})();
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 
 # metodoloji
 
-![version](https://img.shields.io/badge/version-0.5.38-00E5FF?style=flat-square&labelColor=080C14) ![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square&labelColor=080C14) ![python](https://img.shields.io/badge/python-3.11%2B-38BDF8?style=flat-square&labelColor=080C14) ![tests](https://img.shields.io/badge/tests-2%2C881-10B981?style=flat-square&labelColor=080C14) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-64748B?style=flat-square&labelColor=080C14)
+![version](https://img.shields.io/badge/version-0.5.39-00E5FF?style=flat-square&labelColor=080C14) ![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square&labelColor=080C14) ![python](https://img.shields.io/badge/python-3.11%2B-38BDF8?style=flat-square&labelColor=080C14) ![tests](https://img.shields.io/badge/tests-2%2C881-10B981?style=flat-square&labelColor=080C14) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-64748B?style=flat-square&labelColor=080C14)
 
 **Mechanical approval gates for coding agents — enforced at the runtime hook boundary.**
 
@@ -47,7 +47,15 @@
 
 - **One shared engine, four runtimes:** `[CC]` & OpenHands read `hooks/hooks.json`; OpenCode uses `opencode-plugin/` ([`docs/OPENCODE.md`](docs/OPENCODE.md)); Hermes Agent uses `plugin.yaml` + `hermes_adapter.py` ([`docs/HERMES.md`](docs/HERMES.md)).
 - **Clean project isolation:** Methodology records live in your project's `docs/` folder, `freshness.py` checks `t2` SHA-256 content digests so stale approvals cannot be replayed, and your machine-local HMAC gate key stays in `~/.metodoloji/` outside any repo.
-- **Persistent memory:** `.metodoloji/blackboard.sqlite` (SQLite WAL; or `"json"` backend if configured) carries active focus, graph links, and handoffs across closed terminals.
+- **Persistent memory:** `.metodoloji/blackboard.sqlite` (SQLite WAL; or `"json"` backend if configured) carries active focus, graph links, and handoffs across closed terminals. Open any interactive HTML guide in a browser: [`chain`](docs/assets/readme/chain-guide.html) · [`blackboard`](docs/assets/readme/blackboard-guide.html) · [`handoff`](docs/assets/readme/handoff-guide.html) · [`hook-engine`](docs/assets/readme/hook-engine-guide.html) · [`freshness`](docs/assets/readme/freshness-guide.html) · [`workflow`](docs/assets/readme/workflow-guide.html) · [`canvas`](docs/assets/readme/canvas-guide.html) · [`integrity`](docs/assets/readme/integrity-guide.html) · [`radar`](docs/assets/readme/radar-guide.html) · [`skills`](docs/assets/readme/skills-guide.html).
+
+---
+
+## Autonomous resume — never track where you left off
+
+`metodoloji` can operate autonomously across sessions because it records everything as you go—record chain state in `docs/`, plus active focus, graph links, and waiting handoffs in `.metodoloji/blackboard.sqlite`. You never have to remember what finished, what was blocked, or what comes next.
+
+When you return to a project, run `/metodoloji:help` or just ask in plain language (for example, *"continue with the next right step"*). The `help` skill reads the saved state via `hooks/scripts/orient.py` (records, sprint status, open plans, stale verdicts, and waiting handoffs), computes the `NEXT` step, and continues straight from where the project left off.
 
 ---
 
@@ -110,6 +118,7 @@ hermes plugins enable metodoloji
 | `/metodoloji:verify` | Verify one record: `VERIFIED`, `FORGED`, `REJECTED`, or `ADVISORY-BLOCK` |
 | `/metodoloji:audit` | Check plugin integrity, bridges, chain gaps, and gate modes |
 | `/metodoloji:add <source>` | Analyze a repo URL, docs site, or PDF/Markdown into `docs/research/external/` |
+| `/metodoloji:help` *(skill)* | Read saved state via `orient.py`, show the `NEXT` step, and resume where you left off |
 
 > **Two rules:** Never inspect or `cat` the gate key (the guard blocks key references—fix key issues with `/metodoloji:gate-setup`), and expect `FORGED` on a teammate's record because each machine signs with its own local key.
 
@@ -152,6 +161,7 @@ metodoloji/
 └── docs/                # runtime guides, design notes, README visual assets
 ```
 
+- **Interactive HTML guides:** [`chain`](docs/assets/readme/chain-guide.html) · [`blackboard`](docs/assets/readme/blackboard-guide.html) · [`handoff`](docs/assets/readme/handoff-guide.html) · [`hook-engine`](docs/assets/readme/hook-engine-guide.html) · [`freshness`](docs/assets/readme/freshness-guide.html) · [`workflow`](docs/assets/readme/workflow-guide.html) · [`canvas`](docs/assets/readme/canvas-guide.html) · [`integrity`](docs/assets/readme/integrity-guide.html) · [`radar`](docs/assets/readme/radar-guide.html) · [`skills`](docs/assets/readme/skills-guide.html)
 - **Guides:** [`docs/HERMES.md`](docs/HERMES.md) · [`docs/OPENCODE.md`](docs/OPENCODE.md) · [`docs/JEV.md`](docs/JEV.md) · [`docs/design/experiment-integrity.md`](docs/design/experiment-integrity.md) · [`docs/design/structural-scope.md`](docs/design/structural-scope.md) · [`docs/development/README.md`](docs/development/README.md) · [`SECURITY.md`](SECURITY.md)
 - **Contributing:** Open an experiment (with a `--broken` control bench) or `STRUCT` declaration, implement inside verified scope, and clear all seven local checks. Source content and shipped docs are strictly English.
 - **License:** MIT — see [LICENSE](LICENSE).

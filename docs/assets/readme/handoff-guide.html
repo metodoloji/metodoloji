@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>metodoloji — Interactive Handoff Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--background, #ffffff);
+    color: var(--foreground, #171717);
+    font-family: var(--font-sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  body {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 24px 20px 32px;
+  }
+
+  .hv-root {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 4px 0 8px 0;
+  }
+
+  .hv-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .hv-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--foreground, #171717);
+  }
+  .hv-sub {
+    margin: 2px 0 0 0;
+    font-size: 12px;
+    color: var(--muted-foreground, #64748b);
+  }
+
+  .hv-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--radius, 8px);
+    background: var(--muted, #f1f5f9);
+    border: 1px solid var(--border, #e2e8f0);
+  }
+  .hv-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #475569);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 11px;
+    border-radius: calc(var(--radius, 8px) - 2px);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+  }
+  .hv-tab:hover {
+    background: var(--accent, #e2e8f0);
+    color: var(--accent-foreground, #0f172a);
+  }
+  .hv-tab.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #0f172a);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+
+  .hv-panel { display: none; flex-direction: column; gap: 12px; }
+  .hv-panel.active { display: flex; }
+
+  .hv-surface {
+    background: var(--card, #f8fafc);
+    color: var(--card-foreground, #171717);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: var(--radius, 10px);
+    padding: 16px;
+  }
+
+  .hv-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 11px;
+    color: var(--muted-foreground, #64748b);
+    margin-bottom: 10px;
+  }
+  .hv-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .hv-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    display: inline-block;
+  }
+
+  .hv-svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .hv-svg-wrap svg {
+    display: block;
+    width: 100%;
+    min-width: 680px;
+    height: auto;
+  }
+  .hv-node {
+    cursor: pointer;
+    transition: opacity 150ms ease;
+  }
+  .hv-node:hover rect {
+    filter: brightness(0.95);
+    stroke-width: 2;
+  }
+  .hv-node.selected rect {
+    stroke-width: 2.5;
+  }
+
+  .hv-inspector {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: var(--radius, 8px);
+    background: var(--muted, #f1f5f9);
+    border: 1px solid var(--border, #e2e8f0);
+  }
+  .hv-inspector-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 220px;
+    flex: 1;
+  }
+  .hv-inspector-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--foreground, #0f172a);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .hv-badge {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--secondary, #e2e8f0);
+    color: var(--secondary-foreground, #1e293b);
+    border: 1px solid var(--border, #cbd5e1);
+  }
+  .hv-code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: var(--background, #ffffff);
+    color: var(--foreground, #0f172a);
+    border: 1px solid var(--border, #cbd5e1);
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+  }
+
+  /* Simulator */
+  .hv-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .hv-btn {
+    appearance: none;
+    border: 1px solid var(--border, #cbd5e1);
+    background: var(--background, #ffffff);
+    color: var(--foreground, #0f172a);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: calc(var(--radius, 8px) - 2px);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+  .hv-btn:hover:not(:disabled) {
+    background: var(--accent, #e2e8f0);
+    color: var(--accent-foreground, #0f172a);
+  }
+  .hv-btn.primary {
+    background: var(--primary, #2563eb);
+    color: var(--primary-foreground, #ffffff);
+    border-color: transparent;
+  }
+  .hv-btn.primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    background: var(--primary, #2563eb);
+    color: var(--primary-foreground, #ffffff);
+  }
+  .hv-btn.danger {
+    color: var(--destructive, #dc2626);
+    border-color: var(--destructive, #dc2626);
+  }
+  .hv-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .hv-stage-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 680px) {
+    .hv-stage-grid { grid-template-columns: 1fr; }
+  }
+  .hv-box {
+    background: var(--background, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: var(--radius, 8px);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .hv-box-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted-foreground, #64748b);
+  }
+  .hv-baton {
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    border: 1px dashed var(--border, #cbd5e1);
+    color: var(--muted-foreground, #64748b);
+  }
+  .hv-baton.live {
+    border-style: solid;
+    border-color: var(--chart-1, #2563eb);
+    background: color-mix(in srgb, var(--chart-1, #2563eb) 10%, transparent);
+    color: var(--foreground, #0f172a);
+  }
+  .hv-baton.edited {
+    border-style: solid;
+    border-color: var(--chart-3, #d97706);
+    background: color-mix(in srgb, var(--chart-3, #d97706) 12%, transparent);
+    color: var(--foreground, #0f172a);
+  }
+  .hv-baton.consumed {
+    border-style: solid;
+    border-color: var(--chart-2, #10b981);
+    background: color-mix(in srgb, var(--chart-2, #10b981) 12%, transparent);
+    color: var(--foreground, #0f172a);
+  }
+  .hv-baton.retired {
+    border-style: solid;
+    border-color: var(--destructive, #dc2626);
+    background: color-mix(in srgb, var(--destructive, #dc2626) 10%, transparent);
+    color: var(--foreground, #0f172a);
+    text-decoration: line-through;
+  }
+
+  .hv-log-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 10px;
+  }
+  @media (max-width: 680px) {
+    .hv-log-grid { grid-template-columns: 1fr; }
+  }
+  .hv-log-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+  }
+  .hv-log-item {
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: var(--muted, #f1f5f9);
+    border-left: 3px solid var(--border, #cbd5e1);
+    color: var(--foreground, #0f172a);
+  }
+  .hv-sim-msg {
+    font-size: 12px;
+    color: var(--foreground, #0f172a);
+    padding: 9px 12px;
+    border-radius: 6px;
+    background: var(--muted, #f1f5f9);
+    border-left: 3px solid var(--primary, #2563eb);
+    margin-bottom: 10px;
+  }
+
+  /* Freshness & Guardrails */
+  .hv-verdict-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 720px) {
+    .hv-verdict-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .hv-vcard {
+    background: var(--background, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-top-width: 3px;
+    border-radius: var(--radius, 8px);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .hv-vcard-name {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .hv-vcard-desc {
+    font-size: 11.5px;
+    color: var(--muted-foreground, #475569);
+  }
+
+  .hv-two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  @media (max-width: 680px) {
+    .hv-two-col { grid-template-columns: 1fr; }
+  }
+
+  .hv-kv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin: 0;
+  }
+  .hv-kv-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+    font-size: 12px;
+  }
+  .hv-kv-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .hv-kv-k {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    color: var(--foreground, #0f172a);
+    font-weight: 600;
+  }
+  .hv-kv-v {
+    color: var(--muted-foreground, #475569);
+    text-align: right;
+    font-size: 11.5px;
+  }
+
+  .hv-pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .hv-pill {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--muted, #f1f5f9);
+    border: 1px solid var(--border, #cbd5e1);
+    color: var(--foreground, #0f172a);
+  }
+</style>
+</head>
+<body>
+<div class="hv-root">
+  <div class="hv-header">
+    <div>
+      <h2 class="hv-title">Handoff: Cross-Skill Relay Protocol</h2>
+      <p class="hv-sub">Persistent handshake signals stored in <code>blackboard.sqlite</code> that survive closed terminals and sessions.</p>
+    </div>
+    <div class="hv-tabs" role="tablist" aria-label="Handoff views">
+      <button class="hv-tab active" role="tab" aria-selected="true" data-tab="map">1. Relay Map</button>
+      <button class="hv-tab" role="tab" aria-selected="false" data-tab="sim">2. Lifecycle Simulator</button>
+      <button class="hv-tab" role="tab" aria-selected="false" data-tab="fresh">3. Freshness &amp; Guardrails</button>
+    </div>
+  </div>
+
+  <!-- TAB 1: RELAY MAP -->
+  <section class="hv-panel active" id="panel-map" role="tabpanel">
+    <div class="hv-surface">
+      <div class="hv-legend">
+        <span class="hv-legend-item"><span class="hv-dot" style="background:var(--chart-1,#2563eb)"></span>Delivery Chain (CHAIN)</span>
+        <span class="hv-legend-item"><span class="hv-dot" style="background:var(--chart-2,#10b981)"></span>Methodology Chain</span>
+        <span class="hv-legend-item"><span class="hv-dot" style="background:var(--chart-3,#d97706)"></span>Bridge Fan-out (<code>create-story</code>)</span>
+        <span class="hv-legend-item"><span class="hv-dot" style="background:var(--chart-4,#7c3aed)"></span>Sub-Chains (discovery / alt_dev / governance)</span>
+        <span class="hv-legend-item"><span class="hv-dot" style="background:var(--chart-5,#ec4899)"></span>Terminal Gate (<code>code-review</code> / <code>PR</code>)</span>
+      </div>
+
+      <div class="hv-svg-wrap">
+        <svg viewBox="0 0 880 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="metodoloji handoff relay diagram">
+          <defs>
+            <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-1, #2563eb)"/>
+            </marker>
+            <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-2, #10b981)"/>
+            </marker>
+            <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-3, #d97706)"/>
+            </marker>
+            <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-4, #7c3aed)"/>
+            </marker>
+            <marker id="arr-pink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-5, #ec4899)"/>
+            </marker>
+          </defs>
+
+          <!-- Band Labels -->
+          <text x="12" y="20" font-size="10" font-weight="700" fill="var(--muted-foreground, #64748b)" letter-spacing="0.06em">SUB-CHAIN: DISCOVERY</text>
+          <text x="12" y="106" font-size="10" font-weight="700" fill="var(--chart-1, #2563eb)" letter-spacing="0.06em">DELIVERY CHAIN (CHAIN + CHAIN_TERMINAL)</text>
+          <text x="12" y="208" font-size="10" font-weight="700" fill="var(--chart-2, #10b981)" letter-spacing="0.06em">METHODOLOGY CHAIN</text>
+          <text x="12" y="324" font-size="10" font-weight="700" fill="var(--chart-4, #7c3aed)" letter-spacing="0.06em">SUB-CHAIN: GOVERNANCE (closes the loop)</text>
+          <text x="645" y="20" font-size="10" font-weight="700" fill="var(--chart-4, #7c3aed)" letter-spacing="0.06em">SUB-CHAIN: ALT_DEV</text>
+
+          <!-- Edges: Discovery -->
+          <path d="M 134 46 L 166 46" stroke="var(--chart-4, #7c3aed)" stroke-width="1.6" fill="none" marker-end="url(#arr-purple)"/>
+          <path d="M 222 64 C 222 92, 68 84, 68 116" stroke="var(--chart-4, #7c3aed)" stroke-width="1.6" fill="none" marker-end="url(#arr-purple)"/>
+          <path d="M 358 64 C 358 92, 92 84, 92 116" stroke="var(--chart-4, #7c3aed)" stroke-width="1.3" stroke-dasharray="4 3" fill="none" marker-end="url(#arr-purple)"/>
+
+          <!-- Edges: Delivery Chain -->
+          <line x1="112" y1="140" x2="132" y2="140" stroke="var(--chart-1, #2563eb)" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <line x1="204" y1="140" x2="224" y2="140" stroke="var(--chart-1, #2563eb)" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <line x1="322" y1="140" x2="342" y2="140" stroke="var(--chart-1, #2563eb)" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <line x1="414" y1="140" x2="434" y2="140" stroke="var(--chart-1, #2563eb)" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <line x1="538" y1="140" x2="562" y2="140" stroke="var(--chart-1, #2563eb)" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+          <!-- Bridge create-story -> dev-story -->
+          <line x1="666" y1="140" x2="690" y2="140" stroke="var(--chart-3, #d97706)" stroke-width="2" marker-end="url(#arr-amber)"/>
+          <!-- dev-story -> code-review (terminal) -->
+          <line x1="772" y1="140" x2="790" y2="140" stroke="var(--chart-5, #ec4899)" stroke-width="2" marker-end="url(#arr-pink)"/>
+
+          <!-- Alt-dev -> code-review -->
+          <path d="M 758 46 C 830 46, 830 82, 830 116" stroke="var(--chart-4, #7c3aed)" stroke-width="1.6" fill="none" marker-end="url(#arr-purple)"/>
+
+          <!-- Bridge fan-out create-story -> quality-record -->
+          <path d="M 614 164 L 614 196 C 614 212, 650 212, 650 220" stroke="var(--chart-3, #d97706)" stroke-width="2" fill="none" marker-end="url(#arr-amber)"/>
+          <text x="622" y="190" font-size="9.5" font-weight="700" fill="var(--chart-3, #d97706)">fan-out (S→QR)</text>
+
+          <!-- Edges: Methodology Chain -->
+          <line x1="156" y1="242" x2="180" y2="242" stroke="var(--chart-2, #10b981)" stroke-width="1.8" marker-end="url(#arr-green)"/>
+          <line x1="336" y1="242" x2="360" y2="242" stroke="var(--chart-2, #10b981)" stroke-width="1.8" marker-end="url(#arr-green)"/>
+          <!-- sprint-planning -> create-story (bridge) -->
+          <path d="M 484 242 C 534 242, 534 156, 562 152" stroke="var(--chart-2, #10b981)" stroke-width="1.8" fill="none" marker-end="url(#arr-green)"/>
+          <!-- quality-record -> production-readiness -->
+          <line x1="726" y1="242" x2="748" y2="242" stroke="var(--chart-5, #ec4899)" stroke-width="2" marker-end="url(#arr-pink)"/>
+
+          <!-- Edges: Governance return loops -->
+          <path d="M 226 296 L 84 296 L 84 268" stroke="var(--chart-4, #7c3aed)" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arr-purple)"/>
+          <path d="M 422 296 L 422 268" stroke="var(--chart-4, #7c3aed)" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arr-purple)"/>
+
+          <!-- Nodes: Discovery -->
+          <g class="hv-node" data-node="discovery-entry">
+            <rect x="12" y="28" width="122" height="36" rx="7" fill="var(--background, #fff)" stroke="var(--chart-4, #7c3aed)" stroke-width="1.4"/>
+            <text x="73" y="43" text-anchor="middle" font-size="10" font-weight="700" fill="var(--foreground, #171717)">forge / brainstorm</text>
+            <text x="73" y="56" text-anchor="middle" font-size="9" fill="var(--muted-foreground, #64748b)">+ 3 research skills</text>
+          </g>
+          <g class="hv-node" data-node="product-brief">
+            <rect x="168" y="28" width="108" height="36" rx="7" fill="var(--background, #fff)" stroke="var(--chart-4, #7c3aed)" stroke-width="1.4"/>
+            <text x="222" y="50" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">product-brief</text>
+          </g>
+          <g class="hv-node" data-node="prfaq">
+            <rect x="308" y="28" width="94" height="36" rx="7" fill="var(--background, #fff)" stroke="var(--chart-4, #7c3aed)" stroke-width="1.4"/>
+            <text x="355" y="50" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">prfaq</text>
+          </g>
+
+          <!-- Nodes: Alt-dev -->
+          <g class="hv-node" data-node="alt-dev">
+            <rect x="645" y="28" width="114" height="36" rx="7" fill="var(--background, #fff)" stroke="var(--chart-4, #7c3aed)" stroke-width="1.4"/>
+            <text x="702" y="43" text-anchor="middle" font-size="10" font-weight="700" fill="var(--foreground, #171717)">quick-dev</text>
+            <text x="702" y="56" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground, #64748b)">dev-auto</text>
+          </g>
+
+          <!-- Nodes: Delivery Chain -->
+          <g class="hv-node" data-node="prd">
+            <rect x="12" y="118" width="100" height="44" rx="7" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.5"/>
+            <text x="62" y="137" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground, #171717)">prd</text>
+            <text x="62" y="152" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">prd.*</text>
+          </g>
+          <g class="hv-node" data-node="ux">
+            <rect x="134" y="118" width="70" height="44" rx="7" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.5"/>
+            <text x="169" y="137" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground, #171717)">ux</text>
+            <text x="169" y="152" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">ux.*</text>
+          </g>
+          <g class="hv-node" data-node="architecture">
+            <rect x="226" y="118" width="96" height="44" rx="7" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.5"/>
+            <text x="274" y="137" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">architecture</text>
+            <text x="274" y="152" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">architecture.*</text>
+          </g>
+          <g class="hv-node" data-node="spec">
+            <rect x="344" y="118" width="70" height="44" rx="7" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.5"/>
+            <text x="379" y="137" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground, #171717)">spec</text>
+            <text x="379" y="152" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">spec.*</text>
+          </g>
+          <g class="hv-node" data-node="epics">
+            <rect x="436" y="118" width="102" height="44" rx="7" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.5"/>
+            <text x="487" y="136" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--foreground, #171717)">create-epics-</text>
+            <text x="487" y="148" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--foreground, #171717)">and-stories</text>
+            <text x="487" y="158" text-anchor="middle" font-size="8.2" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">epics.*</text>
+          </g>
+          <!-- Bridge: create-story -->
+          <g class="hv-node selected" data-node="create-story">
+            <rect x="564" y="114" width="102" height="52" rx="8" fill="color-mix(in srgb, var(--chart-3, #d97706) 14%, var(--background, #fff))" stroke="var(--chart-3, #d97706)" stroke-width="2.2"/>
+            <text x="615" y="134" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">create-story</text>
+            <text x="615" y="148" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--chart-3, #d97706)">BRIDGE (2 targets)</text>
+            <text x="615" y="160" text-anchor="middle" font-size="8.5" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">story.* / S-</text>
+          </g>
+          <g class="hv-node" data-node="dev-story">
+            <rect x="692" y="118" width="80" height="44" rx="7" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.5"/>
+            <text x="732" y="136" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--foreground, #171717)">dev-story</text>
+            <text x="732" y="151" text-anchor="middle" font-size="8.5" font-family="var(--font-mono,monospace)" fill="var(--chart-3, #d97706)">--sender req.</text>
+          </g>
+          <g class="hv-node" data-node="code-review">
+            <rect x="792" y="118" width="80" height="44" rx="7" fill="color-mix(in srgb, var(--chart-5, #ec4899) 12%, var(--background, #fff))" stroke="var(--chart-5, #ec4899)" stroke-width="1.8"/>
+            <text x="832" y="136" text-anchor="middle" font-size="10" font-weight="700" fill="var(--foreground, #171717)">code-review</text>
+            <text x="832" y="151" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--chart-5, #ec4899)">terminal</text>
+          </g>
+
+          <!-- Nodes: Methodology Chain -->
+          <g class="hv-node" data-node="research-experiment">
+            <rect x="12" y="220" width="144" height="44" rx="7" fill="var(--background, #fff)" stroke="var(--chart-2, #10b981)" stroke-width="1.5"/>
+            <text x="84" y="238" text-anchor="middle" font-size="10" font-weight="700" fill="var(--foreground, #171717)">research-experiment</text>
+            <text x="84" y="253" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">E-</text>
+          </g>
+          <g class="hv-node" data-node="ir">
+            <rect x="182" y="220" width="154" height="44" rx="7" fill="var(--background, #fff)" stroke="var(--chart-2, #10b981)" stroke-width="1.5"/>
+            <text x="259" y="238" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--foreground, #171717)">check-impl-readiness</text>
+            <text x="259" y="253" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">IR-</text>
+          </g>
+          <g class="hv-node" data-node="sprint-planning">
+            <rect x="362" y="220" width="122" height="44" rx="7" fill="var(--background, #fff)" stroke="var(--chart-2, #10b981)" stroke-width="1.5"/>
+            <text x="423" y="238" text-anchor="middle" font-size="10" font-weight="700" fill="var(--foreground, #171717)">sprint-planning</text>
+            <text x="423" y="253" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">SP-</text>
+          </g>
+          <g class="hv-node" data-node="quality-record">
+            <rect x="606" y="220" width="120" height="44" rx="7" fill="var(--background, #fff)" stroke="var(--chart-2, #10b981)" stroke-width="1.5"/>
+            <text x="666" y="238" text-anchor="middle" font-size="10" font-weight="700" fill="var(--foreground, #171717)">quality-record</text>
+            <text x="666" y="253" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">QR-</text>
+          </g>
+          <g class="hv-node" data-node="production-readiness">
+            <rect x="750" y="220" width="122" height="44" rx="7" fill="color-mix(in srgb, var(--chart-5, #ec4899) 12%, var(--background, #fff))" stroke="var(--chart-5, #ec4899)" stroke-width="1.8"/>
+            <text x="811" y="237" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--foreground, #171717)">production-readiness</text>
+            <text x="811" y="252" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--chart-5, #ec4899)">PR- · terminal</text>
+          </g>
+
+          <!-- Nodes: Governance -->
+          <g class="hv-node" data-node="retrospective">
+            <rect x="226" y="280" width="110" height="32" rx="7" fill="var(--background, #fff)" stroke="var(--chart-4, #7c3aed)" stroke-width="1.4"/>
+            <text x="281" y="300" text-anchor="middle" font-size="10" font-weight="700" fill="var(--foreground, #171717)">retrospective</text>
+          </g>
+          <g class="hv-node" data-node="correct-course">
+            <rect x="368" y="280" width="110" height="32" rx="7" fill="var(--background, #fff)" stroke="var(--chart-4, #7c3aed)" stroke-width="1.4"/>
+            <text x="423" y="300" text-anchor="middle" font-size="10" font-weight="700" fill="var(--foreground, #171717)">correct-course</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="hv-inspector" id="node-inspector">
+        <div class="hv-inspector-main">
+          <div class="hv-inspector-title">
+            <span id="insp-name">create-story</span>
+            <span class="hv-badge" id="insp-prefix">story.* / S-</span>
+            <span class="hv-badge" id="insp-role">Bridge (Fan-out)</span>
+          </div>
+          <div id="insp-desc" style="font-size:12px;color:var(--muted-foreground,#475569);">
+            Intersection of both chains: receives signals from both the Delivery and Methodology chains, then posts batons to both <code>dev-story</code> and <code>quality-record</code> at close-out.
+          </div>
+        </div>
+        <pre class="hv-code" id="insp-cmd">python3 hooks/scripts/blackboard.py handoff --to dev-story --from-key story.S-016 --note "ready"
+python3 hooks/scripts/blackboard.py handoff --to quality-record --from-key S-016 --note "open QR"</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: INTERACTIVE LIFECYCLE SIMULATOR -->
+  <section class="hv-panel" id="panel-sim" role="tabpanel">
+    <div class="hv-surface">
+      <div class="hv-controls">
+        <button class="hv-btn primary" id="sim-post">1. Post (handoff)</button>
+        <button class="hv-btn" id="sim-replace" disabled>2. Replace In-Place (handoff-replace)</button>
+        <button class="hv-btn" id="sim-peek" disabled>3. Peek / Announce (orient · stop)</button>
+        <button class="hv-btn" id="sim-consume" disabled>4. Consume (consume)</button>
+        <button class="hv-btn danger" id="sim-retire" disabled>5. Retire (handoff-retire)</button>
+        <button class="hv-btn" id="sim-reset">Reset</button>
+      </div>
+
+      <div class="hv-sim-msg" id="sim-msg">
+        Click <strong>1. Post (handoff)</strong> to start: <code>dev-story</code> leaves a relay baton in the <code>code-review</code> channel when finished.
+      </div>
+
+      <div class="hv-stage-grid">
+        <div class="hv-box">
+          <div class="hv-box-label">Sender (dev-story)</div>
+          <div id="sim-sender" style="font-size:12px;color:var(--muted-foreground,#64748b);">Idle — <code>story.</code> is a shared namespace, so it stamps <code>--sender dev-story</code>.</div>
+        </div>
+        <div class="hv-box">
+          <div class="hv-box-label">Channel: handoff.code-review</div>
+          <div id="sim-channel" class="hv-baton">Channel empty (no waiting signal)</div>
+          <div id="sim-meta" style="font-size:10.5px;font-family:var(--font-mono,monospace);color:var(--muted-foreground,#64748b);">id: — · ts: — · verdict: —</div>
+        </div>
+        <div class="hv-box">
+          <div class="hv-box-label">Receiver (code-review)</div>
+          <div id="sim-receiver" style="font-size:12px;color:var(--muted-foreground,#64748b);">Peeks read-only on activation via <code>handoffs --skill code-review</code> (does not consume).</div>
+        </div>
+      </div>
+
+      <div class="hv-log-grid">
+        <div class="hv-box">
+          <div class="hv-box-label">Event Log (append-only)</div>
+          <ul class="hv-log-list" id="sim-events">
+            <li class="hv-log-item" style="color:var(--muted-foreground,#64748b);">No events yet.</li>
+          </ul>
+        </div>
+        <div class="hv-box">
+          <div class="hv-box-label">Folded Snapshot (chain_health source)</div>
+          <pre class="hv-code" id="sim-state">{
+  "waiting": 0,
+  "consumed": { "dev-story → code-review": 0 },
+  "retired": {}
+}</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: FRESHNESS & GUARDRAILS -->
+  <section class="hv-panel" id="panel-fresh" role="tabpanel">
+    <div class="hv-surface">
+      <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">
+        Two Different Questions: Clock (TTL) ≠ Code State (Freshness)
+      </div>
+      <div class="hv-verdict-grid">
+        <div class="hv-vcard" style="border-top-color:var(--chart-2,#10b981);">
+          <div class="hv-vcard-name" style="color:var(--chart-2,#10b981);">CURRENT</div>
+          <div class="hv-vcard-desc">Code state has not changed since the witness or record commit. Signal is live and valid.</div>
+        </div>
+        <div class="hv-vcard" style="border-top-color:var(--chart-3,#d97706);">
+          <div class="hv-vcard-name" style="color:var(--chart-3,#d97706);">STALE</div>
+          <div class="hv-vcard-desc">Code has moved ahead! Even a 5-minute-old signal is flagged under <code>stale_claims</code>.</div>
+        </div>
+        <div class="hv-vcard" style="border-top-color:var(--muted-foreground,#64748b);">
+          <div class="hv-vcard-name" style="color:var(--muted-foreground,#64748b);">UNKNOWN</div>
+          <div class="hv-vcard-desc">Anchor could not be verified or is ambiguous. Never silently degrades to <code>CURRENT</code>.</div>
+        </div>
+        <div class="hv-vcard" style="border-top-color:var(--destructive,#dc2626);">
+          <div class="hv-vcard-name" style="color:var(--destructive,#dc2626);">RETIRED</div>
+          <div class="hv-vcard-desc">Withdrawn via <code>handoff-retire</code>. Hidden from every reader; reposting is blocked.</div>
+        </div>
+      </div>
+
+      <div class="hv-two-col" style="margin-top:12px;">
+        <div class="hv-box">
+          <div class="hv-box-label">Hard Limits &amp; Guardrails</div>
+          <div class="hv-kv-list" style="margin-top:4px;">
+            <div class="hv-kv-row">
+              <span class="hv-kv-k">MAX_HANDOFF_TEXT</span>
+              <span class="hv-kv-v">1000 chars (normal alert: 200)</span>
+            </div>
+            <div class="hv-kv-row">
+              <span class="hv-kv-k">MAX_ALERTS</span>
+              <span class="hv-kv-v">32 global pool (oldest evicts, dedup on)</span>
+            </div>
+            <div class="hv-kv-row">
+              <span class="hv-kv-k">HANDOFF_SIGNAL_TTL_SECONDS</span>
+              <span class="hv-kv-v">24 hours (<code>chain_health.stale</code> clock threshold)</span>
+            </div>
+            <div class="hv-kv-row">
+              <span class="hv-kv-k">alert-edit (handoff-replace)</span>
+              <span class="hv-kv-v">Keeps <code>id</code> and <code>ts</code>; signal never drops</span>
+            </div>
+            <div class="hv-kv-row">
+              <span class="hv-kv-k">SHARED_NAMESPACES</span>
+              <span class="hv-kv-v"><code>story.</code> → <code>--sender</code> required for <code>dev-story</code></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hv-box">
+          <div class="hv-box-label">Who Surfaces Waiting Signals?</div>
+          <div class="hv-kv-list" style="margin-top:4px;">
+            <div class="hv-kv-row">
+              <span class="hv-kv-k">orient.py</span>
+              <span class="hv-kv-v">Session/skill activation (read-only digest)</span>
+            </div>
+            <div class="hv-kv-row">
+              <span class="hv-kv-k">recent_handoffs()</span>
+              <span class="hv-kv-v">Mid-session reminder (guard/pre)</span>
+            </div>
+            <div class="hv-kv-row">
+              <span class="hv-kv-k">stop.py</span>
+              <span class="hv-kv-v">Session-end open work summary</span>
+            </div>
+            <div class="hv-kv-row">
+              <span class="hv-kv-k">chain-health</span>
+              <span class="hv-kv-v">Per-hop waiting / consumed / stale / retired</span>
+            </div>
+            <div class="hv-kv-row">
+              <span class="hv-kv-k">check-handoff.py</span>
+              <span class="hv-kv-v">Static lint (peek/post + graph link + radar)</span>
+            </div>
+          </div>
+          <div class="hv-box-label" style="margin-top:10px;">Chain-Adjacent (no hop, not noise)</div>
+          <div class="hv-pill-row">
+            <span class="hv-pill">help</span>
+            <span class="hv-pill">workflow-builder</span>
+            <span class="hv-pill">customize</span>
+            <span class="hv-pill">checkpoint-preview</span>
+            <span class="hv-pill">eval-runner</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  // Tabs
+  const tabs = document.querySelectorAll('.hv-tab');
+  const panels = {
+    map: document.getElementById('panel-map'),
+    sim: document.getElementById('panel-sim'),
+    fresh: document.getElementById('panel-fresh'),
+  };
+  tabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.tab;
+      tabs.forEach(t => {
+        const active = t === btn;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
+      Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === target));
+    });
+  });
+
+  // Node inspector data (grounded directly in blackboard_handoff.py / blackboard_chain.py)
+  const NODES = {
+    'discovery-entry': {
+      name: 'forge-idea / brainstorming / research',
+      prefix: 'forge.* · brainstorm.* · research.*',
+      role: 'Discovery Entry',
+      desc: 'Starts directly from user intent (peek-exempt: entry point). Hands off its output to the product-brief channel.',
+      cmd: 'blackboard.py handoff --to product-brief --from-key forge.idea-1 --note "raw idea ready"'
+    },
+    'product-brief': {
+      name: 'product-brief',
+      prefix: 'brief.*',
+      role: 'Sub-Chain: discovery',
+      desc: 'Collects ideation and research signals (market/domain/technical-research) and hands off to the prd stage.',
+      cmd: 'blackboard.py handoff --to prd --from-key brief.main --note "brief approved"'
+    },
+    'prfaq': {
+      name: 'prfaq',
+      prefix: 'prfaq.*',
+      role: 'Sub-Chain: discovery',
+      desc: 'Alternative discovery entry point that feeds directly into the prd channel.',
+      cmd: 'blackboard.py handoff --to prd --from-key prfaq.v1 --note "PR/FAQ ready"'
+    },
+    'alt-dev': {
+      name: 'quick-dev / dev-auto',
+      prefix: 'quickdev.* / devauto.*',
+      role: 'Sub-Chain: alt_dev',
+      desc: 'Shortcut (quick-dev) and unattended (dev-auto) implementation paths; both converge on the code-review gate.',
+      cmd: 'blackboard.py handoff --to code-review --from-key quickdev.fix-1 --note "ready for review"'
+    },
+    'prd': {
+      name: 'prd',
+      prefix: 'prd.*',
+      role: 'Delivery Chain #1',
+      desc: 'Consumes product-brief and prfaq signals and posts to the ux channel at close-out.',
+      cmd: 'blackboard.py handoff --to ux --from-key prd.auth --note "PRD complete"'
+    },
+    'ux': {
+      name: 'ux',
+      prefix: 'ux.*',
+      role: 'Delivery Chain #2',
+      desc: 'Completes experience design after PRD and hands off to the architecture channel.',
+      cmd: 'blackboard.py handoff --to architecture --from-key ux.auth --note "flows ready"'
+    },
+    'architecture': {
+      name: 'architecture',
+      prefix: 'architecture.*',
+      role: 'Delivery Chain #3',
+      desc: 'Subscribes to the prd.* and ux.* change radar; links to spec via a constrains edge at close-out.',
+      cmd: 'blackboard.py handoff --to spec --from-key architecture.auth --note "architecture locked"'
+    },
+    'spec': {
+      name: 'spec',
+      prefix: 'spec.*',
+      role: 'Delivery Chain #4',
+      desc: 'Watches architecture.* and prd.*; posts a baton to create-epics-and-stories at close-out.',
+      cmd: 'blackboard.py handoff --to create-epics-and-stories --from-key spec.auth --note "spec approved"'
+    },
+    'epics': {
+      name: 'create-epics-and-stories',
+      prefix: 'epics.*',
+      role: 'Delivery Chain #5',
+      desc: 'Breaks the approved spec into epics and stories and routes into the create-story bridge.',
+      cmd: 'blackboard.py handoff --to create-story --from-key epics.auth --note "story breakdown ready"'
+    },
+    'create-story': {
+      name: 'create-story',
+      prefix: 'story.* / S-',
+      role: 'Bridge (Fan-out)',
+      desc: 'Intersection of both chains: receives signals from both the Delivery and Methodology chains, then posts batons to both dev-story and quality-record at close-out.',
+      cmd: 'blackboard.py handoff --to dev-story --from-key story.S-016 --note "ready"\nblackboard.py handoff --to quality-record --from-key S-016 --note "open QR"'
+    },
+    'dev-story': {
+      name: 'dev-story',
+      prefix: 'story.* (--sender dev-story)',
+      role: 'Delivery Chain #7',
+      desc: 'Because the story. namespace is shared with create-story, --sender dev-story is REQUIRED; otherwise chain_health misattributes the sender.',
+      cmd: 'blackboard.py handoff --to code-review --from-key story.S-016 --sender dev-story --note "code complete"'
+    },
+    'code-review': {
+      name: 'code-review',
+      prefix: '—',
+      role: 'Terminal Gate',
+      desc: 'Convergence point for CHAIN_TERMINAL and alt_dev. Consumes the signal and hands nothing onward.',
+      cmd: 'blackboard.py handoffs --skill code-review\nblackboard.py consume --channel handoff.code-review'
+    },
+    'research-experiment': {
+      name: 'research-experiment',
+      prefix: 'E-',
+      role: 'Methodology Chain #1',
+      desc: 'Opens the methodology relay, yet is NOT peek-exempt: it must claim return batons from retrospective.',
+      cmd: 'blackboard.py handoff --to check-implementation-readiness --from-key E-053 --note "APPROVED"'
+    },
+    'ir': {
+      name: 'check-implementation-readiness',
+      prefix: 'IR-',
+      role: 'Methodology Chain #2',
+      desc: 'Watches E-* and prd.*; writes the readiness record (IR-) and hands off to sprint-planning.',
+      cmd: 'blackboard.py handoff --to sprint-planning --from-key IR-017 --note "ready to plan"'
+    },
+    'sprint-planning': {
+      name: 'sprint-planning',
+      prefix: 'SP-',
+      role: 'Methodology Chain #3',
+      desc: 'Creates the sprint plan (SP-) from IR- and feeds the create-story bridge.',
+      cmd: 'blackboard.py handoff --to create-story --from-key SP-017 --note "sprint opened"'
+    },
+    'quality-record': {
+      name: 'quality-record',
+      prefix: 'QR-',
+      role: 'Methodology Chain #5',
+      desc: 'Receives the create-story fan-out signal and relays verification records (QR-) to production-readiness.',
+      cmd: 'blackboard.py handoff --to production-readiness --from-key QR-032 --note "QR passed"'
+    },
+    'production-readiness': {
+      name: 'production-readiness',
+      prefix: 'PR-',
+      role: 'Terminal Gate',
+      desc: 'Final stage of the Methodology chain. Consumes the QR- signal and seals release readiness (PR-).',
+      cmd: 'blackboard.py handoffs --skill production-readiness\nblackboard.py consume --channel handoff.production-readiness'
+    },
+    'retrospective': {
+      name: 'retrospective',
+      prefix: 'retro.*',
+      role: 'Sub-Chain: governance',
+      desc: 'Feeds lessons learned back to research-experiment, closing the methodology loop.',
+      cmd: 'blackboard.py handoff --to research-experiment --from-key retro.s17 --note "new hypothesis"'
+    },
+    'correct-course': {
+      name: 'correct-course',
+      prefix: 'change.*',
+      role: 'Sub-Chain: governance',
+      desc: 'Routes scope or direction corrections straight to sprint-planning, the backlog owner.',
+      cmd: 'blackboard.py handoff --to sprint-planning --from-key change.scope --note "update plan"'
+    }
+  };
+
+  const nodeEls = document.querySelectorAll('.hv-node');
+  nodeEls.forEach(el => {
+    el.addEventListener('click', () => {
+      const info = NODES[el.dataset.node];
+      if (!info) return;
+      nodeEls.forEach(n => n.classList.remove('selected'));
+      el.classList.add('selected');
+      document.getElementById('insp-name').textContent = info.name;
+      document.getElementById('insp-prefix').textContent = info.prefix;
+      document.getElementById('insp-role').textContent = info.role;
+      document.getElementById('insp-desc').textContent = info.desc;
+      document.getElementById('insp-cmd').textContent = info.cmd;
+    });
+  });
+
+  // Lifecycle simulator
+  let state = 'idle'; // idle | waiting | consumed | retired
+  let consumedCount = 0;
+  let edited = false;
+  let events = [];
+
+  const bPost = document.getElementById('sim-post');
+  const bReplace = document.getElementById('sim-replace');
+  const bPeek = document.getElementById('sim-peek');
+  const bConsume = document.getElementById('sim-consume');
+  const bRetire = document.getElementById('sim-retire');
+  const bReset = document.getElementById('sim-reset');
+
+  function renderSim(msg) {
+    document.getElementById('sim-msg').innerHTML = msg;
+    const ch = document.getElementById('sim-channel');
+    const meta = document.getElementById('sim-meta');
+    const sender = document.getElementById('sim-sender');
+    const receiver = document.getElementById('sim-receiver');
+
+    ch.className = 'hv-baton';
+    if (state === 'idle') {
+      ch.textContent = 'Channel empty (no waiting signal)';
+      meta.textContent = 'id: — · ts: — · verdict: —';
+      sender.innerHTML = 'Idle — <code>story.</code> is a shared namespace, so it stamps <code>--sender dev-story</code>.';
+      receiver.innerHTML = 'Peeks read-only on activation via <code>handoffs --skill code-review</code> (does not consume).';
+    } else if (state === 'waiting') {
+      ch.classList.add(edited ? 'edited' : 'live');
+      ch.textContent = edited
+        ? 'story.S-016: tests green, edge-case added (corrected)'
+        : 'story.S-016: tsets green, please review';
+      meta.textContent = 'id: m1766473020001 · ts: preserved · verdict: CURRENT';
+      sender.innerHTML = edited
+        ? '<code>alert-edit</code> updated in place — the signal never disappeared from mid-gap readers.'
+        : 'Executed <code>handoff --to code-review --from-key story.S-016 --sender dev-story</code>.';
+    } else if (state === 'consumed') {
+      ch.classList.add('consumed');
+      ch.textContent = 'Channel cleared — handshake complete ✓';
+      meta.textContent = 'id: m1766473020001 · consumed +1 · retired: no';
+      receiver.innerHTML = '<code>consume</code> returned the live signal and cleared the channel. Replays will not resurrect it.';
+    } else if (state === 'retired') {
+      ch.classList.add('retired');
+      ch.textContent = 'story.S-016 (RETIRED — withdrawn / invalid)';
+      meta.textContent = 'id: m1766473020001 · verdict: RETIRED';
+      receiver.innerHTML = 'Now hidden from every reader. Reposting with the same <code>from-key</code> is blocked.';
+    }
+
+    bPost.disabled = state !== 'idle';
+    bReplace.disabled = state !== 'waiting';
+    bPeek.disabled = state !== 'waiting';
+    bConsume.disabled = state !== 'waiting';
+    bRetire.disabled = state !== 'waiting';
+
+    const evUl = document.getElementById('sim-events');
+    evUl.innerHTML = events.length
+      ? events.map(e => `<li class="hv-log-item">${e}</li>`).join('')
+      : '<li class="hv-log-item" style="color:var(--muted-foreground,#64748b);">No events yet.</li>';
+
+    const waiting = state === 'waiting' ? 1 : 0;
+    const retired = state === 'retired' ? { 'story.S-016': 'superseded by S-017' } : {};
+    document.getElementById('sim-state').textContent = JSON.stringify({
+      waiting,
+      consumed: { 'dev-story → code-review': consumedCount },
+      retired
+    }, null, 2);
+  }
+
+  bPost.addEventListener('click', () => {
+    state = 'waiting';
+    edited = false;
+    events.push('{ "event": "alert", "channel": "handoff.code-review", "kind": "handoff", "sender": "dev-story" }');
+    renderSim('<strong>Signal posted!</strong> There is a typo in the note (<code>tsets green</code>) — use <strong>2. Replace In-Place</strong> instead of consume → repost.');
+  });
+
+  bReplace.addEventListener('click', () => {
+    edited = true;
+    events.push('{ "event": "alert-edit", "id": "m1766473020001", "channel": "handoff.code-review" }');
+    renderSim('<strong>Updated in place!</strong> <code>alert-edit</code> kept the same <code>id</code> and original <code>ts</code>; the baton never disappeared for a single moment.');
+  });
+
+  bPeek.addEventListener('click', () => {
+    document.getElementById('sim-receiver').innerHTML = 'Peek observed: <code>1 waiting (CURRENT)</code>. Channel was not consumed, so the baton remains pending.';
+    events.push('// READ-ONLY peek: orient.py / stop.py / handoffs --skill code-review');
+    renderSim('<strong>Surfaced (peek):</strong> <code>orient.py</code>, <code>stop.py</code>, and <code>handoffs --skill</code> announce the signal without <em>ever</em> consuming it.');
+  });
+
+  bConsume.addEventListener('click', () => {
+    state = 'consumed';
+    consumedCount += 1;
+    events.push('{ "event": "consume", "channel": "handoff.code-review" }');
+    renderSim('<strong>Handshake complete!</strong> The <code>consume</code> event is appended to the log; event replay will never resurrect this signal.');
+  });
+
+  bRetire.addEventListener('click', () => {
+    state = 'retired';
+    events.push('{ "event": "retire", "target": "story.S-016", "reason": "superseded by S-017" }');
+    renderSim('<strong>Retired (RETIRED):</strong> No longer counted as waiting work, and new posts citing the same <code>from-key</code> are blocked.');
+  });
+
+  bReset.addEventListener('click', () => {
+    state = 'idle';
+    edited = false;
+    events = [];
+    renderSim('Click <strong>1. Post (handoff)</strong> to start: <code>dev-story</code> leaves a relay baton in the <code>code-review</code> channel when finished.');
+  });
+})();
+</script>
+</body>
+</html>

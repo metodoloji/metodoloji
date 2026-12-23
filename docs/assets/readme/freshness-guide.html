@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>metodoloji — Freshness Engine Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--background, #fff); color: var(--foreground, #171717); font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif); font-size: 13px; line-height: 1.5; }
+  body { max-width: 980px; margin: 0 auto; padding: 24px 20px 32px; }
+  .ui { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+  .title { margin: 0; font-size: 16px; font-weight: 700; }
+  .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted-foreground, #64748b); }
+  .surface { background: var(--card, #f8fafc); border: 1px solid var(--border, #e2e8f0); border-radius: var(--radius, 10px); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .tgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 680px) { .tgrid { grid-template-columns: 1fr; } }
+  .tg { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: 7px; background: var(--background, #fff); border: 1px solid var(--border, #e2e8f0); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .out { background: var(--background, #fff); border: 1px solid var(--border, #e2e8f0); border-left-width: 4px; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; }
+  .verdict { font-family: var(--font-mono, ui-monospace, monospace); font-size: 14px; font-weight: 800; }
+  .steps { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 10.5px; }
+  .step { padding: 4px 8px; border-radius: 6px; background: var(--muted, #f1f5f9); border: 1px solid var(--border, #cbd5e1); }
+</style>
+</head>
+<body>
+<div class="ui">
+  <div>
+    <h2 class="title">Freshness Engine: <code>freshness.py</code></h2>
+    <p class="sub">Verdicts are never stored — they are derived live from <code>HEAD</code>, <code>dirty_files</code>, <code>changed_since</code>, and the <code>t2</code> SHA-256 digest.</p>
+  </div>
+  <div class="surface">
+    <div class="steps">
+      <span class="step">1. retired?</span>
+      <span class="step">2. witness / anchor present?</span>
+      <span class="step">3. dirty_files(scope)</span>
+      <span class="step">4. changed_since(commit, scope)</span>
+      <span class="step">5. tree_digest (t2 SHA-256)</span>
+    </div>
+    <div class="tgrid">
+      <label class="tg"><input type="checkbox" id="fr-ret"/> Claim is retired</label>
+      <label class="tg"><input type="checkbox" id="fr-anc" checked/> Witness / commit anchor present</label>
+      <label class="tg"><input type="checkbox" id="fr-dirty"/> Dirty file / git mv in scope</label>
+      <label class="tg"><input type="checkbox" id="fr-moved"/> Commit moved inside scope</label>
+      <label class="tg"><input type="checkbox" id="fr-out"/> Change is outside scope only</label>
+      <label class="tg"><input type="checkbox" id="fr-deny"/> <code>unknown_policy = deny</code></label>
+    </div>
+    <div class="out" id="fr-card">
+      <div class="verdict" id="fr-v">CURRENT</div>
+      <div id="fr-r" style="font-size:12px;color:var(--muted-foreground,#475569);"></div>
+      <div id="fr-g" style="font-size:11px;font-family:var(--font-mono,monospace);"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const ids=['fr-ret','fr-anc','fr-dirty','fr-moved','fr-out','fr-deny'];
+  function evalFr(){
+    const ret=document.getElementById('fr-ret').checked;
+    const anc=document.getElementById('fr-anc').checked;
+    const dirty=document.getElementById('fr-dirty').checked;
+    const moved=document.getElementById('fr-moved').checked;
+    const out=document.getElementById('fr-out').checked;
+    const deny=document.getElementById('fr-deny').checked;
+    const card=document.getElementById('fr-card'), v=document.getElementById('fr-v'), r=document.getElementById('fr-r'), g=document.getElementById('fr-g');
+    if(ret){card.style.borderLeftColor='var(--destructive,#dc2626)';v.style.color='var(--destructive,#dc2626)';v.textContent='RETIRED';r.textContent='Retirement overrides every other check: the claim no longer applies and is hidden from readers.';g.textContent='gate_effect: hidden / repost blocked';return;}
+    if(!anc){card.style.borderLeftColor='var(--muted-foreground,#64748b)';v.style.color='var(--muted-foreground,#64748b)';v.textContent='UNKNOWN';r.textContent='Anchor could not be settled. Never silently degrades to CURRENT.';g.textContent=deny?'gate_effect: BLOCK (unknown_policy = deny)':'gate_effect: WARN (unknown_policy = warn)';return;}
+    if(dirty){card.style.borderLeftColor='var(--chart-3,#d97706)';v.style.color='var(--chart-3,#d97706)';v.textContent='STALE';r.textContent='dirty_files / git mv matched inside scope; code changed after the witness.';g.textContent='gate_effect: BLOCK under freshness=deny';return;}
+    if(moved){card.style.borderLeftColor='var(--chart-3,#d97706)';v.style.color='var(--chart-3,#d97706)';v.textContent='STALE';r.textContent='changed_since() found a newer commit in scope — old approvals cannot replay.';g.textContent='gate_effect: BLOCK under freshness=deny';return;}
+    card.style.borderLeftColor='var(--chart-2,#10b981)';v.style.color='var(--chart-2,#10b981)';v.textContent='CURRENT';
+    r.textContent=out?'Changes are outside this claim scope; the t2 digest still matches.':'Code state unchanged since the witness; claim is live and valid.';
+    g.textContent='gate_effect: ALLOW';
+  }
+  ids.forEach(i=>document.getElementById(i).addEventListener('change',evalFr));
+  evalFr();
+})();
+</script>
+</body>
+</html>

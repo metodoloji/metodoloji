@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>metodoloji — Workflow State Machine Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--background, #fff); color: var(--foreground, #171717); font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif); font-size: 13px; line-height: 1.5; }
+  body { max-width: 980px; margin: 0 auto; padding: 24px 20px 32px; }
+  .ui { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+  .title { margin: 0; font-size: 16px; font-weight: 700; }
+  .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted-foreground, #64748b); }
+  .surface { background: var(--card, #f8fafc); border: 1px solid var(--border, #e2e8f0); border-radius: var(--radius, 10px); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .btn { appearance: none; border: 1px solid var(--border, #cbd5e1); background: var(--background, #fff); color: var(--foreground, #0f172a); font: 600 11.5px inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  .btn.primary { background: var(--primary, #2563eb); color: var(--primary-foreground, #fff); border-color: transparent; }
+  .btn.danger { color: var(--destructive, #dc2626); border-color: var(--destructive, #dc2626); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  @media (max-width: 720px) { .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .st { border: 1px solid var(--border, #cbd5e1); background: var(--background, #fff); border-radius: 8px; padding: 8px; text-align: center; font-size: 11px; }
+  .st .id { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 800; font-size: 13px; }
+  .st.active { border: 2px solid var(--primary, #2563eb); background: color-mix(in srgb, var(--primary, #2563eb) 10%, var(--background, #fff)); }
+  .st.done { border-color: var(--chart-2, #10b981); background: color-mix(in srgb, var(--chart-2, #10b981) 12%, var(--background, #fff)); }
+  .st.skipped { opacity: .55; border-style: dashed; }
+  .st.blocked { border-color: var(--destructive, #dc2626); background: color-mix(in srgb, var(--destructive, #dc2626) 10%, var(--background, #fff)); }
+  .msg { padding: 9px 12px; border-radius: 6px; background: var(--muted, #f1f5f9); border-left: 3px solid var(--primary, #2563eb); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="ui">
+  <div>
+    <h2 class="title">Workflow State Machine: <code>methodology-chain.json</code></h2>
+    <p class="sub">Deterministic kernel (<code>hooks/workflow/engine.py</code>); every transition is proven by <code>chain-gate.py</code> command evidence.</p>
+  </div>
+  <div class="surface">
+    <div class="row">
+      <span style="font-size:11px;font-weight:700;color:var(--muted-foreground,#64748b);">TIER:</span>
+      <select id="wf-tier" class="btn">
+        <option value="3" selected>Tier 3 (full chain)</option>
+        <option value="2">Tier 2 (skip IR/SP)</option>
+        <option value="1">Tier 1 (skip IR/SP)</option>
+      </select>
+      <label style="font-size:11.5px;"><input type="checkbox" id="wf-deploy" checked/> <code>deploy = true</code></label>
+      <button class="btn primary" id="wf-next">Evidence passed → Advance</button>
+      <button class="btn danger" id="wf-block">Block</button>
+      <button class="btn" id="wf-resume" disabled>Resume</button>
+      <button class="btn" id="wf-reset">Reset</button>
+    </div>
+    <div class="stages" id="wf-stages"></div>
+    <div class="msg" id="wf-msg"></div>
+  </div>
+</div>
+<script>
+(function(){
+  const ORDER=[
+    {id:'experiment',short:'E',lbl:'Experiment'},
+    {id:'implementation-readiness',short:'IR',lbl:'Readiness'},
+    {id:'sprint-planning',short:'SP',lbl:'Sprint Plan'},
+    {id:'story',short:'S',lbl:'Story'},
+    {id:'quality-review',short:'QR',lbl:'Quality Rev.'},
+    {id:'production-readiness',short:'PR',lbl:'Prod. Ready'}
+  ];
+  let cur='experiment', done=new Set(), skipped=new Set(), blocked=false;
+  function nextFor(id){
+    const tier=document.getElementById('wf-tier').value;
+    const dep=document.getElementById('wf-deploy').checked;
+    if(id==='experiment') return tier==='3'?'implementation-readiness':'story';
+    if(id==='implementation-readiness') return 'sprint-planning';
+    if(id==='sprint-planning') return 'story';
+    if(id==='story') return 'quality-review';
+    if(id==='quality-review') return dep?'production-readiness':'done';
+    return 'done';
+  }
+  function render(msg){
+    document.getElementById('wf-stages').innerHTML=ORDER.map(s=>{
+      const cls=blocked&&cur===s.id?'blocked':cur===s.id?'active':done.has(s.id)?'done':skipped.has(s.id)?'skipped':'';
+      const tag=done.has(s.id)?'✓ verified':skipped.has(s.id)?'skipped':cur===s.id?(blocked?'blocked':'active'):'pending';
+      return `<div class="st ${cls}"><div class="id">${s.short}</div><div>${s.lbl}</div><div style="font-size:9.5px;color:var(--muted-foreground,#64748b);">${tag}</div></div>`;
+    }).join('');
+    document.getElementById('wf-msg').innerHTML=msg;
+    document.getElementById('wf-next').disabled=cur==='done'||blocked;
+    document.getElementById('wf-block').disabled=cur==='done'||blocked;
+    document.getElementById('wf-resume').disabled=!blocked;
+  }
+  document.getElementById('wf-next').addEventListener('click',()=>{
+    done.add(cur);
+    const nxt=nextFor(cur);
+    if(cur==='experiment'&&nxt==='story'){skipped.add('implementation-readiness');skipped.add('sprint-planning');}
+    if(cur==='quality-review'&&nxt==='done'){skipped.add('production-readiness');}
+    cur=nxt;
+    render(cur==='done'?'<strong>Workflow complete!</strong> Every required stage cleared <code>chain-gate.py</code> evidence.':`<strong>Transitioned:</strong> next active stage is <code>${cur}</code> (<code>when</code> condition evaluated).`);
+  });
+  document.getElementById('wf-block').addEventListener('click',()=>{blocked=true;render(`<strong>Blocked!</strong> <code>engine.block()</code> halted the run at <code>${cur}</code> until <code>resume</code>.`);});
+  document.getElementById('wf-resume').addEventListener('click',()=>{blocked=false;render(`<strong>Resumed!</strong> Stage <code>${cur}</code> is active again via <code>engine.resume()</code>.`);});
+  function reset(){cur='experiment';done=new Set();skipped=new Set();blocked=false;render('Start: <code>experiment</code>. Advancing runs <code>chain-gate.py --stage &lt;id&gt;</code> evidence.');}
+  document.getElementById('wf-reset').addEventListener('click',reset);
+  document.getElementById('wf-tier').addEventListener('change',reset);
+  document.getElementById('wf-deploy').addEventListener('change',()=>{if(cur==='done')return;render('Flag updated: <code>deploy='+(document.getElementById('wf-deploy').checked)+'</code>.');});
+  reset();
+})();
+</script>
+</body>
+</html>

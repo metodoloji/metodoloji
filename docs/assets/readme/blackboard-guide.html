@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>metodoloji — Interactive Blackboard Guide</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--background, #ffffff);
+    color: var(--foreground, #171717);
+    font-family: var(--font-sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  body {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 24px 20px 32px;
+  }
+
+  .bb-root {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 4px 0 8px 0;
+  }
+
+  .bb-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .bb-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--foreground, #171717);
+  }
+  .bb-sub {
+    margin: 2px 0 0 0;
+    font-size: 12px;
+    color: var(--muted-foreground, #64748b);
+  }
+
+  .bb-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--radius, 8px);
+    background: var(--muted, #f1f5f9);
+    border: 1px solid var(--border, #e2e8f0);
+  }
+  .bb-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #475569);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 11px;
+    border-radius: calc(var(--radius, 8px) - 2px);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+  }
+  .bb-tab:hover {
+    background: var(--accent, #e2e8f0);
+    color: var(--accent-foreground, #0f172a);
+  }
+  .bb-tab.active {
+    background: var(--card, #ffffff);
+    color: var(--foreground, #0f172a);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+
+  .bb-panel { display: none; flex-direction: column; gap: 12px; }
+  .bb-panel.active { display: flex; }
+
+  .bb-surface {
+    background: var(--card, #f8fafc);
+    color: var(--card-foreground, #171717);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: var(--radius, 10px);
+    padding: 16px;
+  }
+
+  .bb-svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .bb-svg-wrap svg {
+    display: block;
+    width: 100%;
+    min-width: 680px;
+    height: auto;
+  }
+
+  .bb-node {
+    cursor: pointer;
+    transition: opacity 140ms ease;
+  }
+  .bb-node:hover rect {
+    filter: brightness(0.95);
+    stroke-width: 2;
+  }
+  .bb-node.selected rect {
+    stroke-width: 2.6;
+  }
+
+  .bb-inspector {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: var(--radius, 8px);
+    background: var(--muted, #f1f5f9);
+    border: 1px solid var(--border, #e2e8f0);
+  }
+  .bb-inspector-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 220px;
+    flex: 1;
+  }
+  .bb-inspector-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--foreground, #0f172a);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .bb-badge {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--secondary, #e2e8f0);
+    color: var(--secondary-foreground, #1e293b);
+    border: 1px solid var(--border, #cbd5e1);
+  }
+  .bb-code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--background, #ffffff);
+    color: var(--foreground, #0f172a);
+    border: 1px solid var(--border, #cbd5e1);
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+  }
+
+  /* Simulator */
+  .bb-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .bb-btn {
+    appearance: none;
+    border: 1px solid var(--border, #cbd5e1);
+    background: var(--background, #ffffff);
+    color: var(--foreground, #0f172a);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: calc(var(--radius, 8px) - 2px);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .bb-btn:hover:not(:disabled) {
+    background: var(--accent, #e2e8f0);
+    color: var(--accent-foreground, #0f172a);
+  }
+  .bb-btn.primary {
+    background: var(--primary, #2563eb);
+    color: var(--primary-foreground, #ffffff);
+    border-color: transparent;
+  }
+  .bb-btn.primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    background: var(--primary, #2563eb);
+    color: var(--primary-foreground, #ffffff);
+  }
+  .bb-btn.danger {
+    color: var(--destructive, #dc2626);
+    border-color: var(--destructive, #dc2626);
+  }
+  .bb-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+  .bb-sim-msg {
+    font-size: 12px;
+    color: var(--foreground, #0f172a);
+    padding: 9px 12px;
+    border-radius: 6px;
+    background: var(--muted, #f1f5f9);
+    border-left: 3px solid var(--primary, #2563eb);
+    margin-bottom: 12px;
+  }
+
+  .bb-sim-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 10px;
+  }
+  @media (max-width: 700px) {
+    .bb-sim-grid { grid-template-columns: 1fr; }
+  }
+
+  .bb-box {
+    background: var(--background, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: var(--radius, 8px);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .bb-box-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted-foreground, #64748b);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .bb-log-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.8px;
+    max-height: 250px;
+    overflow-y: auto;
+  }
+  .bb-log-item {
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: var(--muted, #f1f5f9);
+    border-left: 3px solid var(--chart-1, #2563eb);
+    color: var(--foreground, #0f172a);
+  }
+  .bb-log-item.ripple { border-left-color: var(--chart-3, #d97706); }
+  .bb-log-item.retire { border-left-color: var(--destructive, #dc2626); }
+  .bb-log-item.canvas { border-left-color: var(--chart-4, #7c3aed); }
+
+  /* Storage & Bounds */
+  .bb-two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  @media (max-width: 700px) {
+    .bb-two-col { grid-template-columns: 1fr; }
+  }
+
+  .bb-kv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bb-kv-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+    font-size: 11.8px;
+  }
+  .bb-kv-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .bb-kv-k {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.8px;
+    font-weight: 600;
+    color: var(--foreground, #0f172a);
+  }
+  .bb-kv-v {
+    color: var(--muted-foreground, #475569);
+    text-align: right;
+    font-size: 11.2px;
+  }
+
+  .bb-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bb-bar-row {
+    display: grid;
+    grid-template-columns: 155px 1fr 56px;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+  }
+  .bb-bar-name {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.5px;
+    color: var(--foreground, #0f172a);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bb-bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--muted, #e2e8f0);
+    overflow: hidden;
+  }
+  .bb-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+  }
+  .bb-bar-val {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-align: right;
+    color: var(--muted-foreground, #475569);
+  }
+
+  .bb-pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .bb-pill {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: var(--muted, #f1f5f9);
+    border: 1px solid var(--border, #cbd5e1);
+    color: var(--foreground, #0f172a);
+  }
+  .bb-pill.accent {
+    background: color-mix(in srgb, var(--chart-1, #2563eb) 10%, transparent);
+    border-color: var(--chart-1, #2563eb);
+  }
+
+  .bb-mod-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+  }
+  @media (max-width: 720px) {
+    .bb-mod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .bb-mod-card {
+    background: var(--background, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 7px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .bb-mod-name {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.2px;
+    font-weight: 700;
+    color: var(--foreground, #0f172a);
+  }
+  .bb-mod-desc {
+    font-size: 10.8px;
+    color: var(--muted-foreground, #64748b);
+    line-height: 1.35;
+  }
+</style>
+</head>
+<body>
+<div class="bb-root">
+  <div class="bb-header">
+    <div>
+      <h2 class="bb-title">Blackboard: Event-Sourced Project Memory</h2>
+      <p class="bb-sub">Not a flat notebook; a <code>SQLite WAL</code> network with 8 data planes, 30 event types, and graph/subscription ripple alerts.</p>
+    </div>
+    <div class="bb-tabs" role="tablist" aria-label="Blackboard views">
+      <button class="bb-tab active" role="tab" aria-selected="true" data-tab="planes">1. Architecture &amp; 8 Planes</button>
+      <button class="bb-tab" role="tab" aria-selected="false" data-tab="sim">2. Event → Fold Simulator</button>
+      <button class="bb-tab" role="tab" aria-selected="false" data-tab="storage">3. Storage, Bounds &amp; Modules</button>
+    </div>
+  </div>
+
+  <!-- TAB 1: ARCHITECTURE & 8 PLANES -->
+  <section class="bb-panel active" id="panel-planes" role="tabpanel">
+    <div class="bb-surface">
+      <div class="bb-svg-wrap">
+        <svg viewBox="0 0 880 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="metodoloji blackboard architecture">
+          <defs>
+            <marker id="ba-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-1, #2563eb)"/>
+            </marker>
+            <marker id="ba-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-2, #10b981)"/>
+            </marker>
+            <marker id="ba-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-3, #d97706)"/>
+            </marker>
+          </defs>
+
+          <!-- Top Pipeline: Write -> Event Log -> Fold -> Snapshot -> Read -->
+          <text x="14" y="18" font-size="10" font-weight="700" fill="var(--muted-foreground, #64748b)" letter-spacing="0.06em">EVENT-SOURCED PIPELINE — EVENTS ARE WRITTEN FIRST, SNAPSHOT IS FOLDED FROM THEM</text>
+
+          <rect x="14" y="28" width="142" height="54" rx="8" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.5"/>
+          <text x="85" y="49" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground, #171717)">Writers</text>
+          <text x="85" y="64" text-anchor="middle" font-size="9" fill="var(--muted-foreground, #64748b)">skills · CLI · engine hooks</text>
+          <text x="85" y="75" text-anchor="middle" font-size="8.5" font-family="var(--font-mono,monospace)" fill="var(--chart-1, #2563eb)">atomic + lock</text>
+
+          <line x1="156" y1="55" x2="188" y2="55" stroke="var(--chart-1, #2563eb)" stroke-width="1.9" marker-end="url(#ba-blue)"/>
+
+          <rect x="190" y="28" width="166" height="54" rx="8" fill="color-mix(in srgb, var(--chart-1, #2563eb) 10%, var(--background, #fff))" stroke="var(--chart-1, #2563eb)" stroke-width="1.8"/>
+          <text x="273" y="49" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground, #171717)">Event Log (append-only)</text>
+          <text x="273" y="64" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">events (seq, ts, data)</text>
+          <text x="273" y="75" text-anchor="middle" font-size="8.5" fill="var(--muted-foreground, #64748b)">30 event types · max 10,000</text>
+
+          <line x1="356" y1="55" x2="388" y2="55" stroke="var(--chart-3, #d97706)" stroke-width="1.9" marker-end="url(#ba-amber)"/>
+
+          <rect x="390" y="28" width="136" height="54" rx="8" fill="color-mix(in srgb, var(--chart-3, #d97706) 11%, var(--background, #fff))" stroke="var(--chart-3, #d97706)" stroke-width="1.7"/>
+          <text x="458" y="49" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground, #171717)">_apply_event()</text>
+          <text x="458" y="64" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">blackboard_fold.py</text>
+          <text x="458" y="75" text-anchor="middle" font-size="8.5" fill="var(--muted-foreground, #64748b)">bounds &amp; eviction</text>
+
+          <line x1="526" y1="55" x2="558" y2="55" stroke="var(--chart-2, #10b981)" stroke-width="1.9" marker-end="url(#ba-green)"/>
+
+          <rect x="560" y="28" width="146" height="54" rx="8" fill="color-mix(in srgb, var(--chart-2, #10b981) 10%, var(--background, #fff))" stroke="var(--chart-2, #10b981)" stroke-width="1.8"/>
+          <text x="633" y="49" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground, #171717)">Snapshot Cache</text>
+          <text x="633" y="64" text-anchor="middle" font-size="9" font-family="var(--font-mono,monospace)" fill="var(--muted-foreground, #64748b)">board (id=1) / .json</text>
+          <text x="633" y="75" text-anchor="middle" font-size="8.5" fill="var(--muted-foreground, #64748b)">single source of truth</text>
+
+          <line x1="706" y1="55" x2="736" y2="55" stroke="var(--chart-2, #10b981)" stroke-width="1.9" marker-end="url(#ba-green)"/>
+
+          <rect x="738" y="28" width="128" height="54" rx="8" fill="var(--background, #fff)" stroke="var(--chart-2, #10b981)" stroke-width="1.5"/>
+          <text x="802" y="49" text-anchor="middle" font-size="11" font-weight="700" fill="var(--foreground, #171717)">Readers</text>
+          <text x="802" y="64" text-anchor="middle" font-size="9" fill="var(--muted-foreground, #64748b)">orient · stop · doctor</text>
+          <text x="802" y="75" text-anchor="middle" font-size="8.5" font-family="var(--font-mono,monospace)" fill="var(--chart-2, #10b981)">fail-open read</text>
+
+          <!-- Dashed feed from Snapshot to Planes box -->
+          <line x1="633" y1="82" x2="633" y2="108" stroke="var(--border, #94a3b8)" stroke-width="1.4" stroke-dasharray="4 3"/>
+          <text x="14" y="120" font-size="10" font-weight="700" fill="var(--muted-foreground, #64748b)" letter-spacing="0.06em">8 DATA PLANES INSIDE THE SNAPSHOT (click a plane for details)</text>
+
+          <!-- Outer container for planes -->
+          <rect x="14" y="130" width="852" height="190" rx="10" fill="var(--muted, #f1f5f9)" fill-opacity="0.55" stroke="var(--border, #cbd5e1)" stroke-width="1.2"/>
+
+          <!-- Row 1 of Planes (4 cards) -->
+          <g class="bb-node selected" data-plane="keys">
+            <rect x="28" y="144" width="194" height="72" rx="8" fill="color-mix(in srgb, var(--chart-1, #2563eb) 10%, var(--background, #fff))" stroke="var(--chart-1, #2563eb)" stroke-width="2.2"/>
+            <text x="42" y="166" font-size="11.5" font-weight="700" fill="var(--foreground, #171717)">1. Keys</text>
+            <text x="42" y="182" font-size="9.5" fill="var(--muted-foreground, #64748b)">scalar values · run-keys · typed memory</text>
+            <text x="42" y="202" font-size="9.5" font-family="var(--font-mono,monospace)" font-weight="700" fill="var(--chart-1, #2563eb)">MAX_KEYS = 512</text>
+          </g>
+
+          <g class="bb-node" data-plane="lists">
+            <rect x="238" y="144" width="194" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--chart-1, #2563eb)" stroke-width="1.4"/>
+            <text x="252" y="166" font-size="11.5" font-weight="700" fill="var(--foreground, #171717)">2. Lists</text>
+            <text x="252" y="182" font-size="9.5" fill="var(--muted-foreground, #64748b)">ordered items · TODO / item pools</text>
+            <text x="252" y="202" font-size="9.5" font-family="var(--font-mono,monospace)" font-weight="700" fill="var(--chart-1, #2563eb)">100 items × 300 chars</text>
+          </g>
+
+          <g class="bb-node" data-plane="canvases">
+            <rect x="448" y="144" width="194" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--chart-4, #7c3aed)" stroke-width="1.4"/>
+            <text x="462" y="166" font-size="11.5" font-weight="700" fill="var(--foreground, #171717)">3. Canvases</text>
+            <text x="462" y="182" font-size="9.5" fill="var(--muted-foreground, #64748b)">grid/free surface · path watch → touch</text>
+            <text x="462" y="202" font-size="9.5" font-family="var(--font-mono,monospace)" font-weight="700" fill="var(--chart-4, #7c3aed)">8 canvases × 256 cells</text>
+          </g>
+
+          <g class="bb-node" data-plane="links">
+            <rect x="658" y="144" width="194" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--chart-2, #10b981)" stroke-width="1.4"/>
+            <text x="672" y="166" font-size="11.5" font-weight="700" fill="var(--foreground, #171717)">4. Graph Links</text>
+            <text x="672" y="182" font-size="9.5" fill="var(--muted-foreground, #64748b)">informs · constrains · validates</text>
+            <text x="672" y="202" font-size="9.5" font-family="var(--font-mono,monospace)" font-weight="700" fill="var(--chart-2, #10b981)">MAX_LINKS = 128</text>
+          </g>
+
+          <!-- Row 2 of Planes (4 cards) -->
+          <g class="bb-node" data-plane="subs">
+            <rect x="28" y="232" width="194" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--chart-3, #d97706)" stroke-width="1.4"/>
+            <text x="42" y="254" font-size="11.5" font-weight="700" fill="var(--foreground, #171717)">5. Subscriptions (Radar)</text>
+            <text x="42" y="270" font-size="9.5" fill="var(--muted-foreground, #64748b)">routes pattern matches into alert channels</text>
+            <text x="42" y="290" font-size="9.5" font-family="var(--font-mono,monospace)" font-weight="700" fill="var(--chart-3, #d97706)">MAX_SUBSCRIPTIONS = 16</text>
+          </g>
+
+          <g class="bb-node" data-plane="alerts">
+            <rect x="238" y="232" width="194" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--chart-5, #ec4899)" stroke-width="1.4"/>
+            <text x="252" y="254" font-size="11.5" font-weight="700" fill="var(--foreground, #171717)">6. Alerts &amp; Handoffs</text>
+            <text x="252" y="270" font-size="9.5" fill="var(--muted-foreground, #64748b)">channel alerts + relay signals</text>
+            <text x="252" y="290" font-size="9.5" font-family="var(--font-mono,monospace)" font-weight="700" fill="var(--chart-5, #ec4899)">32 pool · 1000 chars</text>
+          </g>
+
+          <g class="bb-node" data-plane="witness">
+            <rect x="448" y="232" width="194" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--chart-2, #10b981)" stroke-width="1.4"/>
+            <text x="462" y="254" font-size="11.5" font-weight="700" fill="var(--foreground, #171717)">7. Witness (Code Anchor)</text>
+            <text x="462" y="270" font-size="9.5" fill="var(--muted-foreground, #64748b)">commit + dirty/scope digest per claim</text>
+            <text x="462" y="290" font-size="9.5" font-family="var(--font-mono,monospace)" font-weight="700" fill="var(--chart-2, #10b981)">MAX_WITNESSES = 512</text>
+          </g>
+
+          <g class="bb-node" data-plane="retired">
+            <rect x="658" y="232" width="194" height="72" rx="8" fill="var(--background, #fff)" stroke="var(--destructive, #dc2626)" stroke-width="1.4"/>
+            <text x="672" y="254" font-size="11.5" font-weight="700" fill="var(--foreground, #171717)">8. Retired (Withdrawn)</text>
+            <text x="672" y="270" font-size="9.5" fill="var(--muted-foreground, #64748b)">withdrawn claim / key / channel markers</text>
+            <text x="672" y="290" font-size="9.5" font-family="var(--font-mono,monospace)" font-weight="700" fill="var(--destructive, #dc2626)">MAX_RETIRED = 256</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="bb-inspector">
+        <div class="bb-inspector-main">
+          <div class="bb-inspector-title">
+            <span id="p-name">1. Keys</span>
+            <span class="bb-badge" id="p-limit">MAX_KEYS = 512 · 4000 chars</span>
+            <span class="bb-badge" id="p-events">write · key-forget · hot</span>
+          </div>
+          <div id="p-desc" style="font-size:12px;color:var(--muted-foreground,#475569);">
+            Stores project-wide scalar values: record run-keys (<code>E-053</code>, <code>QR-032</code>), active focus (<code>hot</code>), and typed memory entries (<code>direction</code>, <code>decision</code>, <code>procedure</code>, <code>fix</code>, <code>idea</code>).
+          </div>
+        </div>
+        <pre class="bb-code" id="p-cmd">blackboard.py write --key E-053 --value "APPROVED"
+blackboard.py hot --key E-053
+blackboard.py unset --key E-053</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: EVENT -> FOLD SIMULATOR -->
+  <section class="bb-panel" id="panel-sim" role="tabpanel">
+    <div class="bb-surface">
+      <div class="bb-controls">
+        <button class="bb-btn primary" id="s-write">write E-053 (+ witness)</button>
+        <button class="bb-btn" id="s-link">link E-053 → IR-017</button>
+        <button class="bb-btn" id="s-sub">subscribe E-*</button>
+        <button class="bb-btn" id="s-touch">canvas touch src/</button>
+        <button class="bb-btn" id="s-update">update E-053 (ripple!)</button>
+        <button class="bb-btn danger" id="s-retire">retire E-053</button>
+        <button class="bb-btn" id="s-rebuild">rebuild (replay)</button>
+        <button class="bb-btn" id="s-reset">Reset</button>
+      </div>
+
+      <div class="bb-sim-msg" id="s-msg">
+        Click any button: every mutation appends to the <strong>Event Log</strong> first, then folds into the snapshot via <code>_apply_event()</code>.
+      </div>
+
+      <div class="bb-sim-grid">
+        <div class="bb-box">
+          <div class="bb-box-label">
+            <span>Event Log (append-only)</span>
+            <span id="s-seq-count" style="font-family:var(--font-mono,monospace);">0 events</span>
+          </div>
+          <ul class="bb-log-list" id="s-events">
+            <li class="bb-log-item" style="border-left-color:var(--border,#cbd5e1);color:var(--muted-foreground,#64748b);">No events yet.</li>
+          </ul>
+        </div>
+        <div class="bb-box">
+          <div class="bb-box-label">
+            <span>Folded Snapshot (board)</span>
+            <span id="s-snap-badge" style="font-family:var(--font-mono,monospace);color:var(--chart-2,#10b981);">in sync</span>
+          </div>
+          <pre class="bb-code" id="s-snap">{
+  "keys": {},
+  "links": [],
+  "subscriptions": [],
+  "canvas_auto_cells": 0,
+  "alerts": [],
+  "witness": {},
+  "retired": {}
+}</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: STORAGE, BOUNDS & MODULES -->
+  <section class="bb-panel" id="panel-storage" role="tabpanel">
+    <div class="bb-surface">
+      <div class="bb-two-col">
+        <div class="bb-box">
+          <div class="bb-box-label">Storage Backends</div>
+          <div class="bb-kv-list" style="margin-top:3px;">
+            <div class="bb-kv-row">
+              <span class="bb-kv-k">SQLite WAL (default)</span>
+              <span class="bb-kv-v"><code>.metodoloji/blackboard.sqlite</code></span>
+            </div>
+            <div class="bb-kv-row">
+              <span class="bb-kv-k">Tables</span>
+              <span class="bb-kv-v"><code>board(id=1, data, updated)</code> + <code>events(seq, ts, data)</code></span>
+            </div>
+            <div class="bb-kv-row">
+              <span class="bb-kv-k">PRAGMA settings</span>
+              <span class="bb-kv-v"><code>journal_mode=WAL</code> · <code>synchronous=NORMAL</code> · <code>busy_timeout=30000</code></span>
+            </div>
+            <div class="bb-kv-row">
+              <span class="bb-kv-k">JSON fallback</span>
+              <span class="bb-kv-v"><code>blackboard.json</code> + <code>logs/blackboard-events.log</code> + <code>.lock</code></span>
+            </div>
+            <div class="bb-kv-row">
+              <span class="bb-kv-k">Failure policy</span>
+              <span class="bb-kv-v">Reads: fail-open · Writes: surface errors explicitly</span>
+            </div>
+          </div>
+
+          <div class="bb-box-label" style="margin-top:10px;">Typed Memory (project-memory)</div>
+          <div class="bb-pill-row">
+            <span class="bb-pill accent">direction</span>
+            <span class="bb-pill accent">decision</span>
+            <span class="bb-pill accent">procedure</span>
+            <span class="bb-pill accent">fix</span>
+            <span class="bb-pill accent">idea</span>
+          </div>
+          <div style="font-size:10.8px;color:var(--muted-foreground,#64748b);">Up to <strong>5</strong> newest active entries per type appear in <code>read --context</code> (120-char preview).</div>
+
+          <div class="bb-box-label" style="margin-top:10px;">AlertKind Taxonomy (12 kinds)</div>
+          <div class="bb-pill-row">
+            <span class="bb-pill">info</span>
+            <span class="bb-pill">warn</span>
+            <span class="bb-pill">error</span>
+            <span class="bb-pill">risk</span>
+            <span class="bb-pill">handoff</span>
+            <span class="bb-pill">cascade_invalidation</span>
+            <span class="bb-pill">stale_session</span>
+            <span class="bb-pill">verification_failure</span>
+            <span class="bb-pill">hook_violation</span>
+            <span class="bb-pill">escalation</span>
+            <span class="bb-pill">retired</span>
+            <span class="bb-pill">witness_stale</span>
+          </div>
+        </div>
+
+        <div class="bb-box">
+          <div class="bb-box-label">Hard Limits (oldest evicts first · stderr notice)</div>
+          <div class="bb-bars" style="margin-top:4px;">
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_EVENTS</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:100%;background:var(--chart-1,#2563eb);"></div></div>
+              <span class="bb-bar-val">10,000</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_KEYS</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:78%;background:var(--chart-1,#2563eb);"></div></div>
+              <span class="bb-bar-val">512</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_WITNESSES</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:78%;background:var(--chart-2,#10b981);"></div></div>
+              <span class="bb-bar-val">512</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_OPEN_HANDOFFS</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:78%;background:var(--chart-5,#ec4899);"></div></div>
+              <span class="bb-bar-val">512</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_RETIRED</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:60%;background:var(--destructive,#dc2626);"></div></div>
+              <span class="bb-bar-val">256</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_CELLS (per canvas)</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:60%;background:var(--chart-4,#7c3aed);"></div></div>
+              <span class="bb-bar-val">256</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_LINKS</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:45%;background:var(--chart-2,#10b981);"></div></div>
+              <span class="bb-bar-val">128</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_LIST_ITEMS</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:40%;background:var(--chart-1,#2563eb);"></div></div>
+              <span class="bb-bar-val">100</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_ALERTS (global)</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:26%;background:var(--chart-5,#ec4899);"></div></div>
+              <span class="bb-bar-val">32</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_AUTO_CELLS</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:26%;background:var(--chart-4,#7c3aed);"></div></div>
+              <span class="bb-bar-val">32</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_SUBSCRIPTIONS</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:18%;background:var(--chart-3,#d97706);"></div></div>
+              <span class="bb-bar-val">16</span>
+            </div>
+            <div class="bb-bar-row">
+              <span class="bb-bar-name">MAX_CANVASES</span>
+              <div class="bb-bar-track"><div class="bb-bar-fill" style="width:12%;background:var(--chart-4,#7c3aed);"></div></div>
+              <span class="bb-bar-val">8</span>
+            </div>
+          </div>
+          <div style="font-size:10.5px;color:var(--muted-foreground,#64748b);margin-top:2px;">* Bar lengths use a log scale for readability.</div>
+        </div>
+      </div>
+
+      <div class="bb-mod-grid">
+        <div class="bb-mod-card">
+          <span class="bb-mod-name">blackboard.py</span>
+          <span class="bb-mod-desc">Core API, locking, SQLite/JSON storage, and public delegates.</span>
+        </div>
+        <div class="bb-mod-card">
+          <span class="bb-mod-name">blackboard_fold.py</span>
+          <span class="bb-mod-desc">Folds all 30 event types into the snapshot and enforces eviction order.</span>
+        </div>
+        <div class="bb-mod-card">
+          <span class="bb-mod-name">blackboard_handoff.py</span>
+          <span class="bb-mod-desc">Relay delivery, in-place replace, and freshness annotations.</span>
+        </div>
+        <div class="bb-mod-card">
+          <span class="bb-mod-name">blackboard_chain.py</span>
+          <span class="bb-mod-desc"><code>chain_health</code>, prefix→skill attribution, and hop diagnostics.</span>
+        </div>
+        <div class="bb-mod-card">
+          <span class="bb-mod-name">blackboard_canvas.py</span>
+          <span class="bb-mod-desc">Grid/free surfaces, cell moves, and path-watch touch events.</span>
+        </div>
+        <div class="bb-mod-card">
+          <span class="bb-mod-name">blackboard_diagnostics.py</span>
+          <span class="bb-mod-desc"><code>doctor</code> drift checks, health summary, and lifecycle alerts.</span>
+        </div>
+        <div class="bb-mod-card">
+          <span class="bb-mod-name">blackboard_archive.py</span>
+          <span class="bb-mod-desc">Event-log rotation and archive bounds management.</span>
+        </div>
+        <div class="bb-mod-card">
+          <span class="bb-mod-name">scripts/blackboard.py</span>
+          <span class="bb-mod-desc">Single CLI entrypoint called by skills and runtime hooks.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  // Tabs
+  const tabs = document.querySelectorAll('.bb-tab');
+  const panels = {
+    planes: document.getElementById('panel-planes'),
+    sim: document.getElementById('panel-sim'),
+    storage: document.getElementById('panel-storage'),
+  };
+  tabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.tab;
+      tabs.forEach(t => {
+        const active = t === btn;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
+      Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === target));
+    });
+  });
+
+  // Plane inspector
+  const PLANES = {
+    keys: {
+      name: '1. Keys',
+      limit: 'MAX_KEYS = 512 · 4000 chars',
+      events: 'write · key-forget · hot',
+      desc: 'Stores project-wide scalar values: record run-keys (E-053, QR-032), active focus (hot), and typed memory entries (direction, decision, procedure, fix, idea).',
+      cmd: 'blackboard.py write --key E-053 --value "APPROVED"\nblackboard.py hot --key E-053\nblackboard.py unset --key E-053'
+    },
+    lists: {
+      name: '2. Lists',
+      limit: 'MAX_LIST_ITEMS = 100 · 300 chars/item',
+      events: 'list_add · list_remove · list_clear',
+      desc: 'Ordered item collections under a single key; appending, removing by index/value, and clearing are all event-sourced.',
+      cmd: 'blackboard.py list-add --key open.risks --item "race on lock"\nblackboard.py list-remove --key open.risks --index 0'
+    },
+    canvases: {
+      name: '3. Canvases',
+      limit: '8 canvases · 256 cells · 32 auto · 4 watch',
+      events: 'canvas_create/cell/move/watch/touch',
+      desc: 'Grid (up to 64x64) or free-layout surfaces. When watching filesystem paths, engine hooks push change touches into auto cells automatically.',
+      cmd: 'blackboard.py canvas create --name arch --grid 8x6\nblackboard.py canvas watch --name arch --path src/'
+    },
+    links: {
+      name: '4. Graph Links',
+      limit: 'MAX_LINKS = 128',
+      events: 'link · unlink',
+      desc: 'Directed edges between keys and canvases (informs, constrains, validates). Mutations ripple alerts along linked edges.',
+      cmd: 'blackboard.py link --a E-053 --b IR-017 --relation informs\nblackboard.py neighbors --node E-053'
+    },
+    subs: {
+      name: '5. Subscriptions (Radar)',
+      limit: 'MAX_SUBSCRIPTIONS = 16 · channel 80 chars',
+      events: 'subscribe · unsubscribe',
+      desc: 'Whenever a matching key or canvas pattern mutates, routes an alert automatically into the target channel (session, stop, etc.).',
+      cmd: 'blackboard.py subscribe --watcher spec --pattern "prd.*" --channel session'
+    },
+    alerts: {
+      name: '6. Alerts & Handoffs',
+      limit: 'MAX_ALERTS = 32 · handoff 1000 chars',
+      events: 'alert · alert-edit · consume',
+      desc: 'Channel-addressed notification pool and handoff.* relay signals. Peek is read-only; consume clears the channel and appends a consume event.',
+      cmd: 'blackboard.py notify --channel session --kind warn --text "check state"\nblackboard.py consume --channel handoff.code-review'
+    },
+    witness: {
+      name: '7. Witness (Code Anchor)',
+      limit: 'MAX_WITNESSES = 512',
+      events: 'witness',
+      desc: 'Stores the commit, dirty-tree digest, and scope digest each claim was valid against. CURRENT/STALE/UNKNOWN verdicts are never stored; freshness.py derives them live.',
+      cmd: 'blackboard.py witness --target E-053 --scope "hooks/"'
+    },
+    retired: {
+      name: '8. Retired (Withdrawn)',
+      limit: 'MAX_RETIRED = 256',
+      events: 'retire',
+      desc: 'Explicitly withdraws a key, alert id, or handoff channel that no longer applies. Keeps original ts, hides it from readers, and blocks reposting.',
+      cmd: 'blackboard.py handoff-retire --retire E-053 --reason "superseded"'
+    }
+  };
+
+  const nodeEls = document.querySelectorAll('.bb-node');
+  nodeEls.forEach(el => {
+    el.addEventListener('click', () => {
+      const info = PLANES[el.dataset.plane];
+      if (!info) return;
+      nodeEls.forEach(n => n.classList.remove('selected'));
+      el.classList.add('selected');
+      document.getElementById('p-name').textContent = info.name;
+      document.getElementById('p-limit').textContent = info.limit;
+      document.getElementById('p-events').textContent = info.events;
+      document.getElementById('p-desc').textContent = info.desc;
+      document.getElementById('p-cmd').textContent = info.cmd;
+    });
+  });
+
+  // Event-sourcing simulator
+  let eventLog = [];
+  let seq = 0;
+
+  function fold(events) {
+    const snap = {
+      keys: {},
+      links: [],
+      subscriptions: [],
+      canvas_auto_cells: 0,
+      alerts: [],
+      witness: {},
+      retired: {}
+    };
+    for (const ev of events) {
+      if (ev.event === 'write') {
+        snap.keys[ev.key] = ev.value;
+        // Check subscriptions
+        if (snap.subscriptions.some(s => ev.key.startsWith(s.prefix))) {
+          snap.alerts.push(`[session] sub match: ${ev.key} updated`);
+        }
+        // Check linked ripple
+        for (const l of snap.links) {
+          if (l.a === ev.key) {
+            snap.alerts.push(`[ripple] ${l.a} → ${l.b} (${l.rel})`);
+          }
+        }
+      } else if (ev.event === 'witness') {
+        snap.witness[ev.target] = ev.commit;
+      } else if (ev.event === 'link') {
+        if (!snap.links.some(l => l.a === ev.a && l.b === ev.b)) {
+          snap.links.push({ a: ev.a, b: ev.b, rel: ev.rel });
+        }
+      } else if (ev.event === 'subscribe') {
+        if (!snap.subscriptions.some(s => s.watcher === ev.watcher)) {
+          snap.subscriptions.push({ watcher: ev.watcher, prefix: ev.prefix, channel: ev.channel });
+        }
+      } else if (ev.event === 'canvas_touch') {
+        snap.canvas_auto_cells = Math.min(32, snap.canvas_auto_cells + 1);
+      } else if (ev.event === 'retire') {
+        snap.retired[ev.target] = ev.reason;
+        snap.alerts.push(`[retired] ${ev.target}: ${ev.reason}`);
+      }
+    }
+    return snap;
+  }
+
+  function pushEvent(ev, cls) {
+    seq += 1;
+    eventLog.push({ ...ev, seq, _cls: cls || '' });
+  }
+
+  function renderSim(msg, badgeText) {
+    document.getElementById('s-msg').innerHTML = msg;
+    document.getElementById('s-seq-count').textContent = `${eventLog.length} events`;
+    document.getElementById('s-snap-badge').textContent = badgeText || 'in sync';
+
+    const ul = document.getElementById('s-events');
+    if (!eventLog.length) {
+      ul.innerHTML = '<li class="bb-log-item" style="border-left-color:var(--border,#cbd5e1);color:var(--muted-foreground,#64748b);">No events yet.</li>';
+    } else {
+      ul.innerHTML = eventLog.map(e => {
+        const clean = { ...e };
+        const cls = clean._cls || '';
+        delete clean._cls;
+        return `<li class="bb-log-item ${cls}">#${clean.seq} ${JSON.stringify({ ...clean, seq: undefined })}</li>`;
+      }).join('');
+      ul.scrollTop = ul.scrollHeight;
+    }
+
+    const snap = fold(eventLog);
+    document.getElementById('s-snap').textContent = JSON.stringify(snap, null, 2);
+  }
+
+  document.getElementById('s-write').addEventListener('click', () => {
+    pushEvent({ event: 'write', key: 'E-053', value: 'APPROVED' });
+    pushEvent({ event: 'witness', target: 'E-053', commit: 'a1b2c3d' });
+    renderSim('<strong>Written!</strong> Both <code>write</code> and the code anchor (<code>witness</code>) were appended as separate events and folded into the snapshot.');
+  });
+
+  document.getElementById('s-link').addEventListener('click', () => {
+    pushEvent({ event: 'link', a: 'E-053', b: 'IR-017', rel: 'informs' });
+    renderSim('<strong>Graph edge added!</strong> Updating <code>E-053</code> will now ripple an alert toward <code>IR-017</code>.');
+  });
+
+  document.getElementById('s-sub').addEventListener('click', () => {
+    pushEvent({ event: 'subscribe', watcher: 'ir', prefix: 'E-', channel: 'session' }, 'ripple');
+    renderSim('<strong>Subscription active!</strong> Any change matching <code>E-*</code> will route an alert to the <code>session</code> channel.');
+  });
+
+  document.getElementById('s-touch').addEventListener('click', () => {
+    pushEvent({ event: 'canvas_touch', canvas: 'arch', path: 'src/app.py' }, 'canvas');
+    renderSim('<strong>Canvas touch!</strong> A change under the watched <code>src/</code> path incremented the auto-cell count (<code>max 32 auto cells</code>).');
+  });
+
+  document.getElementById('s-update').addEventListener('click', () => {
+    pushEvent({ event: 'write', key: 'E-053', value: 'APPROVED (v2)' }, 'ripple');
+    renderSim('<strong>Ripple triggered!</strong> If you added a <code>link</code> or <code>subscribe</code> earlier, automatic alerts now appear inside <code>alerts</code>.');
+  });
+
+  document.getElementById('s-retire').addEventListener('click', () => {
+    pushEvent({ event: 'retire', target: 'E-053', reason: 'superseded by E-054' }, 'retire');
+    renderSim('<strong>Retired!</strong> The <code>retire</code> event marks the record withdrawn without deleting history; readers hide it as live work.');
+  });
+
+  document.getElementById('s-rebuild').addEventListener('click', () => {
+    renderSim('<strong>Rebuild complete!</strong> The snapshot was replayed from scratch across all <code>' + eventLog.length + '</code> events — the result is deterministic.', 'rebuilt ✓');
+  });
+
+  document.getElementById('s-reset').addEventListener('click', () => {
+    eventLog = [];
+    seq = 0;
+    renderSim('Click any button: every mutation appends to the <strong>Event Log</strong> first, then folds into the snapshot via <code>_apply_event()</code>.');
+  });
+})();
+</script>
+</body>
+</html>
