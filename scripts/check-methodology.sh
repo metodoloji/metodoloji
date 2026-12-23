@@ -1020,7 +1020,7 @@ fi
 if [ "$ISSUES" -gt 0 ]; then
     echo ""
     echo "❌ METHODOLOGY VALIDATION FAILED — $ISSUES issues found"
-    echo "   Run with --fix to auto-create missing directories"
+    echo "   Auto-create missing directories: \`OPENHANDS_PROJECT_DIR=$(_sq "$PROJECT_ROOT") sh $(_sq "$SCRIPT_DIR/check-methodology.sh") --fix\`"
     exit 1
 elif [ "$WARNINGS" -gt 0 ]; then
     echo ""
