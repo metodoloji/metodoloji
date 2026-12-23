@@ -2136,6 +2136,32 @@ def _gate_run_command(record_path: str, project_root: str | None = None) -> str:
     ])
 
 
+def _gate_amend_command(record_path: str, files: list[str] | None = None,
+                        reason: str | None = None,
+                        project_root: str | None = None) -> str:
+    """Runnable --amend-plan remedy anchored at this script and the record root.
+
+    The missing --files / --reason refusals used to name bare options with no
+    script path, record, placeholder, or project root (E-488). Keep the chosen
+    file/reason when one side is already known and leave a quoted placeholder
+    for the missing side.
+    """
+    resolved_record = pathlib.Path(record_path).resolve()
+    root = _derive_project_root(str(resolved_record), project_root) \
+        or str(resolved_record.parent)
+    files_arg = (shlex.quote(" ".join(files)) if files
+                 else '"<comma-or-space-separated paths>"')
+    reason_arg = (shlex.quote(reason) if reason and reason.strip()
+                  else '"<why this file joined the plan>"')
+    return " ".join([
+        "python3", shlex.quote(str(_SELF)),
+        "--amend-plan", shlex.quote(str(resolved_record)),
+        "--files", files_arg,
+        "--reason", reason_arg,
+        "--project-root", shlex.quote(str(pathlib.Path(root).resolve())),
+    ])
+
+
 def _record_ref(project_root: str | None, record_path: str | None,
                 did: str) -> str:
     """The path a mirror note may safely name — a file that actually exists.
@@ -2195,7 +2221,8 @@ def _mirror_board(project_root: str | None, did: str, passed: bool,
         print(f"blackboard mirror skipped ({exc})", file=sys.stderr)
 
 
-def amend_plan_cli(record_path: str, files: list[str], reason: str) -> int:
+def amend_plan_cli(record_path: str, files: list[str], reason: str,
+                   project_root: str | None = None) -> int:
     """--amend-plan: append a chained, HMAC-signed amendment to the record's plan.
 
     E-065: multi-file operations discover files mid-implementation; the plan
@@ -2211,11 +2238,13 @@ def amend_plan_cli(record_path: str, files: list[str], reason: str) -> int:
               file=sys.stderr)
         return 2
     if not files:
-        print("ERROR: --amend-plan requires --files (comma/space separated paths).",
+        print("ERROR: --amend-plan is missing --files (comma/space separated paths). "
+              f"Run: `{_gate_amend_command(record_path, None, reason, project_root)}`",
               file=sys.stderr)
         return 2
     if not reason or not reason.strip():
-        print("ERROR: --amend-plan requires --reason (why this file joined the plan).",
+        print("ERROR: --amend-plan is missing --reason (why this file joined the plan). "
+              f"Run: `{_gate_amend_command(record_path, files, None, project_root)}`",
               file=sys.stderr)
         return 2
     try:
@@ -2350,7 +2379,8 @@ def main() -> int:
         return validate_doc(args.validate)
     if args.amend_plan:
         files = [f for f in re.split(r"[,\s]+", args.files.strip()) if f]
-        return amend_plan_cli(args.amend_plan, files, args.reason)
+        return amend_plan_cli(args.amend_plan, files, args.reason,
+                              args.project_root)
     if args.verify:
         if not args.record:
             ap.error("--verify requires --record")
