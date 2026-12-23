@@ -312,23 +312,28 @@ def _quote_arg(arg: str) -> str:
     return shlex.quote(text)
 
 
-def _board_cmd(project_root: str | Path, *args: str) -> str:
-    """Runnable blackboard command anchored at the plugin and diagnosed root.
+def _plugin_cmd(project_root: str | Path, script: str, *args: str) -> str:
+    """Runnable plugin-script command anchored at the diagnosed project root.
 
-    The traceability warnings used to print bare option templates (`link --a ...`,
-    `subscribe --watcher ...`) with no script path, no project root, and no
-    quoting, so a caller in another cwd could not paste them and a spaced or
-    apostrophe root split into separate arguments (E-473). Each command now
-    anchors the plugin's own blackboard CLI, carries the resolved project root,
-    and quotes every non-placeholder argument so it round-trips through
-    shlex.split and a real shell.
+    Diagnostic remedies used to print bare option snippets or script filenames
+    (`link --a ...`, `orient.py`, `--key`) with no absolute script path, no
+    project root, and no quoting, so a caller in another cwd could not paste
+    them and a spaced or apostrophe root split into separate arguments (E-473,
+    E-474, E-475). Anchor the plugin's own script, carry the resolved project
+    root as --project-root, and quote every non-placeholder argument so the
+    command round-trips through shlex.split and a real shell.
     """
-    script = Path(PLUGIN) / "hooks" / "scripts" / "blackboard.py"
+    script_path = Path(PLUGIN) / script
     root = Path(project_root).resolve()
-    parts = ["python3", shlex.quote(str(script)),
+    parts = ["python3", shlex.quote(str(script_path)),
              *[_quote_arg(arg) for arg in args],
              "--project-root", shlex.quote(str(root))]
     return " ".join(parts)
+
+
+def _board_cmd(project_root: str | Path, *args: str) -> str:
+    """Runnable blackboard command anchored at the plugin and diagnosed root (E-473)."""
+    return _plugin_cmd(project_root, "hooks/scripts/blackboard.py", *args)
 
 
 def activation_body(text: str) -> str:
@@ -439,10 +444,12 @@ def check(project_root: str | Path = ".") -> int:
                 elif activation_body(text):
                     # It has an activation and no digest — the read side is a
                     # promise it never keeps.
+                    orient_cmd = _plugin_cmd(
+                        project_root, "hooks/scripts/orient.py")
+                    context_cmd = _board_cmd(project_root, "read", "--context")
                     print(f"[ERROR] {skill}: a {reason} must ground in the "
-                          f"board via one call — run '{BOARD_GROUNDED_MARKER}' "
-                          f"(orient.py), or a single '{RAW_BOARD_READ}' for a "
-                          f"guest, in its activation")
+                          f"board via one call — run `{orient_cmd}`, or for a "
+                          f"guest a single `{context_cmd}`, in its activation")
                     problems += 1
                 else:
                     # No activation section at all (its grounding lives in a
@@ -450,9 +457,12 @@ def check(project_root: str | Path = ".") -> int:
                     marker = next((m for m in BOARD_GROUNDED_LEGACY if m in text),
                                   None)
                     if marker is None:
+                        orient_cmd = _plugin_cmd(
+                            project_root, "hooks/scripts/orient.py")
                         print(f"[ERROR] {skill}: a {reason} must ground in the "
                               f"board (missing '{BOARD_GROUNDED_MARKER}' and "
-                              f"legacy '{BOARD_GROUNDED_LEGACY[0]}')")
+                              f"legacy '{BOARD_GROUNDED_LEGACY[0]}') — run "
+                              f"`{orient_cmd}`")
                         problems += 1
                     else:
                         print(f"[OK]   {skill}: {reason} grounds in the board "
@@ -526,10 +536,10 @@ def check(project_root: str | Path = ".") -> int:
     problems += check_forwarders()
     problems += check_receivers()
     problems += check_sender_attribution(project_root)
-    problems += check_digest_first()
-    problems += check_targeted_config_reads()
-    problems += check_no_module_dump_in_skills()
-    problems += check_bounded_board_reads()
+    problems += check_digest_first(project_root)
+    problems += check_targeted_config_reads(project_root)
+    problems += check_no_module_dump_in_skills(project_root)
+    problems += check_bounded_board_reads(project_root)
 
     if problems:
         print(f"[ERROR] handoff wiring: {problems} problem(s)")
@@ -539,7 +549,7 @@ def check(project_root: str | Path = ".") -> int:
     return 0
 
 
-def check_digest_first() -> int:
+def check_digest_first(project_root: str | Path = ".") -> int:
     """The chain's run openers must START from the digest, not from dumps.
 
     A real session (2026-09-21, see docs/research/B-001) opened three skills
@@ -560,15 +570,16 @@ def check_digest_first() -> int:
         text = md.read_text(encoding="utf-8", errors="replace")
         body = activation_body(text)
         if "orient.py" not in body:
+            orient_cmd = _plugin_cmd(project_root, "hooks/scripts/orient.py")
             print(f"[ERROR] {skill}: activation does not run the orientation "
-                  f"digest (orient.py) — run-openers start from the digest")
+                  f"digest — run-openers start from `{orient_cmd}`")
             problems += 1
         else:
             print(f"[OK]   {skill}: activation starts from the orientation digest")
     return problems
 
 
-def check_targeted_config_reads() -> int:
+def check_targeted_config_reads(project_root: str | Path = ".") -> int:
     """No activation may read the config with a *dump* — module-scoped or not.
 
     Measured (2026-09-22/23, this plugin): `resolve_config.py --module bmm` is
@@ -590,8 +601,12 @@ def check_targeted_config_reads() -> int:
                 continue
             shape = ("module dump (`--module`)" if MODULE_DUMP_RE.search(ln)
                      else "unbounded dump (neither `--key` nor `--module`)")
+            config_cmd = _plugin_cmd(
+                project_root, "hooks/scripts/resolve_config.py",
+                "--key", "<dotted.path>")
             print(f"[ERROR] {md.parent.name}: activation reads config with a "
-                  f"{shape} — name the keys with --key (docs/research/B-001)")
+                  f"{shape} — name the keys with `{config_cmd}` "
+                  f"(docs/research/B-001)")
             problems += 1
     if not problems:
         print("[OK]   no activation reads config with a dump — every one names "
@@ -599,7 +614,7 @@ def check_targeted_config_reads() -> int:
     return problems
 
 
-def check_no_module_dump_in_skills() -> int:
+def check_no_module_dump_in_skills(project_root: str | Path = ".") -> int:
     """The module dump is banned across the shipped skill surface, not just
     activations.
 
@@ -621,15 +636,19 @@ def check_no_module_dump_in_skills() -> int:
         for num, ln in enumerate(lines, 1):
             if not MODULE_DUMP_RE.search(ln):
                 continue
+            config_cmd = _plugin_cmd(
+                project_root, "hooks/scripts/resolve_config.py",
+                "--key", "<dotted.path>")
             print(f"[ERROR] {path.relative_to(PLUGIN)}:{num}: module dump "
-                  f"(`resolve_config.py --module`) — read targeted (--key)")
+                  f"(`resolve_config.py --module`) — read targeted with "
+                  f"`{config_cmd}`")
             problems += 1
     if not problems:
         print("[OK]   no skill file reads config with a module dump")
     return problems
 
 
-def check_bounded_board_reads() -> int:
+def check_bounded_board_reads(project_root: str | Path = ".") -> int:
     """An activation grounds in the board with ONE call, never the raw pair.
 
     The digest is that call for every board-grounded surface. What no activation
@@ -653,13 +672,16 @@ def check_bounded_board_reads() -> int:
         has_context = RAW_BOARD_READ in body
         has_bare_listing = bool(RAW_HANDOFFS_RE.search(body))
         if has_context and has_bare_listing:
+            orient_cmd = _plugin_cmd(project_root, "hooks/scripts/orient.py")
             print(f"[ERROR] {skill}: activation spells the raw two-call board "
-                  f"read (`read --context` + bare `handoffs`) — the digest "
-                  f"replaced that pair")
+                  f"read (`read --context` + bare `handoffs`) — replace that "
+                  f"pair with `{orient_cmd}`")
             problems += 1
         elif has_context and skill in DIGEST_FIRST:
+            orient_cmd = _plugin_cmd(project_root, "hooks/scripts/orient.py")
             print(f"[ERROR] {skill}: opens from the digest and still spells "
-                  f"`read --context` — its step 1 already carries that read")
+                  f"`read --context` — its step 1 already carries that read; "
+                  f"keep `{orient_cmd}`")
             problems += 1
     if not problems:
         print("[OK]   board reads are bounded: no activation spells the raw pair, "

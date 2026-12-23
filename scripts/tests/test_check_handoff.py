@@ -305,7 +305,9 @@ def test_front_door_grounding_is_the_digest(tmp_path, capsys, monkeypatch):
     (skill / "SKILL.md").write_text(
         "## On Activation\n\n1. blackboard.py read --context\n", encoding="utf-8")
     assert mod.check() != 0
-    assert "run 'orient.py'" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "hooks/scripts/orient.py" in out
+    assert "blackboard.py" in out
 
     # 3) the digest in the activation → green
     (skill / "SKILL.md").write_text(
