@@ -847,7 +847,7 @@ EOF
             log_warn "deferred-work: could not read the ledger — $DW_REL" ;;
         *)
             if [ "${DW_LEGACY:-0}" = "1" ] || [ "${DW_LEGACY_ITEMS:-0}" -gt 0 ]; then
-                log_warn "deferred-work: ${DW_OPEN_ALL:-0} open (${DW_LEGACY_ITEMS:-0} un-migrated legacy item(s)) — migrate: python3 $METODOLOJI_ROOT/skills/code-review/scripts/deferred-work.py --migrate --write ($DW_REL)"
+                log_warn "deferred-work: ${DW_OPEN_ALL:-0} open (${DW_LEGACY_ITEMS:-0} un-migrated legacy item(s)) — migrate with \`python3 $(_sq "$METODOLOJI_ROOT/skills/code-review/scripts/deferred-work.py") --migrate --write --project-root $(_sq "$PROJECT_ROOT")\` ($DW_REL)"
             elif [ "${DW_BAD:-0}" -gt 0 ]; then
                 log_warn "deferred-work: ${DW_OPEN_ALL:-0} open / ${DW_TOTAL:-0} total — ${DW_BAD} malformed entries (missing or unrecognized status) ($DW_REL)"
             elif [ "${DW_SEV:-0}" -gt 0 ]; then
