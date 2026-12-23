@@ -55,8 +55,8 @@ mkdir -p "$WS/.metodoloji/logs"
 # command.
 # The hint names an executable command, not only the slash command: only Claude
 # Code exposes `/metodoloji:init`, so a real OpenHands session (2026-09-21,
-# /root/mailjs) read "run /metodoloji:init once" at every session start and
-# never ran it — the skeleton stayed absent through PRD → architecture →
+# /root/mailjs) read the bare init slash advice at every session start and
+# never acted on it — the skeleton stayed absent through PRD → architecture →
 # spec → epics. skeleton.py is the same install, runnable in any harness.
 # Skeleton probes (skeleton.py SKELETON_PROBES — keep the two in step; this
 # copy stays in the hot path on purpose, because the agreement is MEASURED, not
@@ -69,17 +69,21 @@ mkdir -p "$WS/.metodoloji/logs"
 # not installed" and re-advertised a FULL init although only the one-byte marker
 # was missing. $SYNCED/hooks/scripts/skeleton.py --install is exactly that repair (idempotent: copies
 # nothing new, writes the marker) — the hint must name the drift as drift.
+SKELETON_CMD=$("$PY" "$SYNCED/hooks/scripts/skeleton.py" --print-install-command --project-root "$WS" 2>/dev/null | tr -d '\r' || true)
+if [ -z "$SKELETON_CMD" ]; then
+    SKELETON_CMD="python3 \"$SYNCED/hooks/scripts/skeleton.py\" --install --project-root \"$WS\""
+fi
 SKELETON_PRESENT=0
 for _f in docs/experiments/_template.md docs/development/_template_IR.md docs/development/stories/_template_S.md; do
     [ -f "$WS/$_f" ] && SKELETON_PRESENT=1 && break
 done
 if [ -f "$WS/.metodoloji/initialized" ]; then
-    INIT_HINT="Record skeleton already installed (init is one-time) — do NOT re-run /metodoloji:init."
+    INIT_HINT="Record skeleton already installed (init is one-time) — do NOT re-run init."
 elif [ "$SKELETON_PRESENT" -eq 1 ]; then
-    INIT_HINT="Record skeleton present but .metodoloji/initialized marker is MISSING (broken init) — repair once: python3 \"$SYNCED/hooks/scripts/skeleton.py\" --install --project-root \"$WS\" (idempotent: copies nothing new, only writes the marker)."
+    INIT_HINT="Record skeleton present but .metodoloji/initialized marker is MISSING (broken init) — repair once: $SKELETON_CMD (idempotent: copies nothing new, only writes the marker)."
 else
     mkdir -p "$WS/docs/experiments"
-    INIT_HINT="Record skeleton not installed — run /metodoloji:init once (no slash commands in this harness? run: python3 \"$SYNCED/hooks/scripts/skeleton.py\" --install --project-root \"$WS\")."
+    INIT_HINT="Record skeleton not installed — run: $SKELETON_CMD"
 fi
 
 # {metodoloji-root} is named in the context so no skill has to hunt for it —
@@ -87,7 +91,11 @@ fi
 # guessing whether the root was ~/.metodoloji, /root/metodoloji or the plugin dir,
 # even though this line was already printing it.
 # Short context: gate-key status + record chain reminder.
-if [ -f "$HOME/.metodoloji/gate-key" ]; then KEY="present"; else KEY="MISSING — python $SYNCED/skills/research-experiment/scripts/run_experiment.py --init-secret"; fi
+INIT_SECRET_CMD=$("$PY" "$SYNCED/skills/research-experiment/scripts/run_experiment.py" --print-init-secret-command 2>/dev/null | tr -d '\r' || true)
+if [ -z "$INIT_SECRET_CMD" ]; then
+    INIT_SECRET_CMD="python3 \"$SYNCED/skills/research-experiment/scripts/run_experiment.py\" --init-secret"
+fi
+if [ -f "$HOME/.metodoloji/gate-key" ]; then KEY="present"; else KEY="MISSING — $INIT_SECRET_CMD"; fi
 
 # Single python call (Faz 5): engine session_start stamps the marker and
 # returns the fixed context sentence, plus the read-only handoff peek

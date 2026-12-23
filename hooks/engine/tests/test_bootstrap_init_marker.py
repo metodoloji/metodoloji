@@ -85,11 +85,11 @@ def _ctx(out: dict) -> str:
 def test_bootstrap_without_marker_advertises_one_time_init(tmp_path):
     out = _run_bootstrap(tmp_path / "proj", tmp_path / "home")
     ctx = _ctx(out)
-    assert "run /metodoloji:init once" in ctx
-    # …and the hint is executable: only Claude Code exposes the slash command,
-    # so the real OpenHands session read this line for the whole planning chain
-    # and never ran init. The script path must ride along.
-    assert "hooks/scripts/skeleton.py\" --install" in ctx
+    # The hint leads with an executable anchored command, never a bare slash
+    # command that only one harness understands.
+    assert "Record skeleton not installed — run: python3 " in ctx
+    assert "/metodoloji:init" not in ctx
+    assert "skeleton.py --install" in ctx
     assert "already installed" not in ctx
     # The old always-on hint is gone for good.
     assert "Record templates: /metodoloji:init" not in ctx
@@ -157,8 +157,9 @@ def test_bootstrap_with_marker_does_not_readvertise_init(tmp_path):
     out = _run_bootstrap(project, tmp_path / "home")
     ctx = _ctx(out)
     assert "already installed" in ctx
-    assert "do NOT re-run /metodoloji:init" in ctx
-    assert "run /metodoloji:init once" not in ctx
+    assert "do NOT re-run init" in ctx
+    assert "/metodoloji:init" not in ctx
+    assert "Record skeleton not installed" not in ctx
     # Marker present → the skeleton step is skipped entirely.
     assert not (project / "docs" / "experiments").exists()
 
@@ -183,7 +184,7 @@ def test_bootstrap_skeleton_without_marker_names_the_drift(tmp_path):
     # …and the truth names both the problem and the repair.
     assert "marker is MISSING" in ctx
     assert "broken init" in ctx
-    assert 'hooks/scripts/skeleton.py" --install' in ctx
+    assert "skeleton.py --install" in ctx
     assert "idempotent" in ctx
     # A repair hint must never run init itself: bootstrap still writes nothing.
     assert not (project / ".metodoloji" / "initialized").exists()

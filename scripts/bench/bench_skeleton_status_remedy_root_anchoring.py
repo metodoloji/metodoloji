@@ -266,9 +266,10 @@ def _probe_preserved(root):
                           env=boot_env)
     lines = [ln for ln in boot.stdout.splitlines() if ln.strip()]
     ctx = json.loads(lines[-1]).get("additionalContext", "") if lines else ""
-    m = re.search(r'python3 "([^"]*skeleton\.py)" --install --project-root "([^"]*)"', ctx)
-    boot_cmd = (f"python3 {m.group(1)} --install --project-root {m.group(2)}"
-                if m else "")
+    m = re.search(
+        r"(python3 .*?skeleton\.py --install --project-root (?:'[^']*'|\"[^\"]*\"|\S+))",
+        ctx)
+    boot_cmd = m.group(1) if m else ""
     cwd2 = _cwd_of(project_boot)
     run_boot = _run_command(boot_cmd, cwd2) if boot_cmd else {"rc": -1, "stdout": "", "stderr": ""}
     ok = (bool(orient_cmd) and ANCHOR in orient_cmd

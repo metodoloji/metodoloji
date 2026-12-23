@@ -4,7 +4,7 @@
 
 # metodoloji
 
-![version](https://img.shields.io/badge/version-0.5.35-00E5FF?style=flat-square&labelColor=080C14) ![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square&labelColor=080C14) ![python](https://img.shields.io/badge/python-3.11%2B-38BDF8?style=flat-square&labelColor=080C14) ![tests](https://img.shields.io/badge/tests-2%2C881-10B981?style=flat-square&labelColor=080C14) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-64748B?style=flat-square&labelColor=080C14)
+![version](https://img.shields.io/badge/version-0.5.36-00E5FF?style=flat-square&labelColor=080C14) ![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square&labelColor=080C14) ![python](https://img.shields.io/badge/python-3.11%2B-38BDF8?style=flat-square&labelColor=080C14) ![tests](https://img.shields.io/badge/tests-2%2C881-10B981?style=flat-square&labelColor=080C14) ![runtimes](https://img.shields.io/badge/runtimes-Claude%20Code%20%7C%20OpenHands%20%7C%20OpenCode%20%7C%20Hermes-64748B?style=flat-square&labelColor=080C14)
 
 **Mechanical approval gates for coding agents — enforced at the runtime hook boundary.**
 

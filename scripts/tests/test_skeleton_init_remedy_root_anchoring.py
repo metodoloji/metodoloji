@@ -55,9 +55,10 @@ def _installed(project: pathlib.Path) -> bool:
 
 def _ctx_command(ctx: str) -> str:
     m = re.search(
-        r'python3 "([^"]*skeleton\.py)" --install --project-root "([^"]*)"', ctx)
+        r"(python3 .*?skeleton\.py --install --project-root (?:'[^']*'|\"[^\"]*\"|\S+))",
+        ctx)
     assert m, ctx
-    return f"python3 {m.group(1)} --install --project-root {m.group(2)}"
+    return m.group(1)
 
 
 def test_orient_build_and_cli_hints_are_rooted_and_install_from_elsewhere(tmp_path):

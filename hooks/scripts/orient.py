@@ -27,6 +27,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import sys
 import time
 
@@ -34,11 +35,17 @@ _SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 _PLUGIN_ROOT = _SCRIPTS_DIR.parent.parent
 
 
+def _plugin_script_cmd(script: str, *args: str) -> str:
+    """Quoted, plugin-anchored command for an orient diagnostic (E-469)."""
+    path = _PLUGIN_ROOT / script
+    return " ".join(["python3", shlex.quote(str(path)),
+                     *[shlex.quote(str(arg)) for arg in args]])
+
+
 def _board_cmd(project_root, *args: str) -> str:
     """Runnable plugin-anchored blackboard command for orient next steps (E-435)."""
-    tail = " ".join(str(a) for a in args)
-    return (f"python3 {_PLUGIN_ROOT}/hooks/scripts/blackboard.py {tail} "
-            f"--project-root {project_root}")
+    return _plugin_script_cmd("hooks/scripts/blackboard.py", *args,
+                              "--project-root", project_root)
 
 
 def _load(name: str, path: pathlib.Path):
@@ -794,8 +801,8 @@ def build(project_root: pathlib.Path) -> dict:
     if jev.get("enabled") and not jev.get("ready"):
         next_steps.append(
             f"Jev is enabled in {{project-root}}/docs/config.toml but not ready "
-            f"({', '.join(jev.get('issues') or [])}) — run: python3 "
-            f"{_PLUGIN_ROOT}/hooks/scripts/jev.py status --project-root {project_root}")
+            f"({', '.join(jev.get('issues') or [])}) — run: "
+            f"{_plugin_script_cmd('hooks/scripts/jev.py', 'status', '--project-root', project_root)}")
     # Identity, not cosmetics (2026-10-01 graph-engineering-arge session): the
     # run had to work out which name governed its record paths — the config
     # project_name (the plugin base default, itself a leaked project name) or
@@ -822,8 +829,8 @@ def build(project_root: pathlib.Path) -> dict:
                 f"peek `{info['peek']}`, then consume it")
     if not skeleton_state["installed"] and not skeleton_state["problems"]:
         next_steps.append(
-            f"record skeleton not installed — run: python3 {_PLUGIN_ROOT}/hooks/"
-            f"scripts/skeleton.py --install --project-root {project_root}")
+            f"record skeleton not installed — run: "
+            f"{_skeleton.install_command(project_root)}")
     for problem in skeleton_state["problems"]:
         next_steps.append(
             f"skeleton/marker drift: {problem} — repair: "
@@ -1158,7 +1165,7 @@ def _print_text(digest: dict) -> None:
     print(f"  skeleton        : {'installed' if skeleton['installed'] else 'NOT installed'}"
           f" (marker {'present' if skeleton['marker_present'] else 'absent'})"
           + ("" if skeleton['installed'] else
-             f" — run: python3 {digest['plugin_root']}/hooks/scripts/skeleton.py --install --project-root {digest['project_root']}"))
+             f" — run: {_skeleton.install_command(digest['project_root'])}"))
     print(f"  gate_key        : {'present' if digest['gate_key']['present'] else 'MISSING'}"
           f" ({digest['gate_key']['path']})")
     catalog = digest["catalog"]

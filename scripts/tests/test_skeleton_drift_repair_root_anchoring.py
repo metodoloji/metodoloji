@@ -191,9 +191,10 @@ def test_orient_fresh_install_and_bootstrap_hints_stay_rooted(tmp_path):
     ctx = json.loads(lines[-1])["additionalContext"]
     import re
     m = re.search(
-        r'python3 "([^"]*skeleton\.py)" --install --project-root "([^"]*)"', ctx)
+        r"(python3 .*?skeleton\.py --install --project-root (?:'[^']*'|\"[^\"]*\"|\S+))",
+        ctx)
     assert m, ctx
-    boot_cmd = f"python3 {m.group(1)} --install --project-root {m.group(2)}"
+    boot_cmd = m.group(1)
     assert boot_cmd.endswith(f"--project-root {boot_project}")
     assert _run(boot_cmd, cwd).returncode == 0
     assert (boot_project / "docs/experiments/_template.md").is_file()

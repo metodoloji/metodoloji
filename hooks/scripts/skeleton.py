@@ -503,9 +503,7 @@ def _print_status(state: dict) -> None:
     for problem in state["problems"]:
         print(f"  [ERROR] {problem}")
     if not state["installed"]:
-        print("  → install once: python3 "
-              f"{state['plugin_root']}/hooks/scripts/skeleton.py --install "
-              f"--project-root {state['project_root']}")
+        print("  → install once: " + install_command(state["project_root"]))
     elif state["problems"]:
         print("  → repair: " + install_command(state["project_root"]))
 
