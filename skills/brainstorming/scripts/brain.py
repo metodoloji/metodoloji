@@ -34,6 +34,7 @@ import hashlib
 import html
 import json
 import random
+import shlex
 import sys
 from pathlib import Path
 
@@ -666,6 +667,27 @@ def html_doc(rows: list[dict]) -> str:
     )
 
 
+def _quote_arg(arg: str) -> str:
+    if len(arg) >= 2 and arg.startswith('"') and arg.endswith('"'):
+        return arg
+    return shlex.quote(str(arg))
+
+
+def _remedy_command(args: argparse.Namespace, *argv: str) -> str:
+    parts = [
+        "python3",
+        _quote_arg(str(Path(__file__).resolve())),
+        "--file",
+        _quote_arg(str(args.file.resolve())),
+    ]
+    if args.extra is not None:
+        parts += ["--extra", _quote_arg(str(args.extra.resolve()))]
+    if args.json:
+        parts.append("--json")
+    parts += [_quote_arg(arg) for arg in argv]
+    return " ".join(parts)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--file", type=Path, default=DEFAULT_FILE, help="technique CSV (default: sibling assets/brain-methods.csv)")
@@ -700,9 +722,11 @@ def main(argv: list[str] | None = None) -> int:
         print(fmt_categories(categories(rows), args.json))
     elif args.cmd == "list":
         if not args.category and not args.all:
+            by_category = _remedy_command(args, "list", "--category", '"<category>"')
+            all_rows = _remedy_command(args, "list", "--all")
             print(
                 "error: `list` needs --category (one or more) — or --all to dump the whole "
-                "catalog on purpose. Use `categories` for the cheap map, or `random` to draw blind.",
+                f"catalog on purpose. Use `{by_category}` or `{all_rows}`.",
                 file=sys.stderr,
             )
             return 2
@@ -723,9 +747,10 @@ def main(argv: list[str] | None = None) -> int:
         print(fmt_list(random.sample(pool, n), args.json))
     elif args.cmd == "html":
         if not args.out:
+            write_page = _remedy_command(args, "html", "--out", '"<PATH>"')
             print(
                 "error: `html` needs --out PATH — it writes the selection page to a file and "
-                "never prints the catalog to stdout (which would defeat the point).",
+                f"never prints the catalog to stdout (which would defeat the point). Use `{write_page}`.",
                 file=sys.stderr,
             )
             return 2
