@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shlex
 import subprocess
 import sys
 import threading
@@ -345,6 +346,24 @@ def on_session_end(session_id: str, **kwargs):
 # --------------------------------------------------------------------------- #
 # slash commands (they run in the gateway and must RETURN their text)
 # --------------------------------------------------------------------------- #
+def _anchored_command(script: Path, *args: str) -> str:
+    """Runnable command for a plugin-owned script, safe under spaced paths.
+
+    Hermes returns slash-command output as chat text in whatever cwd the
+    session happens to have, so a bare subcommand or unquoted interpolated
+    path cannot be pasted elsewhere. Quote the resolved script and every
+    argument; ``"<placeholder>"`` tokens stay readable for replacement.
+    """
+    parts = ["python3", shlex.quote(str(Path(script).resolve()))]
+    for arg in args:
+        text = str(arg)
+        if len(text) >= 2 and text[0] == text[-1] == '"' and "<" in text and ">" in text:
+            parts.append(text)
+        else:
+            parts.append(shlex.quote(text))
+    return " ".join(parts)
+
+
 def _render_digest(digest: dict) -> str:
     """Human summary of orient.py's digest (chat-sized, ordered by urgency)."""
     lines = [
@@ -364,7 +383,14 @@ def _render_digest(digest: dict) -> str:
         lines.append("- records: " + ", ".join(parts))
     gate = digest.get("gate_key") or {}
     if gate:
-        lines.append(f"- gate key: {'present' if gate.get('present') else 'MISSING (run /metodoloji-verify action=check_secret)'}")
+        if gate.get("present"):
+            lines.append("- gate key: present")
+        else:
+            gate_script = (Path(__file__).resolve().parent
+                           / "skills" / "research-experiment" / "scripts"
+                           / "run_experiment.py")
+            command = _anchored_command(gate_script, "--init-secret")
+            lines.append(f"- gate key: MISSING (run `{command}`)")
     handoffs = digest.get("handoffs") or {}
     if handoffs:
         lines.append(f"- hand-offs waiting: {handoffs.get('total', 0)}")
@@ -444,13 +470,18 @@ def _command_add(raw_args: str) -> str:
     project from the gateway, then point at the next command.
     """
     source = raw_args.strip()
-    if not source:
-        return ("Usage: /metodoloji-add <repository URL | docs URL | local PDF/Markdown file>\n"
-                "Then ask the agent to complete the prepared entry and run finalize.")
     script = Path(__file__).resolve().parent / "scripts" / "external-context.py"
+    project_root = Path(agent_cwd()).resolve()
+    if not source:
+        command = _anchored_command(
+            script, "finalize", "--project-root", str(project_root),
+            "--slug", '"<slug>"')
+        return ("Usage: /metodoloji-add <repository URL | docs URL | local PDF/Markdown file>\n"
+                "Then ask the agent to complete the prepared entry and run "
+                f"`{command}`.")
     try:
         run = subprocess.run(
-            [sys.executable, str(script), "prepare", "--project-root", agent_cwd(),
+            [sys.executable, str(script), "prepare", "--project-root", str(project_root),
              "--source", source, "--json"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=30, stdin=subprocess.DEVNULL)
@@ -463,11 +494,14 @@ def _command_add(raw_args: str) -> str:
     if run.returncode != 0 or not payload.get("ok"):
         detail = payload.get("error") or (run.stderr or "").strip() or "prepare failed"
         return f"metodoloji-add: {detail}"
+    command = _anchored_command(
+        script, "finalize", "--project-root", str(project_root),
+        "--slug", payload["slug"])
     return (
         f"Prepared external-context draft: {payload['entry']} ({payload['source_kind']}).\n"
         "Ask the agent to complete it: read commands/add.md from the plugin, analyze the "
         "source exhaustively against this project, fill every section, then run\n"
-        f"  python3 {script} finalize --project-root {agent_cwd()} --slug {payload['slug']}\n"
+        f"  `{command}`\n"
         "Finalize validates the entry and updates docs/research/external/README.md.")
 
 
