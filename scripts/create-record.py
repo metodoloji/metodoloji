@@ -43,6 +43,7 @@ from __future__ import annotations
 import argparse
 import pathlib
 import re
+import shlex
 import sys
 
 SCHEMA_MARKER = "metodoloji.record/v1"
@@ -106,9 +107,11 @@ def gate_next_command(root: pathlib.Path, record_path: pathlib.Path) -> str:
     plugin_root = pathlib.Path(__file__).resolve().parent.parent
     gate = plugin_root.joinpath(*GATE_SCRIPT_REL)
     return " ".join([
-        "python3", str(gate), "--record", str(record_path),
+        "python3", shlex.quote(str(gate)),
+        "--record", shlex.quote(str(record_path)),
         "--run", '"<measurement command>"',
-        "--project-root", str(root), "--dry-run"])
+        "--project-root", shlex.quote(str(pathlib.Path(root).resolve())),
+        "--dry-run"])
 
 
 def gate_verify_command(root: pathlib.Path, record_path: pathlib.Path) -> str:
@@ -116,8 +119,9 @@ def gate_verify_command(root: pathlib.Path, record_path: pathlib.Path) -> str:
     plugin_root = pathlib.Path(__file__).resolve().parent.parent
     gate = plugin_root.joinpath(*GATE_SCRIPT_REL)
     return " ".join([
-        "python3", str(gate), "--verify", "--record", str(record_path),
-        "--project-root", str(root)])
+        "python3", shlex.quote(str(gate)),
+        "--verify", "--record", shlex.quote(str(record_path)),
+        "--project-root", shlex.quote(str(pathlib.Path(root).resolve()))])
 
 # The engine carries the identity and duplicate rules; import it lazily so the
 # --check/--status-regex paths stay dependency-free.
