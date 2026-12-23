@@ -36,6 +36,7 @@ import argparse
 import json
 import pathlib
 import re
+import shlex
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -154,9 +155,27 @@ def read_version(root: pathlib.Path) -> str:
     return values.pop()
 
 
+def _set_version_remedy(root: pathlib.Path) -> str:
+    """Runnable same-line version refill for a declared line (E-486).
+
+    The refusals for --position / --by on a declared line used to say only
+    "use --set-version", with no script path and no repository root, so a
+    caller in another cwd could not run it and spaced/apostrophe roots did
+    not round-trip through the shell. Anchor the absolute script and the
+    diagnosed root, keep the target a quoted placeholder until the caller
+    chooses the declared patch, and shell-quote both paths.
+    """
+    return " ".join([
+        "python3", shlex.quote(str(pathlib.Path(__file__).resolve())),
+        "--set-version", '"<X.Y.Z>"',
+        "--root", shlex.quote(str(pathlib.Path(root).resolve())),
+    ])
+
+
 def resolve_target(old: str, by: int | None = None,
                    target: str | None = None,
-                   position: int | None = None) -> str:
+                   position: int | None = None,
+                   root: pathlib.Path = ROOT) -> str:
     """Turn (--position | --set-version | --by) into the new version, or refuse.
 
     The refusals are the point of this function — each one is a way the number
@@ -183,8 +202,9 @@ def resolve_target(old: str, by: int | None = None,
             versioning.auto_position(old)
         if position is not None:
             if not versioning.is_auto(old):
-                raise BumpError(f"{old} is a declared line: its number is not "
-                                f"positional — use --set-version")
+                raise BumpError(
+                    f"{old} is a declared line: its number is not "
+                    f"positional — set one with `{_set_version_remedy(root)}`")
             new = versioning.auto_version(position)
         elif target is not None:
             versioning.split(target)               # shape
@@ -202,8 +222,9 @@ def resolve_target(old: str, by: int | None = None,
             if steps < 1:
                 raise BumpError(f"--by must be >= 1, got {steps}")
             if not versioning.is_auto(old):
-                raise BumpError(f"{old} is a declared line: --by is positional "
-                                f"— use --set-version")
+                raise BumpError(
+                    f"{old} is a declared line: --by is positional — "
+                    f"set one with `{_set_version_remedy(root)}`")
             new = versioning.auto_version(versioning.auto_position(old) + steps)
     except versioning.VersionError as exc:
         raise BumpError(str(exc)) from exc
@@ -222,7 +243,7 @@ def bump(root: pathlib.Path, by: int | None = None, target: str | None = None,
     keeps every line ending untouched — the diff stays version-only.
     """
     old = read_version(root)          # refusal happens BEFORE any write
-    new = resolve_target(old, by=by, target=target, position=position)
+    new = resolve_target(old, by=by, target=target, position=position, root=root)
     for rel in MANIFESTS:
         path = root / rel
         text = path.read_bytes().decode("utf-8")
