@@ -30,6 +30,10 @@ CHECK_METHODOLOGY = PLUGIN / "scripts/check-methodology.sh"
 CHECK_PLUGIN = PLUGIN / "scripts/check-plugin.sh"
 HOOKS = PLUGIN / "hooks/hooks.json"
 
+def _sq(text: object) -> str:
+    return "'" + str(text).replace("'", "'\\''") + "'"
+
+
 _spec = importlib.util.spec_from_file_location("run_experiment_e471_test", GATE)
 gate_mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate_mod)
@@ -239,10 +243,10 @@ def test_check_plugin_fallback_remedies_are_quoted_and_repair(tmp_path):
     key_cmd = key_line.split("gate key MISSING. Run: ", 1)[1].strip()
     sync_cmd = sync_line.split("— run: ", 1)[1].strip()
     init_cmd = init_line.split("→ run: ", 1)[1].strip()
-    assert key_cmd == f'python3 "{GATE}" --init-secret'
-    assert sync_cmd == (f'python3 "{SYNC}" --write "{HOOKS.resolve()}"')
-    assert init_cmd == (f'python3 "{SKELETON}" --install --project-root '
-                        f'"{project}"')
+    assert key_cmd == f'python3 {_sq(GATE)} --init-secret'
+    assert sync_cmd == f'python3 {_sq(SYNC)} --write {_sq(HOOKS.resolve())}'
+    assert init_cmd == (f'python3 {_sq(SKELETON)} --install --project-root '
+                        f'{_sq(project)}')
     isolated = tmp_path / "isolated home"
     isolated.mkdir()
     created = _run(key_cmd, cwd, _env(home=isolated))

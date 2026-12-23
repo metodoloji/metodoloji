@@ -429,6 +429,14 @@ if [ -z "$IMPORT_KEY_CMD" ]; then
     IMPORT_KEY_CMD="METODOLOJI_PEER_GATE_KEY=<64-hex-key> python3 $(_sq "$GATE") --import-key"
 fi
 
+sync_repair_cmd() {   # anchored command that regenerates hooks.json
+    _out=$("$PY" "$PLUGIN_ROOT/scripts/sync-hooks-json.py" --print-remedy "$PLUGIN_ROOT/hooks/hooks.json" 2>/dev/null | tr -d '\r' || true)
+    if [ -z "$_out" ]; then
+        _out="python3 $(_sq "$PLUGIN_ROOT/scripts/sync-hooks-json.py") --write $(_sq "$PLUGIN_ROOT/hooks/hooks.json")"
+    fi
+    printf '%s' "$_out"
+}
+
 gate_verify_cmd() {   # gate_verify_cmd <record-path> [extra gate flags...]
     _rec="$1"; shift
     _out=$("$PY" "$GATE" --print-verify-command "$_rec" --project-root "$PROJECT_ROOT" "$@" 2>/dev/null | tr -d '\r' || true)
@@ -661,7 +669,7 @@ PY
 if [ $? -eq 0 ]; then
     echo "[OK]   hooks.json dispatch locators in sync with run-hook.sh (single source)"
 else
-    echo "[ERROR] hooks.json dispatch locator drift (see above) — sync hooks.json copies with run-hook.sh"
+    echo "[ERROR] hooks.json dispatch locator drift (see above) — align hooks/scripts/run-hook.sh with scripts/sync-hooks-json.py, then run: $(sync_repair_cmd)"
     PROBLEMS=$((PROBLEMS + 1))
 fi
 # hooks.json commands are GENERATED from the canonical locator in
@@ -672,10 +680,7 @@ if "$PY" "$PLUGIN_ROOT/scripts/sync-hooks-json.py" --check "$PLUGIN_ROOT/hooks/h
     echo "[OK]   hooks.json generated dispatch commands in sync (sync-hooks-json.py)"
 else
     sed 's/^/       /' /tmp/meth-locator.$$.log
-    SYNC_REPAIR_CMD=$("$PY" "$PLUGIN_ROOT/scripts/sync-hooks-json.py" --print-remedy "$PLUGIN_ROOT/hooks/hooks.json" 2>/dev/null | tr -d '\r' || true)
-    if [ -z "$SYNC_REPAIR_CMD" ]; then
-        SYNC_REPAIR_CMD="python3 $(_sq "$PLUGIN_ROOT/scripts/sync-hooks-json.py") --write $(_sq "$PLUGIN_ROOT/hooks/hooks.json")"
-    fi
+    SYNC_REPAIR_CMD=$(sync_repair_cmd)
     echo "[ERROR] hooks.json locator drifted from scripts/sync-hooks-json.py — run: $SYNC_REPAIR_CMD"
     PROBLEMS=$((PROBLEMS + 1))
 fi
