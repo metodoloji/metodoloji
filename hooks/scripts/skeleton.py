@@ -468,8 +468,8 @@ def install_command(project_root) -> str:
     """
     root = plugin_root()
     resolved = pathlib.Path(project_root).resolve()
-    return (f"python3 {root}/hooks/scripts/skeleton.py --install "
-            f"--project-root {resolved}")
+    return (f"python3 {shlex.quote(str(root / 'hooks' / 'scripts' / 'skeleton.py'))} "
+            f"--install --project-root {shlex.quote(str(resolved))}")
 
 
 def audit_command(project_root) -> str:
@@ -530,6 +530,9 @@ def main() -> int:
                        help="Fail when a shipped restatement of this contract "
                             "(init runbook, session-start probe, check-plugin §6d) "
                             "has drifted from this module (E-047)")
+    group.add_argument("--print-install-command", action="store_true",
+                       help="Print the quoted anchored --install repair command "
+                            "for the diagnosed project root and exit (E-467)")
     parser.add_argument("--force", action="store_true",
                         help="With --install: replace existing template copies and the marker")
     parser.add_argument("--json", action="store_true", help="Machine-readable output")
@@ -537,6 +540,9 @@ def main() -> int:
 
     if args.probe_paths:
         print("\n".join(SKELETON_PROBES))
+        return 0
+    if args.print_install_command:
+        print(install_command(resolve_project_root(args.project_root)))
         return 0
     if args.audit_declarations:
         drift = declaration_problems()

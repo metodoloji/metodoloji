@@ -1741,13 +1741,14 @@ SKELETON_PRESENT=0
 for f in $SKELETON_PROBE_LIST; do
     if [ -f "$PROJECT_ROOT/$f" ]; then SKELETON_PRESENT=1; break; fi
 done
+INIT_REPAIR_CMD=$("$PY" "$PLUGIN_ROOT/hooks/scripts/skeleton.py" --print-install-command --project-root "$PROJECT_ROOT" 2>/dev/null | tr -d '\r' || true)
 if [ "$SKELETON_PRESENT" -eq 1 ] && [ ! -f "$INIT_MARKER" ]; then
     echo "[ERROR] record skeleton installed but .metodoloji/initialized is missing"
-    echo "        → run /metodoloji:init once so the marker records the one-time init"
+    echo "        → run: $INIT_REPAIR_CMD"
     PROBLEMS=$((PROBLEMS + 1))
 elif [ "$SKELETON_PRESENT" -eq 0 ] && [ -f "$INIT_MARKER" ]; then
     echo "[ERROR] .metodoloji/initialized present but no skeleton copy found — stale marker"
-    echo "        → re-run /metodoloji:init --force, or delete the marker"
+    echo "        → repair: $INIT_REPAIR_CMD"
     PROBLEMS=$((PROBLEMS + 1))
 else
     if [ -f "$INIT_MARKER" ]; then
