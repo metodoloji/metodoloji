@@ -416,7 +416,10 @@ def check(project_root: str | Path = ".") -> int:
                     pass
         if skill not in PEEK_EXEMPT:
             if f"handoffs --skill {skill}" not in text:
-                print(f"[ERROR] {skill}: missing peek 'handoffs --skill {skill}'")
+                peek_cmd = _board_cmd(project_root, "handoffs",
+                                      "--skill", skill)
+                print(f"[ERROR] {skill}: missing peek — run `{peek_cmd}` "
+                      f"and keep it in activation")
                 problems += 1
             else:
                 print(f"[OK]   {skill}: peeks handoffs --skill {skill}")
@@ -458,8 +461,12 @@ def check(project_root: str | Path = ".") -> int:
         posted |= set(re.findall(r"mirror --key \S+ --value .*?--to ([\w-]+)", blob))
         for want in wants:
             if want not in posted:
-                print(f"[ERROR] {skill}: missing post 'handoff --to {want}' "
-                      f"(found: {sorted(posted) or 'none'})")
+                post_cmd = _board_cmd(
+                    project_root, "handoff", "--to", want,
+                    "--from-key", "<run-key>")
+                print(f"[ERROR] {skill}: missing post to {want} "
+                      f"(found: {sorted(posted) or 'none'}) — post with "
+                      f"`{post_cmd}`")
                 problems += 1
             else:
                 print(f"[OK]   {skill}: posts handoff --to {want}")
@@ -518,7 +525,7 @@ def check(project_root: str | Path = ".") -> int:
 
     problems += check_forwarders()
     problems += check_receivers()
-    problems += check_sender_attribution()
+    problems += check_sender_attribution(project_root)
     problems += check_digest_first()
     problems += check_targeted_config_reads()
     problems += check_no_module_dump_in_skills()
@@ -880,7 +887,7 @@ def check_receivers() -> int:
     return problems
 
 
-def check_sender_attribution() -> int:
+def check_sender_attribution(project_root: str | Path = ".") -> int:
     """A shared run-key namespace must be disambiguated at the source.
 
     chain_health attributes a signal by its from-key prefix; when two stages
@@ -901,9 +908,12 @@ def check_sender_attribution() -> int:
             if bridge.is_file():
                 blob += "\n" + bridge.read_text(encoding="utf-8", errors="replace")
             if f"--sender {skill}" not in blob:
+                sender_cmd = _board_cmd(
+                    project_root, "handoff", "--to", "<next>",
+                    "--from-key", "<run-key>", "--sender", skill)
                 print(f"[ERROR] {skill}: writes the shared '{prefix}' namespace "
-                      f"without '--sender {skill}' — the diagnostic would "
-                      f"credit {stages[0]}")
+                      f"without a sender stamp — the diagnostic would credit "
+                      f"{stages[0]}; stamp the close-out with `{sender_cmd}`")
                 problems += 1
             else:
                 print(f"[OK]   {skill}: stamps --sender for the shared '{prefix}' namespace")

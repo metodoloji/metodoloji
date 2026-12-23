@@ -54,7 +54,9 @@ def test_lint_flags_a_missing_hop(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(mod, "EXPECTED_POSTS", {"upstream": ["downstream"]})
     assert mod.check() != 0  # nonzero = the lint went red (it reports the count)
     out = capsys.readouterr().out
-    assert "missing post 'handoff --to downstream'" in out
+    assert "missing post to downstream" in out
+    assert "handoff --to downstream" in out
+    assert "blackboard.py" in out
     assert "peeks handoffs --skill upstream" in out  # the half that IS wired
 
 
@@ -545,7 +547,10 @@ def test_shared_run_key_namespace_must_be_stamped(tmp_path, capsys, monkeypatch)
     monkeypatch.setattr(mod, "PLUGIN", tmp_path)
     monkeypatch.setattr(mod, "SKILLS", tmp_path)
     assert mod.check_sender_attribution() == 1
-    assert "without '--sender dev-story'" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "without a sender stamp" in out
+    assert "--sender dev-story" in out
+    assert "blackboard.py" in out
     (skill / "SKILL.md").write_text(
         "mirror --key story.x --to code-review --sender dev-story\n",
         encoding="utf-8")
