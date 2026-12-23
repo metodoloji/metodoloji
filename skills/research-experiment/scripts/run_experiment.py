@@ -178,18 +178,21 @@ def _import_key_command() -> str:
 
 
 def _gate_verify_command(record_path: str,
-                         project_root: str | None = None) -> str:
+                         project_root: str | None = None,
+                         strict_evidence: bool = False) -> str:
     """Runnable --verify command for a record, anchored at script and root (E-466)."""
     import shlex
     resolved_record = pathlib.Path(record_path).resolve()
     root = _derive_project_root(str(resolved_record), project_root) \
         or str(resolved_record.parent)
-    return " ".join([
-        "python3", shlex.quote(str(_SELF)),
-        "--verify",
+    parts = ["python3", shlex.quote(str(_SELF)), "--verify"]
+    if strict_evidence:
+        parts.append("--strict-evidence")
+    parts += [
         "--record", shlex.quote(str(resolved_record)),
         "--project-root", shlex.quote(str(pathlib.Path(root).resolve())),
-    ])
+    ]
+    return " ".join(parts)
 
 
 def require_secret() -> bytes:
@@ -2297,6 +2300,15 @@ def main() -> int:
     ap.add_argument("--print-init-secret-command", action="store_true",
                     help="print the quoted, script-anchored --init-secret "
                          "remedy command for this checkout and exit (E-468)")
+    ap.add_argument("--print-import-key-command", action="store_true",
+                    help="print the quoted, script-anchored --import-key "
+                         "remedy command for this checkout and exit (E-472)")
+    ap.add_argument("--print-verify-command", metavar="RECORD",
+                    help="print the quoted, script- and root-anchored --verify "
+                         "command for RECORD and exit (E-472)")
+    ap.add_argument("--print-run-command", metavar="RECORD",
+                    help="print the quoted, script- and root-anchored gate "
+                         "--record/--run command for RECORD and exit (E-472)")
     ap.add_argument("--validate", metavar="PATH",
                     help="validate a Mod B/C/D (belgesel) record for completeness/honesty")
     ap.add_argument("--project-root", default=None,
@@ -2322,6 +2334,17 @@ def main() -> int:
         return check_secret()
     if args.print_init_secret_command:
         print(_init_secret_command())
+        return 0
+    if args.print_import_key_command:
+        print(_import_key_command())
+        return 0
+    if args.print_verify_command:
+        print(_gate_verify_command(args.print_verify_command,
+                                   args.project_root,
+                                   strict_evidence=args.strict_evidence))
+        return 0
+    if args.print_run_command:
+        print(_gate_run_command(args.print_run_command, args.project_root))
         return 0
     if args.validate:
         return validate_doc(args.validate)

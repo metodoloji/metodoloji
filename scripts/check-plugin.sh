@@ -308,9 +308,16 @@ if probe.returncode != 0:
     # victim, §3 would already report it unverifiable and the stage would
     # "pass" on a pre-existing problem instead of proving detection of THIS
     # tamper.
+    import shlex
+    import_cmd = subprocess.run(
+        [sys.executable, str(verify_cmd), "--print-import-key-command"],
+        capture_output=True, text=True, encoding="utf-8",
+        timeout=30).stdout.strip()
+    if not import_cmd:
+        import_cmd = ("METODOLOJI_PEER_GATE_KEY=<64-hex-key> python3 "
+                      + shlex.quote(str(verify_cmd)) + " --import-key")
     print("  [ERROR] test setup broken: E-022 does not verify under this "
-          "machine's trust ring — import the approving key first "
-          "(run_experiment.py --import-key)")
+          "machine's trust ring — run first: " + import_cmd)
     sys.exit(1)
 orig_rec = victim.read_bytes()
 try:
@@ -407,6 +414,40 @@ if [ -z "$PY" ]; then
     echo "[ERROR] python3/python/py not found — check-plugin cannot run." >&2
     exit 1
 fi
+
+# Quote one path for a printed remedy so spaces and apostrophes survive a
+# copy-paste from any cwd (E-472).
+_sq() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+# Canonical anchors for provenance remedies (E-472). The gate owners print the
+# quoted commands; the fallbacks keep a spaced/apostrophe path runnable if an
+# older gate copy lacks the print flag.
+IMPORT_KEY_CMD=$("$PY" "$GATE" --print-import-key-command 2>/dev/null | tr -d '\r' || true)
+if [ -z "$IMPORT_KEY_CMD" ]; then
+    IMPORT_KEY_CMD="METODOLOJI_PEER_GATE_KEY=<64-hex-key> python3 $(_sq "$GATE") --import-key"
+fi
+
+gate_verify_cmd() {   # gate_verify_cmd <record-path> [extra gate flags...]
+    _rec="$1"; shift
+    _out=$("$PY" "$GATE" --print-verify-command "$_rec" --project-root "$PROJECT_ROOT" "$@" 2>/dev/null | tr -d '\r' || true)
+    if [ -z "$_out" ]; then
+        _out="python3 $(_sq "$GATE") --verify"
+        for _arg in "$@"; do _out="$_out $_arg"; done
+        _out="$_out --record $(_sq "$_rec") --project-root $(_sq "$PROJECT_ROOT")"
+    fi
+    printf '%s' "$_out"
+}
+
+gate_run_cmd() {      # gate_run_cmd <record-path>
+    _rec="$1"
+    _out=$("$PY" "$GATE" --print-run-command "$_rec" --project-root "$PROJECT_ROOT" 2>/dev/null | tr -d '\r' || true)
+    if [ -z "$_out" ]; then
+        _out="python3 $(_sq "$GATE") --record $(_sq "$_rec") --run \"<measurement command>\" --project-root $(_sq "$PROJECT_ROOT")"
+    fi
+    printf '%s' "$_out"
+}
 
 echo "== 0) Is the gate key installed? =="
 INIT_SECRET_CMD=$("$PY" "$GATE" --print-init-secret-command 2>/dev/null | tr -d '\r' || true)
@@ -1037,12 +1078,14 @@ $rec_id
             # verifies here, and only an all-unverifiable set is an error.
             remeasured=""
             rmvrc=3
+            rmv_present=0
             for _cand in $(grep -oE "$RE_MEASURED_MARKER" "$rec" | grep -oE 'E-[0-9][0-9]*' | sort -u); do
                 _candrec="$PROJECT_ROOT/docs/experiments/$_cand.md"
                 _candrc=3
                 # The re-measurement record is in the SAME corpus pass — no
                 # second spawn, and no second reading of the same file.
                 if [ -f "$_candrec" ]; then
+                    rmv_present=1
                     _candrc=$(corpus_rc "$_cand")
                     [ -n "$_candrc" ] || _candrc=3
                 fi
@@ -1057,8 +1100,8 @@ $rec_id
             # provenance needs genuineness, not code unlock, so both count).
             if [ "$rmvrc" -eq 0 ] || [ "$rmvrc" -eq 2 ]; then
                 echo "[WARN] $rec -> CROSS-MACHINE: approved under a key outside this machine's trust ring (keys live outside the repo, tokens are not re-derivable here by design)."
-                echo "       Re-measured by $remeasured -> VERIFIED under this machine's trust ring. Gate fields untouched. (Key-free alternative: import the approving machine's key, run_experiment.py --import-key.)"
-            elif [ "$STRICT_KEYS" -eq 0 ] && [ "$rmvrc" -ne 1 ] && [ -n "$remeasured" ]; then
+                echo "       Re-measured by $remeasured -> VERIFIED under this machine's trust ring. Gate fields untouched. (Key-free alternative: import the approving machine's key with \`$IMPORT_KEY_CMD\`.)"
+            elif [ "$STRICT_KEYS" -eq 0 ] && [ "$rmvrc" -ne 1 ] && [ "$rmv_present" -eq 1 ]; then
                 # E-162: on a machine with no gate key — a fresh clone, every CI
                 # runner — NO token re-derives, so a declared re-measurement
                 # reads UNVERIFIABLE (rc 3) for the same reason the record it
@@ -1066,14 +1109,16 @@ $rec_id
                 # WARNING by default; escalating it to an error made the corpus
                 # fail on exactly the machines that cannot hold the key, while
                 # --strict-keys still catches a genuinely broken pair. A missing
-                # or FORGED (rc 1) re-measurement record stays an error.
+                # or FORGED (rc 1) re-measurement record stays an error (E-472).
                 echo "[WARN] $rec -> CROSS-MACHINE: approved under a key outside this machine's trust ring."
-                echo "       Declared re-measurement $remeasured is itself UNVERIFIABLE here (no key in this ring) — the same class, not a new fault. Install the approving key or use --strict-keys."
+                echo "       Declared re-measurement $remeasured is itself UNVERIFIABLE here (no key in this ring) — the same class, not a new fault. Import the approving key with \`$IMPORT_KEY_CMD\` or use --strict-keys."
             else
+                _first_remeasured="${remeasured%%,*}"
+                _run_remedy=$(gate_run_cmd "$PROJECT_ROOT/docs/experiments/$_first_remeasured.md")
                 echo "[ERROR] $rec -> CROSS-MACHINE but re-measurement missing/unverified: $remeasured."
-                echo "        Two cures: import the approving machine's key (run_experiment.py --import-key;"
+                echo "        Two cures: import the approving machine's key (\`$IMPORT_KEY_CMD\`;"
                 echo "        key material via METODOLOJI_PEER_GATE_KEY) — every record it signed verifies here —"
-                echo "        or create docs/experiments/$remeasured.md and run the gate: run_experiment.py --record ... --run ..."
+                echo "        or create docs/experiments/$remeasured.md and run the gate: \`$_run_remedy\`"
                 PROBLEMS=$((PROBLEMS + 1))
             fi
         else
@@ -1090,8 +1135,9 @@ $rec_id
             else
                 echo "[WARN] $rec -> CROSS-MACHINE/UNVERIFIABLE: the token is well-formed but re-derives under no key in this machine's trust ring (or was tampered with here)."
             fi
-            echo "        If approved on another machine of yours: import that key (run_experiment.py --import-key;"
-            echo "        key material via METODOLOJI_PEER_GATE_KEY) — or re-measure with a Re-Measured-By marker."
+            echo "        If approved on another machine of yours: import that key (\`$IMPORT_KEY_CMD\`;"
+            echo "        key material via METODOLOJI_PEER_GATE_KEY), then verify with \`$(gate_verify_cmd "$rec")\`;"
+            echo "        or re-measure with a Re-Measured-By marker."
             echo "        A structural fault (missing evidence, claim mismatch, doctored plan/witness) still reports FORGED."
             echo "        Use --strict-keys to make this class an error on a release gate."
         fi
@@ -1112,7 +1158,11 @@ if [ -n "$EVIDENCE_DRIFT" ]; then
     _n=$(printf '%s\n' "$EVIDENCE_DRIFT" | wc -l | tr -d ' ')
     echo "[WARNING] $_n record(s) carry evidence that moved after approval: $(echo $EVIDENCE_DRIFT)"
     echo "        A verdict change is FORGED on its own; a legacy byte-drift means the bench"
-    echo "        embeds a live count. Re-measure the record, or run --strict-evidence."
+    echo "        embeds a live count. Re-measure the record, or verify under the release-gate policy:"
+    for _drift_id in $EVIDENCE_DRIFT; do
+        _drift_rec="$PROJECT_ROOT/docs/experiments/$_drift_id.md"
+        echo "        \`$(gate_verify_cmd "$_drift_rec" --strict-evidence)\`"
+    done
 fi
 
 echo "== 3b) Code-scope coverage (did every edited file sit inside an approved scope?) =="
