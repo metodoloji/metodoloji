@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -51,9 +52,14 @@ def _log(trail: Path, entry_type: str, text: str) -> None:
         fh.write(f"- ({entry_type}) {text}  ({stamp})\n")
 
 
+def _render_command(cmd: str, skill: str) -> str:
+    """Substitute {skill} as one shell-safe argument."""
+    return cmd.replace("{skill}", shlex.quote(str(skill)))
+
+
 def _run(cmd: str, skill: str, stdin_text: str = "") -> tuple[int, str]:
     """Run a command with {skill} substituted. Returns (rc, stdout)."""
-    real = cmd.replace("{skill}", skill)
+    real = _render_command(cmd, skill)
     try:
         proc = subprocess.run(
             real, shell=True, input=stdin_text,
