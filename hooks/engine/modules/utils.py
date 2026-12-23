@@ -1005,6 +1005,22 @@ def issue_summary(issues: list[str], limit: int) -> str:
     return counted_list(issues, limit, noun="issue", sep="; ")
 
 
+def _is_placeholder_arg(text: str) -> bool:
+    """True for operator placeholders such as `<cmd>` or `handoff.<skill>`."""
+    core = text[1:-1] if len(text) >= 2 and text[0] == text[-1] == '"' else text
+    return ("<" in core and ">" in core
+            and re.fullmatch(r"[A-Za-z0-9_.:/=|<>-]+", core) is not None)
+
+
+def _cmd_arg(arg: str) -> str:
+    """Shell-quote one command argument while keeping <placeholder> notation."""
+    text = str(arg)
+    if _is_placeholder_arg(text):
+        return text
+    import shlex
+    return shlex.quote(text)
+
+
 def plugin_script_cmd(script: str, *args: str) -> str:
     """A runnable command for one of the PLUGIN's own scripts (E-029/E-033).
 
@@ -1013,10 +1029,15 @@ def plugin_script_cmd(script: str, *args: str) -> str:
     cwd-relative script path or a bare subcommand cannot be run where it is
     printed (the observed session ran the bare handoffs subcommand and got
     "command not found: handoffs"). Anchor every printed command at the
-    engine's OWN plugin root; ``script`` is plugin-relative.
+    engine's OWN plugin root; ``script`` is plugin-relative. Every argument is
+    shell-quoted so a spaced or apostrophe project root still round-trips
+    through shlex.split and a real shell (E-470); placeholder tokens such as
+    ``<cmd>`` stay readable for the operator to replace.
     """
     from .config import _METHODOLOGY_ROOT
-    return "python3 " + " ".join([str(_METHODOLOGY_ROOT / script), *args])
+    import shlex
+    anchored = shlex.quote(str(_METHODOLOGY_ROOT / script))
+    return "python3 " + " ".join([anchored, *[_cmd_arg(a) for a in args]])
 
 
 def plugin_board_cmd(project_root: str, *args: str) -> str:
@@ -1055,15 +1076,14 @@ def record_draft_cmd(project_root: str, kind: str, title: str, *,
     tree, carry the resolved project root, and quote every option value so a
     project path or field with spaces still round-trips through the shell.
     """
-    import shlex
     root = pathlib.Path(project_root).resolve()
-    args = ["--kind", shlex.quote(kind)]
+    args = ["--kind", kind]
     if rid:
-        args += ["--id", shlex.quote(str(rid))]
-    args += ["--title", shlex.quote(str(title))]
+        args += ["--id", str(rid)]
+    args += ["--title", str(title)]
     for name, value in fields:
-        args += ["--field", shlex.quote(f"{name}={value}")]
-    args += ["--project-root", shlex.quote(str(root))]
+        args += ["--field", f"{name}={value}"]
+    args += ["--project-root", str(root)]
     return plugin_script_cmd("scripts/create-record.py", *args)
 
 
