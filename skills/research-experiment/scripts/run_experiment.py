@@ -2136,6 +2136,40 @@ def _gate_run_command(record_path: str, project_root: str | None = None) -> str:
     ])
 
 
+def _gate_cli_missing_command(mode: str, record_path: str | None = None,
+                              project_root: str | None = None,
+                              strict_evidence: bool = False) -> str:
+    """Runnable missing-argument refusal command for the gate CLI (E-498).
+
+    `--verify`/`--reproduce` without `--record` and the post-parse missing
+    `--record`/`--run` errors used to name bare option names with no script
+    path or root. Keep the supplied flags, use a quoted placeholder when the
+    record (or measurement command) is not known yet, and anchor the resolved
+    explicit root (or invocation cwd) so the pasted command runs elsewhere.
+    """
+    import shlex
+    if record_path:
+        record_arg = shlex.quote(str(pathlib.Path(record_path).resolve()))
+        root = (_derive_project_root(str(pathlib.Path(record_path).resolve()),
+                                     project_root)
+                or str(pathlib.Path(record_path).resolve().parent))
+    else:
+        record_arg = '"<absolute experiment record .md>"'
+        root = project_root if project_root else os.getcwd()
+    parts = ["python3", shlex.quote(str(_SELF))]
+    if mode == "verify":
+        parts.append("--verify")
+        if strict_evidence:
+            parts.append("--strict-evidence")
+    elif mode == "reproduce":
+        parts.append("--reproduce")
+    parts += ["--record", record_arg]
+    if mode in ("gate", "run"):
+        parts += ["--run", '"<measurement command>"']
+    parts += ["--project-root", shlex.quote(str(pathlib.Path(root).resolve()))]
+    return " ".join(parts)
+
+
 def _gate_amend_command(record_path: str, files: list[str] | None = None,
                         reason: str | None = None,
                         project_root: str | None = None) -> str:
@@ -2383,7 +2417,10 @@ def main() -> int:
                               args.project_root)
     if args.verify:
         if not args.record:
-            ap.error("--verify requires --record")
+            print("ERROR: --verify needs --record. Run: "
+                  f"`{_gate_cli_missing_command('verify', project_root=args.project_root, strict_evidence=args.strict_evidence)}`",
+                  file=sys.stderr)
+            return 2
         if args.strict_evidence:
             os.environ["METODOLOJI_STRICT_EVIDENCE"] = "1"
         return verify(args.record, diagnose=True,
@@ -2392,15 +2429,23 @@ def main() -> int:
         return verify_corpus(args.verify_corpus, args.verify_corpus_format)
     if args.reproduce:
         if not args.record:
-            ap.error("--reproduce requires --record")
+            print("ERROR: --reproduce needs --record. Run: "
+                  f"`{_gate_cli_missing_command('reproduce', project_root=args.project_root)}`",
+                  file=sys.stderr)
+            return 2
         return reproduce(args.record)
     if args.corpus_report:
         return corpus_report(args.corpus_report)
     if not args.record:
-        ap.error("need --record")
+        print("ERROR: gate needs --record and --run. Run: "
+              f"`{_gate_cli_missing_command('gate', project_root=args.project_root)}`",
+              file=sys.stderr)
+        return 2
     if not args.run:
-        ap.error("need --run <measurement command> — the gate runs the measurement itself; "
-                 "operator-declared values are not accepted")
+        print("ERROR: gate needs --run. Run: "
+              f"`{_gate_cli_missing_command('run', record_path=args.record, project_root=args.project_root)}`",
+              file=sys.stderr)
+        return 2
 
     try:
         with open(args.record, encoding="utf-8") as fh:
