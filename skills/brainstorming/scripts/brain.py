@@ -688,6 +688,46 @@ def _remedy_command(args: argparse.Namespace, *argv: str) -> str:
     return " ".join(parts)
 
 
+def _missing_file_command(args: argparse.Namespace, missing: str) -> str:
+    parts = ["python3", _quote_arg(str(Path(__file__).resolve()))]
+    if missing == "file":
+        parts += ["--file", '"<CSV path>"']
+    else:
+        parts += ["--file", _quote_arg(str(args.file.resolve()))]
+    if args.extra is not None:
+        if missing == "extra":
+            parts += ["--extra", '"<JSON overlay>"']
+        else:
+            parts += ["--extra", _quote_arg(str(args.extra.resolve()))]
+    if args.json:
+        parts.append("--json")
+    parts.append(args.cmd)
+    categories = getattr(args, "category", None) or []
+    if args.cmd == "list":
+        if categories:
+            for category in categories:
+                parts += ["--category", _quote_arg(category)]
+        elif args.all:
+            parts.append("--all")
+        else:
+            parts += ["--category", '"<category>"']
+    elif args.cmd == "show":
+        parts += [_quote_arg(name) for name in getattr(args, "names", [])]
+    elif args.cmd == "random":
+        for category in categories:
+            parts += ["--category", _quote_arg(category)]
+        count = getattr(args, "n", 1)
+        if count != 1:
+            parts += ["-n", str(count)]
+    elif args.cmd == "html":
+        out_path = getattr(args, "out", None)
+        if out_path:
+            parts += ["--out", _quote_arg(out_path)]
+        else:
+            parts += ["--out", '"<PATH>"']
+    return " ".join(parts)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--file", type=Path, default=DEFAULT_FILE, help="technique CSV (default: sibling assets/brain-methods.csv)")
@@ -708,12 +748,16 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     if not args.file.is_file():
-        print(f"error: technique file not found: {args.file}", file=sys.stderr)
+        remedy = _missing_file_command(args, "file")
+        print(f"error: technique file not found: {args.file} — run `{remedy}`",
+              file=sys.stderr)
         return 2
     rows = load(args.file)
     if args.extra:
         if not args.extra.is_file():
-            print(f"error: --extra file not found: {args.extra}", file=sys.stderr)
+            remedy = _missing_file_command(args, "extra")
+            print(f"error: --extra file not found: {args.extra} — run `{remedy}`",
+                  file=sys.stderr)
             return 2
         rows += load_extra(args.extra)
     csv_dir = args.file.resolve().parent
