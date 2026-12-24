@@ -686,13 +686,75 @@ def _self_command(root: Path, *args: str) -> str:
     ])
 
 
+_USAGE_BOOLS = ("--dry-run", "--apply", "--check")
+_USAGE_PLACEHOLDER_ROOT = "<project-root>"
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-511).
+
+    argparse printed a bare `usage: sync-story-qr.py` block plus unrecognized or
+    expected-one-argument errors with no script path and no fillable invocation.
+    Keep supplied flags and the --project-root value (or a quoted placeholder),
+    anchor at this script's absolute path and drop the bare usage block.
+    """
+    flags: list[str] = []
+    root_seen = False
+    root_value: str | None = None
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        if token in _USAGE_BOOLS:
+            if token not in flags:
+                flags.append(token)
+            index += 1
+            continue
+        if token == "--project-root":
+            root_seen = True
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                root_value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+            continue
+        if token.startswith("--project-root="):
+            root_seen = True
+            root_value = token.split("=", 1)[1]
+            index += 1
+            continue
+        index += 1
+    parts = list(flags)
+    if root_seen and root_value is not None and root_value.strip():
+        root_text = str(Path(root_value).resolve())
+    else:
+        root_text = _USAGE_PLACEHOLDER_ROOT
+    return " ".join(
+        ["python3", shlex.quote(str(Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts + ["--project-root", root_text]])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-511)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    raw_argv = list(sys.argv[1:])
+    _AnchoredParser._raw_argv = raw_argv
+    ap = _AnchoredParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--project-root", default=".")
-    args = ap.parse_args()
+    args = ap.parse_args(raw_argv)
+    if not str(args.project_root).strip():
+        ap.error("--project-root must not be empty")
     root = Path(args.project_root).resolve()
     rows = compute_sync_rows(root)
     needy = [r for r in rows if r["needs_sync"]]
