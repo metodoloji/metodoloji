@@ -475,8 +475,144 @@ def close(project_root: pathlib.Path, seq: int, resolution: str,
     return 0
 
 
+_USAGE_ACTIONS = ("--check", "--migrate", "--add", "--close")
+_USAGE_VALUES = (
+    "--project-root", "--title", "--origin", "--location", "--severity",
+    "--reason", "--id", "--resolution", "--decision", "--date",
+)
+_USAGE_BOOLS = ("--write", "--json")
+_USAGE_PLACEHOLDERS = {
+    "--project-root": '"<project-root>"',
+    "--title": '"<title>"',
+    "--origin": '"<origin>"',
+    "--location": '"<location>"',
+    "--severity": '"<severity>"',
+    "--reason": '"<reason>"',
+    "--id": '"DW-<n>"',
+    "--resolution": '"<outcome>"',
+    "--decision": '"<decision>"',
+    "--date": '"<YYYY-MM-DD>"',
+}
+
+
+def _usage_parse(raw_argv: list[str]) -> tuple[list[str], dict[str, tuple[bool, str | None]], list[str], str]:
+    """Split caller argv into actions, value flags, booleans and chosen action (E-510)."""
+    actions: list[str] = []
+    values: dict[str, tuple[bool, str | None]] = {}
+    bools: list[str] = []
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        if token in _USAGE_ACTIONS:
+            if token not in actions:
+                actions.append(token)
+            index += 1
+            continue
+        if token in _USAGE_BOOLS:
+            if token not in bools:
+                bools.append(token)
+            index += 1
+            continue
+        if token in _USAGE_VALUES:
+            value = None
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+            values[token] = (True, value)
+            continue
+        if token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in _USAGE_VALUES:
+                values[name] = (True, candidate)
+            index += 1
+            continue
+        index += 1
+    action = actions[0] if actions else "--check"
+    return actions, values, bools, action
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-510).
+
+    argparse printed a bare `usage: deferred-work.py` block plus required,
+    conflicting, invalid-choice, unrecognized or expected-one-argument errors,
+    naming neither this script nor a fillable invocation. Rebuild the caller's
+    chosen action and supplied options, insert quoted placeholders for missing,
+    blank, dangling or invalid values, anchor at this script's absolute path,
+    and resolve a supplied --project-root so the remedy runs from another cwd.
+    """
+    actions, values, bools, action = _usage_parse(raw_argv)
+    severity_ok = True
+    if "--severity" in values:
+        seen, value = values["--severity"]
+        if not seen or value is None or value not in state.DW_SEVERITIES:
+            severity_ok = False
+    parts: list[str] = [action]
+    allowed = {
+        "--check": ("--json", "--project-root"),
+        "--migrate": ("--write", "--project-root"),
+        "--add": ("--title", "--origin", "--location", "--severity",
+                  "--reason", "--json", "--project-root"),
+        "--close": ("--id", "--resolution", "--decision", "--date",
+                    "--json", "--project-root"),
+    }[action]
+    for flag in (
+        "--write", "--title", "--origin", "--location", "--severity",
+        "--reason", "--id", "--resolution", "--decision", "--date", "--json",
+    ):
+        if flag not in allowed:
+            continue
+        if flag in bools:
+            parts.append(flag)
+            continue
+        if flag not in values:
+            continue
+        seen, value = values[flag]
+        if flag == "--severity" and not severity_ok:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+        elif value is not None and value.strip():
+            parts += [flag, value]
+        else:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+    if action == "--add":
+        if "--title" not in values:
+            parts += ["--title", _USAGE_PLACEHOLDERS["--title"]]
+        if "--origin" not in values:
+            parts += ["--origin", _USAGE_PLACEHOLDERS["--origin"]]
+    if action == "--close":
+        if "--id" not in values:
+            parts += ["--id", _USAGE_PLACEHOLDERS["--id"]]
+        if "--resolution" not in values:
+            parts += ["--resolution", _USAGE_PLACEHOLDERS["--resolution"]]
+    root_seen, root_value = values.get("--project-root", (False, None))
+    if root_seen and root_value is not None and root_value.strip():
+        root_text = str(pathlib.Path(root_value).resolve())
+    else:
+        root_text = _USAGE_PLACEHOLDERS["--project-root"]
+    parts += ["--project-root", root_text]
+    return " ".join(
+        ["python3", shlex.quote(str(_SELF))]
+        + [part if re.fullmatch(r'"[^"\n]*"', part) else shlex.quote(part)
+           for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-510)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"[ERROR] {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    _AnchoredParser._raw_argv = raw_argv
+    ap = _AnchoredParser(
         description="Check, migrate and append deferred-work ledger entries.")
     action = ap.add_mutually_exclusive_group(required=True)
     action.add_argument("--check", action="store_true",
@@ -507,7 +643,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="--close: optional human choice recorded with the close")
     ap.add_argument("--date", default=None,
                     help="--close: the closing date (default: today)")
-    args = ap.parse_args(argv)
+    args = ap.parse_args(raw_argv)
 
     root = pathlib.Path(args.project_root)
     if args.check:
