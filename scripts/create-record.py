@@ -128,6 +128,37 @@ def _placehold_arg(argv: list[str], flag: str, placeholder: str,
     return out
 
 
+def _drop_field_args(argv: list[str], drop_occurrences: set[int]) -> list[str]:
+    """Copy argv with selected `--field` occurrences removed (E-505).
+
+    The duplicate-field refusal used to print a bare rule with no runnable
+    invocation. Keep the caller's first value for each conflicted label and
+    rebuild the invocation without the repeated `--field` occurrences, so the
+    printed command carries every other supplied flag and `self_command`
+    anchors it at this script plus the resolved `--project-root`.
+    """
+    out: list[str] = []
+    seen = 0
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token == "--field" and index + 1 < len(argv):
+            if seen not in drop_occurrences:
+                out += [token, argv[index + 1]]
+            seen += 1
+            index += 2
+            continue
+        if token.startswith("--field="):
+            if seen not in drop_occurrences:
+                out.append(token)
+            seen += 1
+            index += 1
+            continue
+        out.append(token)
+        index += 1
+    return out
+
+
 def gate_next_command(root: pathlib.Path, record_path: pathlib.Path) -> str:
     """Runnable, plugin-anchored gate command for a fresh draft (E-449).
 
@@ -656,6 +687,7 @@ def main() -> int:
     values: dict[str, list[str]] = {}
     explicit: set[str] = set()
     conflicts: list[str] = []
+    conflict_occurrences: dict[str, list[int]] = {}
 
     def seed(label: str, value: str) -> None:
         """The CLI's own default for a label the caller did not supply."""
@@ -713,14 +745,20 @@ def main() -> int:
                   f"run `{command}`", file=sys.stderr)
             return 2
         name, value = raw.split("=", 1)
+        before = len(conflicts)
         put(name, value)
+        if len(conflicts) > before:
+            conflict_occurrences.setdefault(conflicts[-1], []).append(field_index)
         field_index += 1
 
     if conflicts:
+        drop = {index for indices in conflict_occurrences.values()
+                for index in indices}
+        command = self_command(root, _drop_field_args(sys.argv[1:], drop))
         for label in dict.fromkeys(conflicts):
-            print(f"ERROR: field '{label}' was supplied more than once "
-                  f"(--field and/or a convenience flag); a record carries one "
-                  f"value per field", file=sys.stderr)
+            print(f"ERROR: field '{label}' was supplied more than once — "
+                  f"a record carries one value per field; drop a duplicate "
+                  f"with `{command}`", file=sys.stderr)
         return 2
 
     text = render(kind, rid, args.title.strip(), values)
