@@ -1366,8 +1366,194 @@ def _emit(result: dict, as_json: bool) -> None:
         return
 
 
+_USAGE_COMMANDS = (
+    "prepare", "finalize", "check", "refresh", "discard", "list",
+    "rebuild-index", "migrate",
+)
+_USAGE_REQUIRED = {
+    "prepare": ("--source",),
+    "finalize": ("--slug",),
+    "check": (),
+    "refresh": ("--slug",),
+    "discard": ("--slug",),
+    "list": (),
+    "rebuild-index": (),
+    "migrate": (),
+}
+_USAGE_VALUES = {
+    "prepare": ("--source", "--name", "--slug", "--today"),
+    "finalize": ("--slug", "--today"),
+    "check": ("--today",),
+    "refresh": ("--slug", "--today"),
+    "discard": ("--slug", "--reason", "--today"),
+    "list": ("--today",),
+    "rebuild-index": (),
+    "migrate": ("--today",),
+}
+_USAGE_BOOLS = {
+    "prepare": ("--json",),
+    "finalize": ("--json",),
+    "check": ("--strict", "--json"),
+    "refresh": ("--json",),
+    "discard": ("--force", "--json"),
+    "list": ("--json",),
+    "rebuild-index": ("--json",),
+    "migrate": ("--dry-run", "--json"),
+}
+_USAGE_PLACEHOLDERS = {
+    "--project-root": "<project-root>",
+    "--source": "<source>",
+    "--name": "<display name>",
+    "--slug": "<slug>",
+    "--reason": "<reason>",
+    "--today": "<YYYY-MM-DD>",
+}
+
+
+def _usage_command(raw_argv: list[str]) -> str:
+    for token in raw_argv:
+        if token in _USAGE_COMMANDS:
+            return token
+    return "check"
+
+
+def _usage_supplied(raw_argv: list[str], command: str) -> dict[str, tuple[bool, str | None]]:
+    """Map value flags to (seen, value) from caller argv, tolerating equals syntax."""
+    allowed = ("--project-root", *_USAGE_VALUES[command])
+    supplied: dict[str, tuple[bool, str | None]] = {}
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        if token in allowed:
+            value = None
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+            supplied[token] = (True, value)
+            continue
+        if token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in allowed:
+                supplied[name] = (True, candidate)
+        index += 1
+    return supplied
+
+
+def _infer_usage_replacements(raw_argv: list[str]) -> dict[str, str]:
+    """Fillable placeholders for missing, blank or invalid caller values (E-508)."""
+    command = _usage_command(raw_argv)
+    supplied = _usage_supplied(raw_argv, command)
+    replacements: dict[str, str] = {}
+    root_seen, root_value = supplied.get("--project-root", (False, None))
+    if not root_seen or root_value is None or not root_value.strip():
+        replacements["--project-root"] = _USAGE_PLACEHOLDERS["--project-root"]
+    for flag in _USAGE_REQUIRED[command]:
+        seen, value = supplied.get(flag, (False, None))
+        if (not seen or value is None or not value.strip()
+                or flag in replacements):
+            replacements[flag] = _USAGE_PLACEHOLDERS[flag]
+    for flag in _USAGE_VALUES[command]:
+        seen, value = supplied.get(flag, (False, None))
+        if seen and value is None:
+            replacements[flag] = _USAGE_PLACEHOLDERS[flag]
+    today_seen, today_value = supplied.get("--today", (False, None))
+    if today_seen and today_value is not None and today_value.strip():
+        try:
+            resolve_today(today_value)
+        except ContextError:
+            replacements["--today"] = _USAGE_PLACEHOLDERS["--today"]
+    return replacements
+
+
+def _usage_remedy(raw_argv: list[str],
+                  replacements: dict[str, str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-508).
+
+    argparse printed a bare `usage:` block plus `the following arguments are
+    required` or a raw invalid value, naming neither this script nor a
+    fillable invocation, so a caller in another cwd rebuilt every flag. Keep
+    the chosen subcommand and every supplied flag, replace missing, blank or
+    invalid values with quoted placeholders, resolve --project-root and anchor
+    the command at this script's absolute path.
+    """
+    command = _usage_command(raw_argv)
+    supplied = _usage_supplied(raw_argv, command)
+    allowed_values = ("--project-root", *_USAGE_VALUES[command])
+    allowed_bools = _USAGE_BOOLS[command]
+    parts: list[str] = [command]
+    seen: set[str] = set()
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        flag = None
+        value = None
+        if token in allowed_values:
+            flag = token
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in allowed_values:
+                flag = name
+                value = candidate
+            index += 1
+        elif token in allowed_bools:
+            parts.append(token)
+            index += 1
+            continue
+        else:
+            index += 1
+            continue
+        seen.add(flag)
+        if flag == "--project-root":
+            continue
+        if flag in replacements:
+            parts += [flag, replacements[flag]]
+        elif value is not None and value.strip():
+            parts += [flag, value]
+        else:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+    for flag in _USAGE_REQUIRED[command]:
+        if flag not in seen:
+            parts += [flag, replacements.get(flag, _USAGE_PLACEHOLDERS[flag])]
+    root_value = replacements.get("--project-root")
+    if root_value is None:
+        raw_root = (supplied.get("--project-root") or (False, None))[1]
+        root_value = str(Path(raw_root).resolve()) if raw_root else _USAGE_PLACEHOLDERS["--project-root"]
+    parts += ["--project-root", root_value]
+    return " ".join(
+        ["python3", shlex.quote(str(Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-508)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        replacements = _infer_usage_replacements(type(self)._raw_argv)
+        command = _usage_remedy(type(self)._raw_argv, replacements)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
+def _usage_refuse(message: str, raw_argv: list[str],
+                  replacements: dict[str, str]) -> None:
+    command = _usage_remedy(raw_argv, replacements)
+    print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+    raise SystemExit(2)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    _AnchoredParser._raw_argv = raw_argv
+    parser = _AnchoredParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     prep = commands.add_parser("prepare", help="create a draft entry from the template")
@@ -1424,7 +1610,15 @@ def main(argv: list[str] | None = None) -> int:
     mig.add_argument("--today", type=_date_arg, default=None,
                      help="pin the migration date (YYYY-MM-DD)")
     mig.add_argument("--json", action="store_true")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
+    if args.command == "prepare" and not args.source.strip():
+        replacements = _infer_usage_replacements(raw_argv)
+        replacements["--source"] = _USAGE_PLACEHOLDERS["--source"]
+        _usage_refuse("--source is required", raw_argv, replacements)
+    if args.command in ("finalize", "refresh", "discard") and not args.slug.strip():
+        replacements = _infer_usage_replacements(raw_argv)
+        replacements["--slug"] = _USAGE_PLACEHOLDERS["--slug"]
+        _usage_refuse("--slug is required", raw_argv, replacements)
     try:
         if args.command == "prepare":
             result = prepare(args.project_root, args.source, args.name, args.slug,
