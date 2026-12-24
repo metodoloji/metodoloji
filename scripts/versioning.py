@@ -36,7 +36,9 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import sys
+from pathlib import Path
 
 AUTO_MAJOR = 0
 # Releases per automatic block: 0.1.x, then 0.2.x, … The patch stays two
@@ -113,10 +115,112 @@ def same_line(a: str, b: str) -> bool:
     return line(a) == line(b)
 
 
+_VALUE_FLAGS = ("--position", "--position-of", "--opening", "--is-auto",
+                "--check")
+_PLACEHOLDERS = {
+    "--position": "<N>",
+    "--position-of": "<X.Y.Z>",
+    "--opening": "<X.Y.Z>",
+    "--is-auto": "<X.Y.Z>",
+    "--check": "<X.Y.Z>",
+}
+
+
+def _remedy_command(raw_argv: list[str], replacements: dict[str, str] | None = None) -> str:
+    """Anchored completion of a refusal (E-504).
+
+    Rebuild the caller's own recognized flags with fillable placeholders for
+    the missing or invalid value, anchor the command at this script's absolute
+    path, and fall back to a representative mode so the printed line always
+    runs as written from another cwd.
+    """
+    replacements = replacements or {}
+    parts: list[str] = []
+    has_mode = False
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        flag = None
+        value = None
+        if token in _VALUE_FLAGS:
+            flag = token
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in _VALUE_FLAGS:
+                flag = name
+                value = candidate
+            index += 1
+        elif token == "--block":
+            parts.append(token)
+            has_mode = True
+            index += 1
+            continue
+        else:
+            index += 1
+            continue
+        has_mode = True
+        if flag in replacements:
+            parts += [flag, replacements[flag]]
+        elif value is not None and value.strip():
+            parts += [flag, value]
+        else:
+            parts += [flag, _PLACEHOLDERS[flag]]
+    if not has_mode:
+        parts = ["--position", _PLACEHOLDERS["--position"]]
+    return " ".join(
+        ["python3", shlex.quote(str(Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-504)."""
+
+    def __init__(self, *args, raw_argv: list[str], **kwargs):
+        super().__init__(*args, **kwargs)
+        self._raw_argv = list(raw_argv)
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        replacements: dict[str, str] = {}
+        for index, token in enumerate(self._raw_argv):
+            if token.startswith("--") and "=" in token:
+                name, candidate = token.split("=", 1)
+                if name not in _VALUE_FLAGS:
+                    continue
+                bad = not candidate.strip()
+                if name == "--position" and not bad:
+                    try:
+                        int(candidate)
+                    except ValueError:
+                        bad = True
+                if bad:
+                    replacements[name] = _PLACEHOLDERS[name]
+                continue
+            if token not in _VALUE_FLAGS:
+                continue
+            nxt = self._raw_argv[index + 1] if index + 1 < len(self._raw_argv) else None
+            if nxt is None or nxt.startswith("-") or not nxt.strip():
+                replacements[token] = _PLACEHOLDERS[token]
+            elif token == "--position":
+                try:
+                    int(nxt)
+                except ValueError:
+                    replacements[token] = _PLACEHOLDERS[token]
+        command = _remedy_command(self._raw_argv, replacements)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    ap = _AnchoredParser(
         description=__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        raw_argv=raw_argv)
     ap.add_argument("--position", type=int, metavar="N",
                     help="print the version that owns position N (0.1.0 = 0)")
     ap.add_argument("--position-of", metavar="VERSION",
@@ -129,21 +233,32 @@ def main(argv: list[str] | None = None) -> int:
                     help="exit 0 iff the version is a number the rule can produce")
     ap.add_argument("--block", action="store_true",
                     help="print the automatic block size")
-    args = ap.parse_args(argv)
+    args = ap.parse_args(raw_argv)
+    active = None
+    if args.position is not None:
+        active = "--position"
+    elif args.position_of:
+        active = "--position-of"
+    elif args.opening:
+        active = "--opening"
+    elif args.is_auto:
+        active = "--is-auto"
+    elif args.check:
+        active = "--check"
     try:
         if args.block:
             print(AUTO_BLOCK)
-        elif args.position is not None:
+        elif active == "--position":
             print(auto_version(args.position))
-        elif args.position_of:
+        elif active == "--position-of":
             print(auto_position(args.position_of))
-        elif args.opening:
+        elif active == "--opening":
             print(opening(args.opening))
-        elif args.is_auto:
+        elif active == "--is-auto":
             if not is_auto(args.is_auto):
                 return 1
             print("auto")
-        elif args.check:
+        elif active == "--check":
             major, minor, patch = split(args.check)
             auto_position(args.check)          # refuses an impossible number
             if major != AUTO_MAJOR:
@@ -153,7 +268,10 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("nothing to do: pass one of --position/--position-of/"
                      "--opening/--is-auto/--check/--block")
     except VersionError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        replacements = ({active: _PLACEHOLDERS[active]} if active in _PLACEHOLDERS
+                        else None)
+        command = _remedy_command(raw_argv, replacements)
+        print(f"ERROR: {exc} — run `{command}`", file=sys.stderr)
         return 1
     return 0
 
