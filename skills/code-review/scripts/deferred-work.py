@@ -92,6 +92,21 @@ def _skeleton_install(root: pathlib.Path) -> str:
     ])
 
 
+def _close_remedy(root: pathlib.Path, args, *, id_token: str | None = None,
+                  date_token: str | None = None) -> str:
+    """Runnable close invocation with placeholders for the refused field."""
+    entry_id = id_token or (args.id if args.id else '"DW-<n>"')
+    resolution = args.resolution if args.resolution else '"<outcome>"'
+    tokens = ["--close", "--id", entry_id, "--resolution", resolution]
+    if args.decision:
+        tokens += ["--decision", args.decision]
+    if date_token:
+        tokens += ["--date", date_token]
+    elif args.date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(args.date)):
+        tokens += ["--date", args.date]
+    return _rooted(root, *tokens)
+
+
 _LEGACY_HEADING = re.compile(r"^##\s+Deferred from:\s*(.+?)\s*$")
 _MIGRATED_HEADING = re.compile(r"^##\s+Migrated from:\s*(.+?)\s*$")
 # A legacy section ends at the next heading through H3: canonical DW
@@ -501,12 +516,14 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         match = re.fullmatch(r"(?:DW-)?(\d+)", str(args.id).strip(), re.IGNORECASE)
         if not match:
-            print(f"[ERROR] --id must be DW-<n> or <n>, got {args.id!r}",
+            print(f"[ERROR] --id must be DW-<n> or <n>, got {args.id!r} — e.g. "
+                  f"`{_close_remedy(root, args, id_token='"DW-<n>"')}`",
                   file=sys.stderr)
             return 1
         date = args.date or _dt.date.today().isoformat()
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
-            print(f"[ERROR] --date must be YYYY-MM-DD, got {date!r}",
+            print(f"[ERROR] --date must be YYYY-MM-DD, got {date!r} — e.g. "
+                  f"`{_close_remedy(root, args, date_token='"<YYYY-MM-DD>"')}`",
                   file=sys.stderr)
             return 1
         return close(root, int(match.group(1)), args.resolution,
