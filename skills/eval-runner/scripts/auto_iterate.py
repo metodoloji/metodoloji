@@ -72,6 +72,117 @@ def _remedy_command(args) -> str:
     return " ".join(parts)
 
 
+_USAGE_REQUIRED = ("--skill", "--eval", "--improve")
+_USAGE_PATHS = ("--skill", "--trail")
+_USAGE_VALUES = (
+    "--skill", "--eval", "--improve", "--rounds", "--pass-threshold",
+    "--trail", "--finding",
+)
+_USAGE_PLACEHOLDERS = {
+    "--skill": "<skill directory>",
+    "--eval": "<eval command>",
+    "--improve": "<improve command>",
+    "--rounds": "<N>",
+    "--pass-threshold": "<0.0-1.0>",
+    "--trail": "<trail path>",
+    "--finding": "<finding>",
+}
+
+
+def _usage_parse(raw_argv: list[str]) -> list[tuple[str, str | None]]:
+    """Ordered supplied value flags (E-514)."""
+    ordered: list[tuple[str, str | None]] = []
+    by_flag: dict[str, int] = {}
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        flag = None
+        value = None
+        if token in _USAGE_VALUES:
+            flag = token
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in _USAGE_VALUES:
+                flag = name
+                value = candidate
+            index += 1
+        else:
+            index += 1
+            continue
+        if flag in by_flag:
+            ordered[by_flag[flag]] = (flag, value)
+        else:
+            by_flag[flag] = len(ordered)
+            ordered.append((flag, value))
+    return ordered
+
+
+def _quote_usage_arg(arg: object) -> str:
+    text = str(arg)
+    if text.startswith("<") and text.endswith(">"):
+        return f'"{text}"'
+    return shlex.quote(text)
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-514).
+
+    argparse printed a bare `usage: auto_iterate.py` block plus required,
+    invalid-int, invalid-float, unrecognized or expected-one-argument errors
+    with no script path and no fillable invocation. Rebuild supplied flags in
+    order, resolve supplied paths, insert quoted placeholders for missing,
+    blank, dangling or invalid values, anchor at this script's absolute path,
+    and drop the bare usage block.
+    """
+    ordered = _usage_parse(raw_argv)
+    supplied = dict(ordered)
+    parts: list[str] = []
+    for flag, value in ordered:
+        clean = value.strip() if isinstance(value, str) else ""
+        invalid = False
+        if flag == "--rounds" and value is not None:
+            try:
+                int(clean)
+            except ValueError:
+                invalid = True
+        elif flag == "--pass-threshold" and value is not None:
+            try:
+                float(clean)
+            except ValueError:
+                invalid = True
+        if invalid:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+        elif clean:
+            if flag in _USAGE_PATHS:
+                parts += [flag, str(Path(value).resolve())]
+            else:
+                parts += [flag, value]
+        else:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+    for flag in _USAGE_REQUIRED:
+        if flag not in supplied:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+    return " ".join(
+        ["python3", _quote_usage_arg(_SELF)]
+        + [_quote_usage_arg(part) for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-514)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def _render_command(cmd: str, skill: str) -> str:
     """Substitute {skill} as one shell-safe argument."""
     return cmd.replace("{skill}", shlex.quote(str(skill)))
@@ -124,7 +235,9 @@ def _apply_improvement(skill: Path, improve_cmd: str) -> tuple[bool, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    _AnchoredParser._raw_argv = raw_argv
+    p = _AnchoredParser(description=__doc__)
     p.add_argument("--skill", required=True, type=Path)
     p.add_argument("--eval", required=True, help="shell cmd; {skill} substituted; prints score")
     p.add_argument("--improve", required=True, help="shell cmd; {skill} substituted; reads finding on stdin, writes new skill to stdout")
@@ -133,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--trail", type=Path, default=None)
     p.add_argument("--finding", default="improve the skill",
                    help="finding passed to the improver each round")
-    args = p.parse_args(argv)
+    args = p.parse_args(raw_argv)
 
     if not args.skill.is_file():
         print(f"skill not found: {args.skill} — run `{_remedy_command(args)}`",
