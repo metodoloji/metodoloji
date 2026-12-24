@@ -406,7 +406,13 @@ def close(project_root: pathlib.Path, seq: int, resolution: str,
     text = path.read_text(encoding="utf-8")
     span = _entry_span(text, seq)
     if span is None:
-        print(f"[ERROR] DW-{seq} is not in the ledger ({path})")
+        remedy = _close_remedy(
+            project_root,
+            argparse.Namespace(id=f"DW-{seq}", resolution=resolution,
+                               decision=decision, date=date),
+            id_token='"DW-<n>"')
+        print(f"[ERROR] DW-{seq} is not in the ledger ({path}) — close an "
+              f"existing entry with `{remedy}`")
         return 1
     start, end = span
     block = text[start:end]
