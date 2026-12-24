@@ -476,6 +476,137 @@ def load_cases(cases_file: Path) -> list[dict]:
     return cases
 
 
+_USAGE_REQUIRED = ("--cases", "--skill-path", "--output-dir")
+_USAGE_PATHS = ("--cases", "--skill-path", "--output-dir", "--variant-path",
+                "--adapter")
+_USAGE_INTS = ("--runs", "--timeout", "--workers")
+_USAGE_VALUES = (
+    "--cases", "--skill-path", "--output-dir", "--mode", "--variant-path",
+    "--project-root", "--adapter", "--case-ids", "--runs", "--timeout",
+    "--workers", "--label",
+)
+_USAGE_MODES = ("quality", "baseline", "variant")
+_USAGE_PLACEHOLDERS = {
+    "--cases": "<cases.json>",
+    "--skill-path": "<skill directory>",
+    "--output-dir": "<output directory>",
+    "--mode": "<quality|baseline|variant>",
+    "--variant-path": "<variant skill directory>",
+    "--project-root": "<project-root>",
+    "--adapter": "<adapter.json>",
+    "--case-ids": "<id1,id2>",
+    "--runs": "<N>",
+    "--timeout": "<N>",
+    "--workers": "<N>",
+    "--label": "<label>",
+}
+
+
+def _usage_parse(raw_argv: list[str]) -> tuple[list[tuple[str, str | None]], bool]:
+    """Ordered supplied value flags plus a quiet flag (E-512)."""
+    ordered: list[tuple[str, str | None]] = []
+    by_flag: dict[str, int] = {}
+    quiet = False
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        if token == "--quiet":
+            quiet = True
+            index += 1
+            continue
+        flag = None
+        value = None
+        if token in _USAGE_VALUES:
+            flag = token
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in _USAGE_VALUES:
+                flag = name
+                value = candidate
+            index += 1
+        else:
+            index += 1
+            continue
+        if flag in by_flag:
+            ordered[by_flag[flag]] = (flag, value)
+        else:
+            by_flag[flag] = len(ordered)
+            ordered.append((flag, value))
+    return ordered, quiet
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-512).
+
+    argparse printed a bare `usage: run_evals.py` block plus required,
+    invalid-choice, invalid-int, unrecognized or expected-one-argument errors,
+    naming neither this script nor a fillable invocation. Rebuild the caller's
+    supplied flags in order, insert quoted placeholders for missing, blank,
+    dangling or invalid values, resolve supplied paths and --project-root so
+    the remedy runs from another cwd, anchor at this script's absolute path,
+    and drop the bare usage block.
+    """
+    ordered, quiet = _usage_parse(raw_argv)
+    supplied: dict[str, str | None] = dict(ordered)
+    parts: list[str] = []
+    for flag, value in ordered:
+        if flag == "--project-root":
+            continue
+        clean = value.strip() if isinstance(value, str) else ""
+        invalid = False
+        if flag == "--mode":
+            invalid = value is not None and clean not in _USAGE_MODES
+        elif flag in _USAGE_INTS:
+            if value is not None:
+                try:
+                    int(clean)
+                except ValueError:
+                    invalid = True
+        if invalid:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+        elif clean:
+            if flag in _USAGE_PATHS:
+                parts += [flag, str(Path(value).resolve())]
+            else:
+                parts += [flag, value]
+        else:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+    for flag in _USAGE_REQUIRED:
+        if flag not in supplied:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+    if quiet:
+        parts.append("--quiet")
+    root_seen = "--project-root" in supplied
+    root_value = supplied.get("--project-root")
+    cases_value = supplied.get("--cases")
+    if root_seen and isinstance(root_value, str) and root_value.strip():
+        root_text = str(Path(root_value).resolve())
+    elif (isinstance(cases_value, str) and cases_value.strip()):
+        root_text = str(Path(cases_value).resolve().parent)
+    else:
+        root_text = _USAGE_PLACEHOLDERS["--project-root"]
+    parts += ["--project-root", root_text]
+    return " ".join(
+        ["python3", _quote_arg(Path(__file__).resolve())]
+        + [_quote_arg(part) for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-512)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def _quote_arg(arg: object) -> str:
     text = str(arg)
     if text.startswith("<") and text.endswith(">"):
@@ -523,7 +654,9 @@ def _remedy_command(args: argparse.Namespace, *, cases: Path | None = None,
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    _AnchoredParser._raw_argv = raw_argv
+    p = _AnchoredParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -549,7 +682,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--label", default="evals", help="label for the run id")
     p.add_argument("--quiet", action="store_true")
-    args = p.parse_args(argv)
+    args = p.parse_args(raw_argv)
 
     cases_file = args.cases.resolve()
     if not cases_file.is_file():
