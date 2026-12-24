@@ -123,15 +123,138 @@ def build(run_dir: pathlib.Path, config: str,
     return {"schema": SCHEMA, "cases": entries}, skipped
 
 
+_USAGE_VALUES = ("--cases", "--run-dir", "--config", "--out")
+_USAGE_REQUIRED = ("--cases", "--run-dir")
+_USAGE_PLACEHOLDERS = {
+    "--cases": "<cases.json>",
+    "--run-dir": "<run-dir>",
+    "--config": "<name>",
+    "--out": "<grade-cases.json>",
+}
+
+
+def _usage_supplied(raw_argv: list[str]) -> dict[str, tuple[bool, str | None]]:
+    supplied: dict[str, tuple[bool, str | None]] = {}
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        if token in _USAGE_VALUES:
+            value = None
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+            supplied[token] = (True, value)
+            continue
+        if token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in _USAGE_VALUES:
+                supplied[name] = (True, candidate)
+        index += 1
+    return supplied
+
+
+def _usage_replacements(raw_argv: list[str]) -> dict[str, str]:
+    supplied = _usage_supplied(raw_argv)
+    replacements: dict[str, str] = {}
+    for flag in _USAGE_VALUES:
+        seen, value = supplied.get(flag, (False, None))
+        if flag in _USAGE_REQUIRED:
+            if not seen or value is None or not value.strip():
+                replacements[flag] = _USAGE_PLACEHOLDERS[flag]
+        elif seen and (value is None or not value.strip()):
+            replacements[flag] = _USAGE_PLACEHOLDERS[flag]
+    return replacements
+
+
+def _usage_remedy(raw_argv: list[str],
+                  replacements: dict[str, str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-509).
+
+    argparse printed a bare `usage: prepass_cases.py` block plus required,
+    unknown or missing-value errors with no script path and no fillable
+    invocation, so a caller in another cwd rebuilt every input path. Keep
+    every supplied flag, insert quoted placeholders for missing or blank
+    values, and anchor the command at this script's absolute path.
+    """
+    import shlex
+    supplied = _usage_supplied(raw_argv)
+    parts: list[str] = []
+    seen: set[str] = set()
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        flag = None
+        value = None
+        if token in _USAGE_VALUES:
+            flag = token
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in _USAGE_VALUES:
+                flag = name
+                value = candidate
+            index += 1
+        else:
+            index += 1
+            continue
+        seen.add(flag)
+        if flag in replacements:
+            parts += [flag, replacements[flag]]
+        elif value is not None and value.strip():
+            parts += [flag, value]
+        else:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+    for flag in _USAGE_REQUIRED:
+        if flag not in seen:
+            parts += [flag, replacements.get(flag, _USAGE_PLACEHOLDERS[flag])]
+    return " ".join(
+        ["python3", shlex.quote(str(pathlib.Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts])
+
+
+def _usage_refuse(message: str, raw_argv: list[str],
+                  replacements: dict[str, str]) -> None:
+    command = _usage_remedy(raw_argv, replacements)
+    print(f"prepass_cases: {message} — run `{command}`", file=sys.stderr)
+    raise SystemExit(2)
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-509)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        replacements = _usage_replacements(type(self)._raw_argv)
+        command = _usage_remedy(type(self)._raw_argv, replacements)
+        print(f"prepass_cases: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    _AnchoredParser._raw_argv = raw_argv
+    parser = _AnchoredParser(description=__doc__)
     parser.add_argument("--cases", required=True, type=pathlib.Path)
     parser.add_argument("--run-dir", required=True, type=pathlib.Path)
     parser.add_argument("--config", default=None,
                         help="config name; inferred when run.json has one")
     parser.add_argument("--out", default=None, type=pathlib.Path,
                         help="output path (default <run-dir>/grade-cases.json)")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
+    supplied_values = _usage_supplied(raw_argv)
+    for flag in _USAGE_REQUIRED:
+        seen, value = supplied_values.get(flag, (False, None))
+        if seen and (value is None or not value.strip()):
+            replacements = _usage_replacements(raw_argv)
+            replacements[flag] = _USAGE_PLACEHOLDERS[flag]
+            _usage_refuse(f"{flag} is required", raw_argv, replacements)
 
     try:
         cases = load_cases(args.cases)
