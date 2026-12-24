@@ -416,6 +416,41 @@ def _self_command(project_root: Path, story_path: Path, sira: int,
     ])
 
 
+def _missing_story_command(project_root: Path, raw_argv: list[str]) -> str:
+    """Anchored completion of a refusal that omitted --story (E-502).
+
+    The QR and S generators used to answer a missing --story with argparse's
+    bare usage error ("--story is required unless --status is given" /
+    "the following arguments are required: --story") and no script path, no
+    diagnosed project root, or fillable placeholder. Rebuild the caller's own
+    flags with a <story path> placeholder anchored at this script and the
+    resolved --project-root.
+    """
+    parts = ["--story", "<story path>"]
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        if token == "--project-root":
+            index += 2
+            continue
+        if token.startswith("--project-root="):
+            index += 1
+            continue
+        if token == "--story":
+            index += 2
+            continue
+        if token.startswith("--story="):
+            index += 1
+            continue
+        parts.append(token)
+        index += 1
+    root_text = str(Path(project_root).resolve())
+    parts += ["--project-root", root_text]
+    return " ".join(
+        ["python3", shlex.quote(str(Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts])
+
+
 def claimed_record_reason(project_root: Path, out: Path) -> str:
     """The write gate's duplicate reason for `out`, or '' when the id is free.
 
@@ -516,11 +551,12 @@ def main():
             print(f"{raw}\t{kind}\t{value}")
         return
 
-    if not args.story:
-        parser.error("--story is required unless --status is given")
-
     _proj = os.environ.get("OPENHANDS_PROJECT_DIR") or args.project_root
     project_root = Path(_proj).resolve()
+    if not args.story:
+        command = _missing_story_command(project_root, sys.argv[1:])
+        print(f"❌ --story is required — run `{command}`", file=sys.stderr)
+        sys.exit(2)
     story_path = Path(args.story).resolve()
 
     if not story_path.exists():
