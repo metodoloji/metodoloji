@@ -172,6 +172,32 @@ def _set_version_remedy(root: pathlib.Path) -> str:
     ])
 
 
+_TARGET_PLACEHOLDERS = {
+    "--by": '"<N>"',
+    "--position": '"<N>"',
+    "--set-version": '"<X.Y.Z>"',
+}
+
+
+def _option_remedy(root: pathlib.Path, *options: str) -> str:
+    """Runnable bump invocation for a usage/value refusal (E-507).
+
+    Usage refusals used to print bare option rules (`pass at most one of ...`,
+    `--by must be >= 1`, raw VersionError text) with no script path, no
+    repository root and no placeholders, so a caller in another cwd had to
+    rebuild the whole invocation. Anchor the script's absolute path and the
+    resolved root, and quote each supplied option with a fillable placeholder.
+    """
+    parts: list[str] = []
+    for option in options:
+        parts += [option, _TARGET_PLACEHOLDERS[option]]
+    return " ".join([
+        "python3", shlex.quote(str(pathlib.Path(__file__).resolve())),
+        *parts,
+        "--root", shlex.quote(str(pathlib.Path(root).resolve())),
+    ])
+
+
 def resolve_target(old: str, by: int | None = None,
                    target: str | None = None,
                    position: int | None = None,
@@ -220,17 +246,30 @@ def resolve_target(old: str, by: int | None = None,
         else:
             steps = 1 if by is None else by
             if steps < 1:
-                raise BumpError(f"--by must be >= 1, got {steps}")
+                raise BumpError(
+                    f"--by must be >= 1, got {steps} — run "
+                    f"`{_option_remedy(root, '--by')}`")
             if not versioning.is_auto(old):
                 raise BumpError(
                     f"{old} is a declared line: --by is positional — "
                     f"set one with `{_set_version_remedy(root)}`")
             new = versioning.auto_version(versioning.auto_position(old) + steps)
     except versioning.VersionError as exc:
-        raise BumpError(str(exc)) from exc
+        if target is not None:
+            option = "--set-version"
+        elif position is not None:
+            option = "--position"
+        elif by is not None:
+            option = "--by"
+        else:
+            option = "--set-version"
+        raise BumpError(
+            f"{exc} — run `{_option_remedy(root, option)}`") from exc
     # Monotone, always: the bump commit must own a number no commit has held.
     if versioning.split(new) <= versioning.split(old):
-        raise BumpError(f"refusing to move the version backwards: {old} -> {new}")
+        raise BumpError(
+            f"refusing to move the version backwards: {old} -> {new} — "
+            f"choose a higher target with `{_set_version_remedy(root)}`")
     return new
 
 
@@ -444,7 +483,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"consistent ({read_version(root)})")
             return 0
         if len(given) > 1:
-            raise BumpError("pass at most one of " + ", ".join(given))
+            choices = " or ".join(
+                f"`{_option_remedy(root, option)}`" for option in given)
+            raise BumpError(
+                "pass at most one of " + ", ".join(given) + " — run " + choices)
         old, new = bump(root, by=args.by, target=args.set_version,
                         position=args.position)
     except BumpError as exc:
