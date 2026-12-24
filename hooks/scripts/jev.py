@@ -23,6 +23,7 @@ import importlib.util
 import json
 import pathlib
 import re
+import shlex
 import sys
 import time
 
@@ -40,6 +41,72 @@ EXIT_OK = 0
 EXIT_UNAVAILABLE = 3
 EXIT_USAGE = 4
 EXIT_INTERNAL = 5
+
+
+def _remedy_command(raw_argv: list[str], project_root: pathlib.Path, *,
+                    replace: dict[str, str] | None = None,
+                    drop_value: tuple[str, str] | None = None) -> str:
+    """Runnable re-invocation of this CLI for a refusal remedy (E-501).
+
+    The usage refusals used to print bare rules ("--claim and --quote must
+    both be non-empty", "--json and --note-out - ... pick one") with no script
+    path, no diagnosed project root and no concrete argv to run. Rebuild the
+    caller's own argv anchored at this script's absolute path, substitute
+    fillable placeholders for missing or invalid values, optionally drop one
+    conflicting flag/value pair, and resolve --project-root.
+    """
+    replace = replace or {}
+    cleaned: list[str] = []
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        if token == "--project-root":
+            index += 2
+            continue
+        if token.startswith("--project-root="):
+            index += 1
+            continue
+        if drop_value is not None:
+            flag, value = drop_value
+            if (token == flag and index + 1 < len(raw_argv)
+                    and raw_argv[index + 1] == value):
+                index += 2
+                continue
+            if token == f"{flag}={value}":
+                index += 1
+                continue
+        replaced = False
+        for flag, placeholder in replace.items():
+            if token == flag and index + 1 < len(raw_argv):
+                cleaned += [token, placeholder]
+                index += 2
+                replaced = True
+                break
+            if token.startswith(flag + "="):
+                cleaned.append(flag + "=" + placeholder)
+                index += 1
+                replaced = True
+                break
+        if replaced:
+            continue
+        cleaned.append(token)
+        index += 1
+    cleaned += ["--project-root", str(project_root.resolve())]
+    return " ".join(
+        ["python3", shlex.quote(str(pathlib.Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in cleaned])
+
+
+def _stdout_conflict(args, raw_argv: list[str],
+                     project_root: pathlib.Path) -> bool:
+    if not (getattr(args, "json", False)
+            and getattr(args, "note_out", "") == "-"):
+        return False
+    command = _remedy_command(
+        raw_argv, project_root, drop_value=("--note-out", "-"))
+    print("jev: --json and --note-out - both write stdout — "
+          f"run `{command}`", file=sys.stderr)
+    return True
 
 
 def _config_view(config: runtime.JevConfig) -> dict:
@@ -1635,16 +1702,26 @@ def source_note_line(artifact: dict) -> str:
         signal["message"] for signal in signals[:3])
 
 
-def run_check_source(args) -> int:
+def run_check_source(args, raw_argv: list[str] | None = None) -> int:
     root = pathlib.Path(args.project_root)
+    argv = list(sys.argv[1:] if raw_argv is None else raw_argv)
     claim = " ".join((args.claim or "").split())
     quote = " ".join((args.quote or "").split())
     if not claim or not quote:
-        print("jev: --claim and --quote must both be non-empty", file=sys.stderr)
+        replace = {}
+        if not claim:
+            replace["--claim"] = "<claim>"
+        if not quote:
+            replace["--quote"] = "<quote>"
+        command = _remedy_command(argv, root, replace=replace)
+        print("jev: --claim and --quote are required to be non-empty — "
+              f"run `{command}`", file=sys.stderr)
         return EXIT_USAGE
     if args.source_type and args.source_type not in _SOURCE_TYPES:
-        print(f"jev: --source-type must be one of {', '.join(_SOURCE_TYPES)}",
-              file=sys.stderr)
+        command = _remedy_command(
+            argv, root, replace={"--source-type": "<source-type>"})
+        print(f"jev: --source-type {args.source_type!r} is not one of "
+              f"{', '.join(_SOURCE_TYPES)} — run `{command}`", file=sys.stderr)
         return EXIT_USAGE
 
     config, warnings = runtime.load_config(root)
@@ -2207,48 +2284,37 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
     args = _parser().parse_args(argv)
     root = pathlib.Path(args.project_root)
 
     if args.command == "check-record":
-        if args.json and args.note_out == "-":
-            print("jev: --json and --note-out - both write stdout; pick one",
-                  file=sys.stderr)
+        if _stdout_conflict(args, raw_argv, root):
             return EXIT_USAGE
         return run_check_record(args)
 
     if args.command == "check-story":
-        if args.json and args.note_out == "-":
-            print("jev: --json and --note-out - both write stdout; pick one",
-                  file=sys.stderr)
+        if _stdout_conflict(args, raw_argv, root):
             return EXIT_USAGE
         return run_check_story(args)
 
     if args.command == "review":
-        if args.json and args.note_out == "-":
-            print("jev: --json and --note-out - both write stdout; pick one",
-                  file=sys.stderr)
+        if _stdout_conflict(args, raw_argv, root):
             return EXIT_USAGE
         return run_review(args)
 
     if args.command == "dedupe":
-        if args.json and args.note_out == "-":
-            print("jev: --json and --note-out - both write stdout; pick one",
-                  file=sys.stderr)
+        if _stdout_conflict(args, raw_argv, root):
             return EXIT_USAGE
         return run_dedupe(args)
 
     if args.command == "check-source":
-        if args.json and args.note_out == "-":
-            print("jev: --json and --note-out - both write stdout; pick one",
-                  file=sys.stderr)
+        if _stdout_conflict(args, raw_argv, root):
             return EXIT_USAGE
-        return run_check_source(args)
+        return run_check_source(args, raw_argv)
 
     if args.command == "grade":
-        if args.json and args.note_out == "-":
-            print("jev: --json and --note-out - both write stdout; pick one",
-                  file=sys.stderr)
+        if _stdout_conflict(args, raw_argv, root):
             return EXIT_USAGE
         return run_grade(args)
 
