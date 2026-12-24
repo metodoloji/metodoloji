@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -268,6 +269,17 @@ def scan_skill(skill_path: Path, skip_fenced: bool = True) -> dict:
     }
 
 
+def _remedy_command(args: argparse.Namespace) -> str:
+    """Runnable re-invocation anchored at this script and the resolved output (E-495)."""
+    parts = ["python3", shlex.quote(str(Path(__file__).resolve())),
+             '"<skill directory>"']
+    if args.output:
+        parts += ["--output", shlex.quote(str(args.output.resolve()))]
+    if getattr(args, "include_fenced", False):
+        parts.append("--include-fenced")
+    return " ".join(parts)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description='Scan Metodoloji skill for path standard violations',
@@ -290,7 +302,9 @@ def main() -> int:
     args = parser.parse_args()
 
     if not args.skill_path.is_dir():
-        print(f"Error: {args.skill_path} is not a directory", file=sys.stderr)
+        remedy = _remedy_command(args)
+        print(f"Error: {args.skill_path} is not a directory — run `{remedy}`",
+              file=sys.stderr)
         return 2
 
     result = scan_skill(args.skill_path, skip_fenced=not args.include_fenced)

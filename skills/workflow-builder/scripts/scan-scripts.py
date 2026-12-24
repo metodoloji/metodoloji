@@ -21,6 +21,7 @@ import argparse
 import ast
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -730,6 +731,17 @@ def scan_skill_scripts(skill_path: Path) -> dict:
     }
 
 
+def _remedy_command(args: argparse.Namespace) -> str:
+    """Runnable re-invocation anchored at this script and the resolved output (E-495)."""
+    parts = ["python3", shlex.quote(str(Path(__file__).resolve())),
+             '"<skill directory>"']
+    if args.output:
+        parts += ["--output", shlex.quote(str(args.output.resolve()))]
+    if getattr(args, "include_fenced", False):
+        parts.append("--include-fenced")
+    return " ".join(parts)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description='Scan Metodoloji skill scripts for quality, portability, agentic design, and lint issues',
@@ -747,7 +759,9 @@ def main() -> int:
     args = parser.parse_args()
 
     if not args.skill_path.is_dir():
-        print(f"Error: {args.skill_path} is not a directory", file=sys.stderr)
+        remedy = _remedy_command(args)
+        print(f"Error: {args.skill_path} is not a directory — run `{remedy}`",
+              file=sys.stderr)
         return 2
 
     result = scan_skill_scripts(args.skill_path)

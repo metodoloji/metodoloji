@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -226,6 +227,17 @@ def scan(skill_path: Path) -> dict:
     }
 
 
+def _remedy_command(args: argparse.Namespace) -> str:
+    """Runnable re-invocation anchored at this script and the resolved output (E-495)."""
+    parts = ["python3", shlex.quote(str(Path(__file__).resolve())),
+             '"<skill directory>"']
+    if args.output:
+        parts += ["--output", shlex.quote(str(args.output.resolve()))]
+    if getattr(args, "include_fenced", False):
+        parts.append("--include-fenced")
+    return " ".join(parts)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Token-based prompt metrics for the Analyze scanners")
     p.add_argument("skill_path", type=Path, help="path to the skill directory to scan")
@@ -233,7 +245,9 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     if not args.skill_path.is_dir():
-        print(f"error: {args.skill_path} is not a directory", file=sys.stderr)
+        remedy = _remedy_command(args)
+        print(f"error: {args.skill_path} is not a directory — run `{remedy}`",
+              file=sys.stderr)
         return 2
 
     output = json.dumps(scan(args.skill_path), indent=2)
