@@ -94,6 +94,40 @@ def self_command(root: pathlib.Path, argv: list[str], *,
         + [shlex.quote(part) for part in cleaned])
 
 
+def _placehold_arg(argv: list[str], flag: str, placeholder: str,
+                   *, occurrence: int = 0) -> list[str]:
+    """Copy argv with one `--flag VALUE` (or `--flag=VALUE`) value replaced.
+
+    E-499: malformed `--id`/`--field` refusals used to print a bare rule with no
+    runnable invocation of this CLI. Rebuild the caller's own argv with the
+    offending value swapped for a fillable placeholder, so the printed command
+    carries every other supplied flag and `self_command` anchors it at this
+    script plus the resolved `--project-root`.
+    """
+    out: list[str] = []
+    seen = 0
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token == flag and index + 1 < len(argv):
+            value = placeholder if seen == occurrence else argv[index + 1]
+            out += [token, value]
+            seen += 1
+            index += 2
+            continue
+        if token.startswith(flag + "="):
+            if seen == occurrence:
+                out.append(flag + "=" + placeholder)
+            else:
+                out.append(token)
+            seen += 1
+            index += 1
+            continue
+        out.append(token)
+        index += 1
+    return out
+
+
 def gate_next_command(root: pathlib.Path, record_path: pathlib.Path) -> str:
     """Runnable, plugin-anchored gate command for a fresh draft (E-449).
 
@@ -612,7 +646,11 @@ def main() -> int:
     rid = args.id.strip() or _next_id(kind, root)
     spec = _SCHEMAS[kind]
     if not re.fullmatch(rf"{spec['prefix']}-[\w.\-]*\d[\w.\-]*", rid):
-        print(f"ERROR: --id must look like {spec['prefix']}-<number>", file=sys.stderr)
+        command = self_command(
+            root, _placehold_arg(sys.argv[1:], "--id",
+                                 f"{spec['prefix']}-<number>"))
+        print(f"ERROR: --id {args.id!r} is not {spec['prefix']}-<number> — "
+              f"run `{command}`", file=sys.stderr)
         return 2
 
     values: dict[str, list[str]] = {}
@@ -665,12 +703,18 @@ def main() -> int:
         put("Raw Samples", args.raw_samples)
         put("Census", args.census)
         put("Control Command", args.control)
+    field_index = 0
     for raw in args.field:
         if "=" not in raw:
-            print(f"ERROR: --field must be NAME=VALUE, got {raw!r}", file=sys.stderr)
+            command = self_command(
+                root, _placehold_arg(sys.argv[1:], "--field", "NAME=VALUE",
+                                     occurrence=field_index))
+            print(f"ERROR: --field {raw!r} is not NAME=VALUE — "
+                  f"run `{command}`", file=sys.stderr)
             return 2
         name, value = raw.split("=", 1)
         put(name, value)
+        field_index += 1
 
     if conflicts:
         for label in dict.fromkeys(conflicts):
