@@ -329,6 +329,119 @@ def run_query_once(query: str, skill_name: str, description: str,
     return detect_load(text, adapter.get("load_signal", {}), clean_name)
 
 
+_USAGE_REQUIRED = ("--skill-path", "--queries", "--output-dir")
+_USAGE_PATHS = ("--skill-path", "--queries", "--output-dir", "--adapter")
+_USAGE_INTS = ("--runs-per-query", "--timeout", "--workers")
+_USAGE_VALUES = (
+    "--skill-path", "--queries", "--output-dir", "--adapter",
+    "--runs-per-query", "--threshold", "--timeout", "--workers",
+)
+_USAGE_PLACEHOLDERS = {
+    "--skill-path": "<skill directory>",
+    "--queries": "<queries JSON file>",
+    "--output-dir": "<output directory>",
+    "--adapter": "<adapter.json>",
+    "--runs-per-query": "<N>",
+    "--threshold": "<0.0-1.0>",
+    "--timeout": "<N>",
+    "--workers": "<N>",
+}
+
+
+def _usage_parse(raw_argv: list[str]) -> tuple[list[tuple[str, str | None]], bool]:
+    """Ordered supplied value flags plus a quiet flag (E-513)."""
+    ordered: list[tuple[str, str | None]] = []
+    by_flag: dict[str, int] = {}
+    quiet = False
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        if token == "--quiet":
+            quiet = True
+            index += 1
+            continue
+        flag = None
+        value = None
+        if token in _USAGE_VALUES:
+            flag = token
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in _USAGE_VALUES:
+                flag = name
+                value = candidate
+            index += 1
+        else:
+            index += 1
+            continue
+        if flag in by_flag:
+            ordered[by_flag[flag]] = (flag, value)
+        else:
+            by_flag[flag] = len(ordered)
+            ordered.append((flag, value))
+    return ordered, quiet
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-513).
+
+    argparse printed a bare `usage: run_triggers.py` block plus required,
+    invalid-int, invalid-choice, unrecognized or expected-one-argument errors
+    with no script path and no fillable invocation. Rebuild supplied flags in
+    order, resolve supplied paths, insert quoted placeholders for missing,
+    blank, dangling or invalid values, anchor at this script's absolute path,
+    and drop the bare usage block.
+    """
+    ordered, quiet = _usage_parse(raw_argv)
+    supplied: dict[str, str | None] = dict(ordered)
+    parts: list[str] = []
+    for flag, value in ordered:
+        clean = value.strip() if isinstance(value, str) else ""
+        invalid = False
+        if flag in _USAGE_INTS and value is not None:
+            try:
+                int(clean)
+            except ValueError:
+                invalid = True
+        elif flag == "--threshold" and value is not None:
+            try:
+                float(clean)
+            except ValueError:
+                invalid = True
+        if invalid:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+        elif clean:
+            if flag in _USAGE_PATHS:
+                parts += [flag, str(Path(value).resolve())]
+            else:
+                parts += [flag, value]
+        else:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+    for flag in _USAGE_REQUIRED:
+        if flag not in supplied:
+            parts += [flag, _USAGE_PLACEHOLDERS[flag]]
+    if quiet:
+        parts.append("--quiet")
+    return " ".join(
+        ["python3", _quote_arg(Path(__file__).resolve())]
+        + [_quote_arg(part) for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-513)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def _quote_arg(arg: object) -> str:
     text = str(arg)
     if text.startswith("<") and text.endswith(">"):
@@ -370,7 +483,9 @@ def _remedy_command(args: argparse.Namespace, *,
 # --- main -------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    _AnchoredParser._raw_argv = raw_argv
+    p = _AnchoredParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -383,7 +498,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--timeout", type=int, default=60)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--quiet", action="store_true")
-    args = p.parse_args(argv)
+    args = p.parse_args(raw_argv)
 
     skill_path = args.skill_path.resolve()
     queries_file = args.queries.resolve()
