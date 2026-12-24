@@ -52,6 +52,26 @@ def _log(trail: Path, entry_type: str, text: str) -> None:
         fh.write(f"- ({entry_type}) {text}  ({stamp})\n")
 
 
+_SELF = Path(__file__).resolve()
+
+
+def _remedy_command(args) -> str:
+    """Anchored, shell-safe invocation with the skill path left as a placeholder."""
+    parts = [
+        "python3", shlex.quote(str(_SELF)),
+        "--skill", '"<skill directory>"',
+        "--eval", shlex.quote(str(args.eval)),
+        "--improve", shlex.quote(str(args.improve)),
+        "--rounds", shlex.quote(str(args.rounds)),
+        "--pass-threshold", shlex.quote(str(args.pass_threshold)),
+    ]
+    if args.trail is not None:
+        parts += ["--trail", shlex.quote(str(args.trail))]
+    if args.finding != "improve the skill":
+        parts += ["--finding", shlex.quote(str(args.finding))]
+    return " ".join(parts)
+
+
 def _render_command(cmd: str, skill: str) -> str:
     """Substitute {skill} as one shell-safe argument."""
     return cmd.replace("{skill}", shlex.quote(str(skill)))
@@ -116,7 +136,8 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     if not args.skill.is_file():
-        print(f"skill not found: {args.skill}", file=sys.stderr)
+        print(f"skill not found: {args.skill} — run `{_remedy_command(args)}`",
+              file=sys.stderr)
         return 2
     trail = args.trail or Path(f".auto-iterate-{args.skill.stem}.trail.md")
 
