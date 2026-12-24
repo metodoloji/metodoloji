@@ -57,6 +57,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -328,6 +329,44 @@ def run_query_once(query: str, skill_name: str, description: str,
     return detect_load(text, adapter.get("load_signal", {}), clean_name)
 
 
+def _quote_arg(arg: object) -> str:
+    text = str(arg)
+    if text.startswith("<") and text.endswith(">"):
+        return f'"{text}"'
+    return shlex.quote(text)
+
+
+def _remedy_command(args: argparse.Namespace, *,
+                    skill_path: Path | None = None,
+                    queries_file: Path | None = None) -> str:
+    skill_raw = skill_path if skill_path is not None else args.skill_path
+    queries_raw = (queries_file if queries_file is not None
+                   else args.queries)
+    skill_dir = (Path(skill_raw) if str(skill_raw).startswith("<")
+                 else Path(skill_raw).resolve())
+    queries_path = (Path(queries_raw) if str(queries_raw).startswith("<")
+                    else Path(queries_raw).resolve())
+    parts = [
+        "python3", _quote_arg(Path(__file__).resolve()),
+        "--skill-path", _quote_arg(skill_dir),
+        "--queries", _quote_arg(queries_path),
+        "--output-dir", _quote_arg(args.output_dir.resolve()),
+    ]
+    if args.adapter is not None:
+        parts += ["--adapter", _quote_arg(args.adapter.resolve())]
+    if args.runs_per_query != 3:
+        parts += ["--runs-per-query", str(args.runs_per_query)]
+    if args.threshold != 0.5:
+        parts += ["--threshold", str(args.threshold)]
+    if args.timeout != 60:
+        parts += ["--timeout", str(args.timeout)]
+    if args.workers != 4:
+        parts += ["--workers", str(args.workers)]
+    if args.quiet:
+        parts += ["--quiet"]
+    return " ".join(parts)
+
+
 # --- main -------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
@@ -349,13 +388,33 @@ def main(argv: list[str] | None = None) -> int:
     skill_path = args.skill_path.resolve()
     queries_file = args.queries.resolve()
     if not queries_file.is_file():
-        print(f"queries file not found: {queries_file}", file=sys.stderr)
+        remedy = _remedy_command(
+            args, skill_path=skill_path,
+            queries_file=Path("<queries JSON file>"))
+        print(f"queries file not found: {queries_file} — run `{remedy}`",
+              file=sys.stderr)
         return 2
 
-    skill_name, description = parse_skill_md(skill_path)
+    if not (skill_path / "SKILL.md").is_file():
+        remedy = _remedy_command(
+            args, skill_path=Path("<skill directory>"),
+            queries_file=queries_file)
+        print(f"skill path has no SKILL.md: {skill_path} — run `{remedy}`",
+              file=sys.stderr)
+        return 2
+    try:
+        skill_name, description = parse_skill_md(skill_path)
+    except ValueError as exc:
+        remedy = _remedy_command(
+            args, skill_path=skill_path, queries_file=queries_file)
+        print(f"{exc} — run `{remedy}`", file=sys.stderr)
+        return 2
     queries = read_json(queries_file)
     if not isinstance(queries, list):
-        print("queries file must be a JSON list", file=sys.stderr)
+        remedy = _remedy_command(
+            args, skill_path=skill_path, queries_file=queries_file)
+        print(f"queries file must be a JSON list: {queries_file} — run `{remedy}`",
+              file=sys.stderr)
         return 2
 
     adapter_path = find_adapter(args.adapter, queries_file)
