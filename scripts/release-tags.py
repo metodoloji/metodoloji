@@ -259,7 +259,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     root = pathlib.Path(args.root)
     if args.plan and args.apply:
-        print("ERROR: --plan and --apply are mutually exclusive", file=sys.stderr)
+        remedy_flags = ["--apply"] + (["--push"] if args.push else [])
+        print("ERROR: --plan and --apply are mutually exclusive — run "
+              f"`{_remedy(root, args, *remedy_flags)}`", file=sys.stderr)
         return 1
     try:
         baseline_commit = read_baseline(root, args.baseline)
