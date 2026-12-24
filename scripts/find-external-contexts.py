@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -302,22 +303,114 @@ def find_contexts(root: Path, query: str, version: str = "", limit: int = 10,
             "message": "No matching registered context." if not results else ""}
 
 
+_VALUE_FLAGS = ("--project-root", "--query", "--version", "--max-results",
+                "--today")
+
+
+def _remedy_command(raw_argv: list[str], project_root: Path | None,
+                    replacements: dict[str, str]) -> str:
+    """Anchored completion of a usage refusal (E-503).
+
+    Rebuild the caller's own flags with fillable placeholders for the missing or
+    invalid values, anchor the command at this script's absolute path, and
+    resolve --project-root last so the remedy runs from another cwd.
+    """
+    parts: list[str] = []
+    seen: set[str] = set()
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        flag = None
+        value = None
+        if token in _VALUE_FLAGS:
+            flag = token
+            if index + 1 < len(raw_argv) and not raw_argv[index + 1].startswith("-"):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in _VALUE_FLAGS:
+                flag = name
+                value = candidate
+            index += 1
+        else:
+            parts.append(token)
+            index += 1
+            continue
+        seen.add(flag)
+        if flag == "--project-root":
+            continue
+        if flag in replacements:
+            parts += [flag, replacements[flag]]
+        elif value is not None:
+            parts += [flag, value]
+        else:
+            parts += [flag, replacements.get(flag, f"<{flag[2:]}>")]
+    for flag in _VALUE_FLAGS:
+        if flag != "--project-root" and flag in replacements and flag not in seen:
+            parts += [flag, replacements[flag]]
+    root_value = (replacements.get("--project-root")
+                  if "--project-root" in replacements
+                  else str(Path(project_root).resolve()))
+    parts += ["--project-root", root_value]
+    return " ".join(
+        ["python3", shlex.quote(str(Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project-root", required=True, type=Path)
-    parser.add_argument("--query", required=True, help="Technology or project topic")
-    parser.add_argument("--version", default="",
+    parser.add_argument("--project-root", type=Path, nargs="?")
+    parser.add_argument("--query", nargs="?", help="Technology or project topic")
+    parser.add_argument("--version", default="", nargs="?",
                         help="Version/ref used by this project (semver range, tag or commit)")
-    parser.add_argument("--max-results", type=int, default=10)
-    parser.add_argument("--today", default="",
+    parser.add_argument("--max-results", default="10", nargs="?")
+    parser.add_argument("--today", default="", nargs="?",
                         help="Override today's date (YYYY-MM-DD) for deterministic freshness")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     args = parser.parse_args()
-    if not args.query.strip() or not 1 <= args.max_results <= 50:
-        parser.error("--query must be non-empty and --max-results must be from 1 to 50")
+    replacements: dict[str, str] = {}
+    issues: list[str] = []
+    project_root = args.project_root
+    if project_root is None or not str(project_root).strip():
+        replacements["--project-root"] = "<project-root>"
+        issues.append("--project-root is required")
+        project_root = None
+    query = args.query
+    if query is None or not query.strip():
+        replacements["--query"] = "<query>"
+        issues.append("--query must be non-empty")
+    max_results = 10
+    raw_max = args.max_results
+    if raw_max is None or raw_max == "":
+        replacements["--max-results"] = "<1-50>"
+        issues.append("--max-results must be an integer from 1 to 50")
+    else:
+        try:
+            max_results = int(raw_max)
+        except (TypeError, ValueError):
+            replacements["--max-results"] = "<1-50>"
+            issues.append("--max-results must be an integer from 1 to 50")
+        else:
+            if not 1 <= max_results <= 50:
+                replacements["--max-results"] = "<1-50>"
+                issues.append("--max-results must be an integer from 1 to 50")
+    today = args.today or ""
+    if today:
+        try:
+            resolve_today(today)
+        except ContextError:
+            replacements["--today"] = "<YYYY-MM-DD>"
+            issues.append("--today must be a YYYY-MM-DD date")
+    if issues:
+        command = _remedy_command(sys.argv[1:], project_root, replacements)
+        print(f"ERROR: {'; '.join(issues)} — run `{command}`", file=sys.stderr)
+        return 2
     try:
-        result = find_contexts(args.project_root, args.query, args.version,
-                               args.max_results, args.today or None)
+        result = find_contexts(project_root, query, args.version,
+                               max_results, today or None)
     except ContextError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
