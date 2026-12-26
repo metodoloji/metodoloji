@@ -508,8 +508,102 @@ def _print_status(state: dict) -> None:
         print("  → repair: " + install_command(state["project_root"]))
 
 
+_USAGE_VALUE_FLAGS = ("--project-root", "-p")
+_USAGE_ACTION_FLAGS = (
+    "--status", "--install", "--probe-paths", "--audit-declarations",
+    "--print-install-command",
+)
+_USAGE_BOOL_FLAGS = ("--force", "--json")
+_USAGE_PLACEHOLDERS = {
+    "--project-root": "<project-root>",
+    "-p": "<project-root>",
+}
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-530).
+
+    argparse printed a bare `usage: skeleton.py` block plus expected-one-argument,
+    mutually-exclusive or unrecognized-argument errors with no script path and
+    no fillable invocation, so a caller in another cwd rebuilt the flag set.
+    Keep the first supplied action and the supplied project root, resolve a
+    supplied root path, replace a dangling root with a quoted placeholder, keep
+    --force/--json once, drop later conflicting actions and unknown flags,
+    anchor at this script's absolute path and drop the bare usage block.
+    """
+    value_flags = set(_USAGE_VALUE_FLAGS)
+    action_flags = set(_USAGE_ACTION_FLAGS)
+    bool_flags = set(_USAGE_BOOL_FLAGS)
+    parts: list[str] = []
+    root_seen = False
+    root_value: str | None = None
+    action_seen = False
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        flag = ""
+        value: str | None = None
+        if token in value_flags:
+            flag = token
+            if (index + 1 < len(raw_argv)
+                    and (not raw_argv[index + 1].startswith("-")
+                         or raw_argv[index + 1] == "-")):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in value_flags:
+                flag = name
+                value = candidate
+            elif name in action_flags and not action_seen:
+                parts.append(name)
+                action_seen = True
+            elif name in bool_flags and name not in parts:
+                parts.append(name)
+            index += 1
+        elif token in action_flags:
+            if not action_seen:
+                parts.append(token)
+                action_seen = True
+            index += 1
+        elif token in bool_flags:
+            if token not in parts:
+                parts.append(token)
+            index += 1
+        else:
+            index += 1
+        if not flag:
+            continue
+        if flag in value_flags:
+            root_seen = True
+            root_value = value
+    if root_seen and root_value is not None and root_value.strip():
+        root_text = str(pathlib.Path(root_value).resolve())
+    else:
+        root_text = _USAGE_PLACEHOLDERS["--project-root"]
+    parts += ["--project-root", root_text]
+    return " ".join(
+        ["python3", shlex.quote(str(pathlib.Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-530)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    raw_argv = list(sys.argv[1:])
+    _AnchoredParser._raw_argv = raw_argv
+    parser = _AnchoredParser(
         description="Record-skeleton status/install (the executable half of "
                     "init; safe to re-run).",
     )
@@ -534,7 +628,7 @@ def main() -> int:
     parser.add_argument("--force", action="store_true",
                         help="With --install: replace existing template copies and the marker")
     parser.add_argument("--json", action="store_true", help="Machine-readable output")
-    args = parser.parse_args()
+    args = parser.parse_args(raw_argv)
 
     if args.probe_paths:
         print("\n".join(SKELETON_PROBES))

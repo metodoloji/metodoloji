@@ -1273,8 +1273,88 @@ def _print_text(digest: dict) -> None:
         print("  NEXT            : no live signal — route from the board + catalog above")
 
 
+_USAGE_VALUE_FLAGS = ("--project-root", "-p")
+_USAGE_BOOL_FLAGS = ("--json",)
+_USAGE_PLACEHOLDERS = {
+    "--project-root": "<project-root>",
+    "-p": "<project-root>",
+}
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-530).
+
+    argparse printed a bare `usage: orient.py` block plus expected-one-argument
+    or unrecognized-argument errors with no script path and no fillable
+    invocation, so a caller in another cwd rebuilt the flag set. Keep supplied
+    --json flags and the supplied project root in order, resolve a supplied
+    root path, replace a dangling root with a quoted placeholder, drop unknown
+    flags, anchor at this script's absolute path and drop the bare usage block.
+    """
+    value_flags = set(_USAGE_VALUE_FLAGS)
+    bool_flags = set(_USAGE_BOOL_FLAGS)
+    parts: list[str] = []
+    root_seen = False
+    root_value: str | None = None
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        flag = ""
+        value: str | None = None
+        if token in value_flags:
+            flag = token
+            if (index + 1 < len(raw_argv)
+                    and (not raw_argv[index + 1].startswith("-")
+                         or raw_argv[index + 1] == "-")):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in value_flags:
+                flag = name
+                value = candidate
+            elif name in bool_flags:
+                if name not in parts:
+                    parts.append(name)
+            index += 1
+        elif token in bool_flags:
+            if token not in parts:
+                parts.append(token)
+            index += 1
+        else:
+            index += 1
+        if not flag:
+            continue
+        if flag in value_flags:
+            root_seen = True
+            root_value = value
+    if root_seen and root_value is not None and root_value.strip():
+        root_text = str(pathlib.Path(root_value).resolve())
+    else:
+        root_text = _USAGE_PLACEHOLDERS["--project-root"]
+    parts += ["--project-root", root_text]
+    return " ".join(
+        ["python3", shlex.quote(str(pathlib.Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-530)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    raw_argv = list(sys.argv[1:])
+    _AnchoredParser._raw_argv = raw_argv
+    parser = _AnchoredParser(
         description="Read-only orientation digest: plugin root, resolved paths, "
                     "board focus, waiting batons, records, skeleton, catalog.",
     )
@@ -1282,7 +1362,7 @@ def main() -> int:
                         help="Target project root (default: CLAUDE_PROJECT_DIR / "
                              "OPENHANDS_PROJECT_DIR / cwd)")
     parser.add_argument("--json", action="store_true", help="Machine-readable output")
-    args = parser.parse_args()
+    args = parser.parse_args(raw_argv)
 
     project_root = _skeleton.resolve_project_root(args.project_root)
     digest = build(project_root)
