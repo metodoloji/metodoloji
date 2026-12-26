@@ -586,3 +586,78 @@ def test_orient_next_reads_engine_next_stage_when_run_is_open(tmp_path):
         for s in after["next_steps"]
     ), after["next_steps"]
     assert not any("story 1-1-demo is in-progress" in s for s in after["next_steps"])
+
+
+# --- manual CLI completion notice ---------------------------------------------
+
+def test_audit_announces_manual_cli_completion_from_tool_response(tmp_path, monkeypatch):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "off"\nauto_advance = "off"\n',
+    )
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    spec = {
+        "id": "cli-done",
+        "title": "CLI done",
+        "start": "one",
+        "stages": [
+            {"id": "one", "title": "One",
+             "evidence": {"kind": "artifact", "path": "issues.md",
+                          "contains": ["OK"], "min": 1},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert wf_engine.create(str(tmp_path), spec, slug="cli")["ok"]
+    (tmp_path / "issues.md").write_text("OK\n", encoding="utf-8")
+    out = wf_engine.complete(str(tmp_path), "cli", "one")
+    assert out["ok"] and out["status"] == "completed"
+    import json as _json
+    payload = {
+        "cwd": str(tmp_path), "tool_name": "Bash",
+        "tool_input": {"command":
+                       "python3 workflow.py complete --slug cli --stage one"},
+        "tool_response": {"stdout": _json.dumps(out), "stderr": "",
+                          "interrupted": False},
+    }
+    res = audit_mod.audit(payload)
+    msg = res.get("user_message", "")
+    assert "workflow 'cli' completed (one -> completed)" in msg, res
+
+
+def test_audit_cli_refusal_and_malformed_output_fail_open(tmp_path, monkeypatch):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "off"\nauto_advance = "off"\n',
+    )
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    spec = {
+        "id": "cli-open",
+        "title": "CLI open",
+        "start": "one",
+        "stages": [
+            {"id": "one", "title": "One",
+             "evidence": {"kind": "artifact", "path": "issues.md",
+                          "contains": ["OK"], "min": 1},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert wf_engine.create(str(tmp_path), spec, slug="cli")["ok"]
+    payload = {
+        "cwd": str(tmp_path), "tool_name": "Bash",
+        "tool_input": {"command":
+                       "python3 workflow.py complete --slug cli --stage one"},
+        "tool_response": {"stdout": '{"ok": false, "error": "refused"}'},
+    }
+    res = audit_mod.audit(payload)
+    assert "user_message" not in res, res
+    payload["tool_response"] = "not json at all"
+    res = audit_mod.audit(payload)
+    assert res["decision"] == "allow"
+    assert "workflow 'cli' completed" not in res.get("user_message", "")
+    assert audit_mod._workflow_cli_completed_result(None) == {}
+    assert audit_mod._workflow_cli_completed_result(
+        '{"ok": true, "status": "completed", "slug": "x", "completed": []}') == {}

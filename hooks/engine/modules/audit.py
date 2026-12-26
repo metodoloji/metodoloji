@@ -544,14 +544,69 @@ def _workflow_peek(root: str) -> str:
         return ""
 
 
+def _workflow_cli_payload(tool_output) -> dict:
+    """The JSON object printed by workflow.py, or {} (fail-open)."""
+    try:
+        text = command_output_text(tool_output).strip()
+        if not text:
+            return {}
+        try:
+            data = json.loads(text)
+        except ValueError:
+            start = text.find("{")
+            end = text.rfind("}")
+            if start == -1 or end <= start:
+                return {}
+            data = json.loads(text[start:end + 1])
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _workflow_cli_completed_result(tool_output, command: str = "") -> dict:
+    """Reconcile-shaped payload for a manual CLI `complete` that ended a run.
+
+    `advisory.peek` skips completed runs, so a hand-run `workflow.py complete`
+    that finishes the last open run left the human channel silent the same way
+    a hook cascade did before E-534. The CLI's own JSON result carries the
+    run slug, status and completed stages; turn it into the one transition row
+    `notice.turn_line(result=...)` renders. Fail-open: malformed output -> {}.
+    """
+    try:
+        data = _workflow_cli_payload(tool_output)
+        if not data or not data.get("ok"):
+            return {}
+        if data.get("status") != "completed":
+            return {}
+        slug = str(data.get("slug") or "").strip()
+        completed = data.get("completed")
+        if not slug or not isinstance(completed, list) or not completed:
+            return {}
+        match = re.search(r"--stage(?:=|\s+)(['\"]?)([^\s'\"]+)\1",
+                          str(command or ""))
+        last_stage = (match.group(2) if match else
+                      str(completed[-1] or "")).strip()
+        if not last_stage:
+            return {}
+        return {"advanced": [{
+            "slug": slug,
+            "stage": last_stage,
+            "next": data.get("current"),
+            "status": "completed",
+        }]}
+    except Exception:
+        return {}
+
+
 def _workflow_notice(root: str, kind: str, result=None) -> str:
     """One user-facing workflow line ("session" | "turn" | "stop"), or "".
 
     `_workflow_peek` feeds the MODEL; this feeds the HUMAN through the
     harness's `systemMessage`, which is the only channel the person at the
     keyboard reads (E-175). Same lazy kernel import, same fail-open contract.
-    `result` carries the reconciler payload so a mutation that completed the
-    last open run still emits a turn line (E-534).
+    `result` carries the reconciler payload (or the CLI completion payload) so
+    a mutation that completed the last open run still emits a turn line
+    (E-534/E-535).
     """
     try:
         plugin_root = str(pathlib.Path(__file__).resolve().parents[3])
@@ -1086,7 +1141,17 @@ def audit(json_in: dict) -> dict:
         or reconcile_result.get("changed")
         or reconcile_result.get("refusals")
     ):
-        user_message = _workflow_notice(root, "turn", reconcile_result)
+        notice_result = reconcile_result
+        command_text = str(tool_input.get("command") or "")
+        if not notice_result and _WORKFLOW_MUTATION_RE.search(command_text):
+            cli_payload = _workflow_cli_payload(tool_output)
+            if cli_payload.get("ok") is False:
+                # A refused CLI mutation did not advance; keep the human
+                # channel quiet instead of re-announcing the unchanged run.
+                return result
+            notice_result = _workflow_cli_completed_result(
+                tool_output, command_text)
+        user_message = _workflow_notice(root, "turn", notice_result)
         if user_message:
             result["user_message"] = user_message
     return result
