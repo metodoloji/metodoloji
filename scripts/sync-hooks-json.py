@@ -164,6 +164,10 @@ def regenerate(manifest: Path) -> None:
 # session on win32 ran its shell work through `PowerShell` and the gate never
 # saw a single call. The union must cover BOTH shell vocabularies (Bash and
 # PowerShell) so platform cannot pick the enforcement level.
+#
+# "NotebookEdit" is required too: Claude Code's notebook tool is `NotebookEdit`,
+# and relying on an unanchored `Edit` token matched it only by accident (a word
+# or exact matcher would miss every notebook write while still looking scoped).
 _SCOPED_EVENTS = ("PreToolUse", "PostToolUse")
 
 
@@ -198,7 +202,7 @@ def _check_matcher_scope(data: dict) -> int:
                 print(f"  MISS: {event} entry fires unscoped (no matcher) — "
                       "scope it to write tools")
                 continue
-            for required in ("Write", "PowerShell"):
+            for required in ("Write", "PowerShell", "NotebookEdit"):
                 if required not in matcher:
                     problems += 1
                     print(f"  MISS: {event} matcher {matcher!r} does not cover "

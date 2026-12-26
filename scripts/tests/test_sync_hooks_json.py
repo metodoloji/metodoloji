@@ -56,7 +56,7 @@ def _write_manifest(path: Path, commands: dict) -> dict:
     missing-dispatch-hook detection)."""
     pre = []
     if "pre" in commands:
-        pre.append({"matcher": "Write|Edit|MultiEdit|Bash|PowerShell|file_editor|terminal",
+        pre.append({"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|file_editor|notebook_editor|terminal",
                     "hooks": _hook_entry(commands, "pre", {"timeout": 20})})
     # Unknown dispatch-shaped hooks (e.g. a hand-renamed "garud") still get a
     # node so check/regenerate see them.
@@ -68,7 +68,7 @@ def _write_manifest(path: Path, commands: dict) -> dict:
             "SessionStart": [{"hooks": _hook_entry(commands, "bootstrap",
                                                      {"timeout": 30})}],
             "PreToolUse": pre,
-            "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|Bash|PowerShell|file_editor|terminal",
+            "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|file_editor|notebook_editor|terminal",
                               "hooks": _hook_entry(commands, "audit",
                                                     {"timeout": 5, "async": True})}],
             "Stop": [{"hooks": _hook_entry(commands, "stop", {"timeout": 15})}],
@@ -125,6 +125,26 @@ def test_check_catches_hand_edited_command(tmp_path, capsys):
     assert mod.check(tmp_path / "hooks.json") == 1
     out = capsys.readouterr().out
     assert "pre" in out and "drifted" in out
+
+
+def test_check_catches_matcher_missing_notebook_edit(tmp_path, capsys):
+    """Claude Code's notebook tool must be an explicit matcher token.
+
+    An unanchored `Edit` matched `NotebookEdit` by substring accident; a
+    matcher that loses the explicit token can silently drop every notebook
+    write while still claiming to be write-scoped.
+    """
+    cmds = _canonical(dispatched_only=True)
+    data = _write_manifest(tmp_path / "hooks.json", cmds)
+    trimmed = ("Write|Edit|MultiEdit|Bash|PowerShell|file_editor|"
+               "notebook_editor|terminal")
+    data["hooks"]["PreToolUse"][0]["matcher"] = trimmed
+    data["hooks"]["PostToolUse"][0]["matcher"] = trimmed
+    path = tmp_path / "hooks.json"
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    assert mod.check(path) == 1
+    out = capsys.readouterr().out
+    assert "NotebookEdit" in out and "does not cover" in out
 
 
 def test_check_catches_missing_dispatch_hook(tmp_path, capsys):

@@ -84,7 +84,8 @@ def _coerce_json_scalar(v, _depth: int = 0) -> str:
 _COERCE_MAX_DEPTH = 32
 
 
-_COERCE_TOOL_KEYS = ("command", "cmd", "path", "file_path", "content")
+_COERCE_TOOL_KEYS = ("command", "cmd", "path", "file_path", "notebook_path",
+                     "content", "new_source")
 
 
 def _exceeds_coerce_depth(v, limit: int = None) -> bool:
@@ -124,8 +125,9 @@ def _coerce_tool_input(raw) -> dict:
     so it is carried as the command of a synthetic terminal payload instead of
     crashing on dict() coercion (E-003) or being dropped silently. None/empty
     normalizes to {}; malformed values inside a real object never crash —
-    every crash-susceptible value (path/file_path/command/cmd/content) is
-    coerced, keys the engine only reads for metadata stay native.
+    every crash-susceptible value (path/file_path/notebook_path/command/cmd/
+    content/new_source) is coerced, keys the engine only reads for metadata
+    stay native.
     """
     if raw is None:
         return {}
@@ -134,7 +136,7 @@ def _coerce_tool_input(raw) -> dict:
         return {"command": rendered} if rendered else {}
     out: dict[str, Any] = {}
     for k, x in raw.items():
-        if k in ("path", "file_path") and isinstance(x, (list, tuple)):
+        if k in ("path", "file_path", "notebook_path") and isinstance(x, (list, tuple)):
             # Preserve the malformed shape for normalize_hook_input(); joining
             # paths here would hide which individual target the gate must see.
             out[k] = _coerce_json_scalar(x)
@@ -154,7 +156,8 @@ def _malformed_path_selector_shape(raw) -> bool:
     """True when a path field cannot denote one or more string targets."""
     if not isinstance(raw, dict):
         return False
-    singular = ("path", "file_path", "filePath", "filename", "target_path")
+    singular = ("path", "file_path", "filePath", "filename", "target_path",
+                "notebook_path")
     if any(raw.get(key) is not None and not isinstance(raw.get(key), str)
            for key in singular):
         return True
@@ -236,7 +239,7 @@ _HERMES_READ_TOOLS = {
     "metodoloji_orient", "metodoloji_init", "metodoloji_verify",
     "metodoloji_audit",
 }
-_HERMES_PATH_KEYS = ("path", "file_path", "filename")
+_HERMES_PATH_KEYS = ("path", "file_path", "notebook_path", "filename")
 
 # `execute_code` runs arbitrary Python in the session cwd, so "which files does
 # this touch" has to be derived from the source before the guard can judge it.
@@ -549,8 +552,11 @@ def normalize_hook_input(json_in: dict) -> dict:
                 tool_input["path"] = tool_input["file_path"]
             tool_name = "file_editor"
         elif tool_name == "NotebookEdit":
-            if "file_path" in tool_input and "path" not in tool_input:
-                tool_input["path"] = tool_input["file_path"]
+            if "path" not in tool_input:
+                for key in ("notebook_path", "file_path"):
+                    if tool_input.get(key):
+                        tool_input["path"] = tool_input[key]
+                        break
             tool_name = "notebook_editor"
         elif tool_name in ("Bash", "PowerShell"):
             if "command" not in tool_input and "cmd" in tool_input:
@@ -601,7 +607,7 @@ def normalize_hook_input(json_in: dict) -> dict:
         all_paths = []
         for value in [*path_values, *(tool_input.get(key) for key in
                                       ("path", "file_path", "filePath", "filename",
-                                       "target_path"))]:
+                                       "target_path", "notebook_path"))]:
             path = str(value or "").strip()
             if path and path not in all_paths:
                 all_paths.append(path)
@@ -616,7 +622,8 @@ def normalize_hook_input(json_in: dict) -> dict:
     # call carries both shell and file-write signatures, a single normalized
     # tool cannot safely represent both; preserve that fact for guard().
     candidate_command = tool_input.get("command") or tool_input.get("cmd")
-    path_keys = ("path", "file_path", "filePath", "filename", "target_path")
+    path_keys = ("path", "file_path", "filePath", "filename", "target_path",
+                 "notebook_path")
     candidate_path = next(
         (str(tool_input.get(key) or "").strip() for key in path_keys
          if str(tool_input.get(key) or "").strip()),
@@ -631,15 +638,21 @@ def normalize_hook_input(json_in: dict) -> dict:
     has_paths = isinstance(candidate_paths, list) and any(
         str(path).strip() for path in candidate_paths
     )
-    mutation_keys = ("content", "new_string", "replacement", "patchText", "patch")
+    mutation_keys = ("content", "new_source", "new_string", "replacement",
+                     "patchText", "patch")
     has_mutation = any(
         key in tool_input and tool_input.get(key) is not None
         for key in mutation_keys
     )
     action = str(tool_input.get("action") or "").strip().lower()
-    has_mutation = has_mutation or action in {
-        "write", "create", "edit", "replace", "patch", "delete", "remove"
-    }
+    edit_mode = str(tool_input.get("edit_mode") or "").strip().lower()
+    has_mutation = (
+        has_mutation
+        or action in {
+            "write", "create", "edit", "replace", "patch", "delete", "remove"
+        }
+        or edit_mode in {"insert", "replace", "delete"}
+    )
     patch_text = tool_input.get("patchText") or tool_input.get("patch") or ""
     patch_paths = _opencode_patch_paths(patch_text)
     has_file_write = (

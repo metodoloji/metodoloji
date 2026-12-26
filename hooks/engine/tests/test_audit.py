@@ -959,6 +959,13 @@ def test_is_readonly_call_edit_payloads_are_writes():
         "path": "src/a.py", "command": "undo_edit"}) is False
     assert is_readonly_call("notebook_editor", {
         "path": "n.ipynb", "new_str": "x"}) is False
+    assert is_readonly_call("notebook_editor", {
+        "path": "n.ipynb", "new_source": "x", "edit_mode": "replace"}) is False
+    # NotebookEdit delete carries no replacement body; edit_mode still mutates.
+    assert is_readonly_call("notebook_editor", {
+        "path": "n.ipynb", "edit_mode": "delete"}) is False
+    assert is_readonly_call("notebook_editor", {
+        "path": "n.ipynb", "new_source": "", "edit_mode": "delete"}) is False
     # A write verb is a write even with an empty body (create/truncate).
     assert is_readonly_call("file_editor", {
         "path": "src/a.py", "command": "create", "content": ""}) is False
@@ -972,6 +979,7 @@ def test_is_readonly_call_reads_stay_readonly():
         "path": "src/a.py", "content": None}) is True
     assert is_readonly_call("file_editor", {
         "path": "src/a.py", "content": ""}) is True
+    assert is_readonly_call("notebook_editor", {"path": "n.ipynb"}) is True
     assert is_readonly_call("terminal", {"command": "ls -la"}) is True
     # `$` without a write operator is not a write.
     assert is_readonly_call("terminal", {"command": "echo $HOME"}) is True
@@ -986,7 +994,8 @@ def test_is_readonly_call_dropped_variable_write_is_a_write():
 
 def test_redacted_input_truncates_edit_bodies():
     big = "S" * 5000
-    for key in ("new_str", "old_str", "new_string", "old_string", "diff", "patch"):
+    for key in ("new_str", "old_str", "new_string", "old_string", "new_source",
+                "diff", "patch"):
         out = _redacted_input({"path": "src/a.py", key: big})
         assert "truncated 5000 chars" in out[key], key
     assert _redacted_input({"path": "p", "edits": [big, big]})["edits"] != [big, big]
@@ -1007,6 +1016,47 @@ def test_audit_logs_an_edit_end_to_end(tmp_path, monkeypatch):
     assert log.exists()
     line = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     assert line["input"]["path"] == "src/a.py"
+
+
+def test_audit_logs_claude_notebook_edit_payload(tmp_path, monkeypatch):
+    import json
+    root = tmp_path
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    res = audit({
+        "tool_name": "NotebookEdit",
+        "tool_input": {"notebook_path": "notebooks/a.ipynb",
+                       "new_source": "print(1)\n", "cell_id": "cell-1",
+                       "edit_mode": "replace"},
+        "tool_response": {},
+    })
+    assert res["decision"] == "allow"
+    log = root / ".metodoloji/logs/hook-audit.log"
+    assert log.exists()
+    line = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+    assert line["tool"] == "notebook_editor"
+    assert line["input"]["path"] == "notebooks/a.ipynb"
+    assert line["input"]["notebook_path"] == "notebooks/a.ipynb"
+    assert line["input"]["new_source"] == "print(1)\n"
+    assert line["input"]["edit_mode"] == "replace"
+
+
+def test_audit_logs_notebook_delete_without_source(tmp_path, monkeypatch):
+    import json
+    root = tmp_path
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    res = audit({
+        "tool_name": "NotebookEdit",
+        "tool_input": {"notebook_path": "notebooks/b.ipynb",
+                       "cell_id": "cell-2", "edit_mode": "delete"},
+        "tool_response": {},
+    })
+    assert res["decision"] == "allow"
+    log = root / ".metodoloji/logs/hook-audit.log"
+    line = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+    assert line["tool"] == "notebook_editor"
+    assert line["input"]["edit_mode"] == "delete"
 
 
 def test_audit_does_not_log_a_view(tmp_path, monkeypatch):

@@ -64,13 +64,18 @@ _WRITE_EDITOR_COMMANDS = frozenset({
 })
 # Keys an edit carries its body under. `content` is only the whole-file shape:
 # Claude Code's Edit normalizes to old_string/new_string, OpenHands uses
-# old_str/new_str on str_replace/insert, a notebook edit uses new_str. Deciding
-# "write" from `content` alone read every one of them as a read-only call, so
-# incremental edits never reached the trail (2026-10-03, E-064).
+# old_str/new_str on str_replace/insert, a notebook edit uses new_str or
+# Claude Code's NotebookEdit `new_source`. Deciding "write" from `content`
+# alone read every one of them as a read-only call, so incremental edits never
+# reached the trail (2026-10-03, E-064).
 _WRITE_PAYLOAD_KEYS = (
     "content", "new_str", "new_string", "old_str", "old_string",
     "insert_line", "edits", "diff", "patch", "patchText", "replacement",
+    "new_source",
 )
+# Claude Code's NotebookEdit mutates through `edit_mode`; `delete` carries no
+# replacement body, so body keys alone would read it as a read-only call.
+_NOTEBOOK_MUTATION_MODES = frozenset({"insert", "replace", "delete"})
 
 
 def _has_write_payload(tool_input: dict) -> bool:
@@ -326,6 +331,10 @@ def is_readonly_call(
             return True
         if verb in _WRITE_EDITOR_COMMANDS:
             return False
+        if tool_name == "notebook_editor":
+            edit_mode = str(ti.get("edit_mode") or "").strip().lower()
+            if edit_mode in _NOTEBOOK_MUTATION_MODES:
+                return False
         # No/unknown verb: a write iff an edit payload is present.
         return not _has_write_payload(ti)
     return False
@@ -424,8 +433,8 @@ _OUTPUT_PREVIEW_LEN = 500
 # module promises never to log whole lands in the trail at full length.
 _BODY_KEYS = frozenset({
     "content", "code", "source", "text", "body", "output",
-    "old_str", "new_str", "old_string", "new_string", "diff", "patch",
-    "edits",
+    "old_str", "new_str", "old_string", "new_string", "new_source",
+    "diff", "patch", "edits",
 })
 
 

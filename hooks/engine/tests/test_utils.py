@@ -392,10 +392,51 @@ def test_rel_to_root_sibling_prefix_not_stripped():
 
 def test_normalize_notebook_edit():
     from modules.utils import normalize_hook_input
-    norm = normalize_hook_input({"tool_name": "NotebookEdit",
-                                 "tool_input": {"file_path": "nb/x.ipynb"}})
+    # Real Claude Code NotebookEdit payload carries notebook_path/new_source.
+    norm = normalize_hook_input({
+        "tool_name": "NotebookEdit",
+        "tool_input": {"notebook_path": "nb/x.ipynb", "new_source": "x = 1",
+                       "cell_id": "cell-1", "edit_mode": "replace"}})
     assert norm["tool_name"] == "notebook_editor"
     assert norm["tool_input"]["path"] == "nb/x.ipynb"
+    assert norm["tool_input"]["notebook_path"] == "nb/x.ipynb"
+    # The older file_path spelling still maps to the same target field.
+    legacy = normalize_hook_input({"tool_name": "NotebookEdit",
+                                   "tool_input": {"file_path": "nb/x.ipynb"}})
+    assert legacy["tool_name"] == "notebook_editor"
+    assert legacy["tool_input"]["path"] == "nb/x.ipynb"
+
+
+def test_normalize_hermes_notebook_edit_path(monkeypatch):
+    from modules.utils import normalize_hook_input
+    monkeypatch.setenv("METODOLOJI_RUNTIME", "hermes")
+    norm = normalize_hook_input({
+        "tool_name": "notebook_edit",
+        "tool_input": {"notebook_path": "nb/y.ipynb", "new_source": "x = 1",
+                       "edit_mode": "insert"}})
+    assert norm["tool_name"] == "notebook_editor"
+    assert norm["tool_input"]["path"] == "nb/y.ipynb"
+    assert norm["tool_input"]["notebook_path"] == "nb/y.ipynb"
+
+
+def test_normalize_future_tool_with_notebook_payload_infers_write():
+    from modules.utils import normalize_hook_input
+    norm = normalize_hook_input({
+        "tool_name": "FutureNotebookTool",
+        "tool_input": {"notebook_path": "nb/z.ipynb", "new_source": "x = 1",
+                       "edit_mode": "replace"}})
+    assert norm["tool_name"] == "file_editor"
+    assert norm["tool_input"]["path"] == "nb/z.ipynb"
+
+
+def test_normalize_malformed_notebook_path_is_marked_ambiguous():
+    from modules.utils import normalize_hook_input
+    norm = normalize_hook_input({
+        "tool_name": "NotebookEdit",
+        "tool_input": {"notebook_path": ["nb/a.ipynb", "nb/b.ipynb"],
+                       "new_source": "x", "edit_mode": "replace"}})
+    assert norm["tool_name"] == "notebook_editor"
+    assert norm.get("ambiguous_write_payload") is True
 
 
 def test_normalize_unknown_tool_flagged():
