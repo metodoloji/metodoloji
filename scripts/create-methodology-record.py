@@ -530,8 +530,115 @@ def _mirror_heartbeat(project_root: Path, run_key: str, value: str,
         print(f"blackboard mirror skipped ({exc})", file=sys.stderr)
 
 
+_USAGE_VALUE_FLAGS = ("--story", "--sira", "--project-root")
+_USAGE_BOOL_FLAGS = ("--force", "--no-blackboard")
+_USAGE_PATH_FLAGS = ("--story",)
+_USAGE_PLACEHOLDERS = {
+    "--story": "<story path>",
+    "--sira": "<number>",
+    "--project-root": "<project-root>",
+}
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-529).
+
+    argparse printed a bare `usage: create-methodology-record.py` block plus
+    expected-one-argument, invalid-int or unrecognized-argument errors with no
+    script path and no fillable invocation, so a caller in another cwd rebuilt
+    every flag. Keep supplied flags in order, resolve supplied path values,
+    replace missing, blank or invalid values with quoted placeholders, add a
+    story placeholder when --story is not supplied, resolve --project-root
+    (or emit a placeholder), anchor at this script's absolute path and drop
+    the bare usage block.
+    """
+    value_flags = set(_USAGE_VALUE_FLAGS)
+    bool_flags = set(_USAGE_BOOL_FLAGS)
+    parts: list[str] = []
+    story_seen = False
+    status_seen = False
+    root_seen = False
+    root_value: str | None = None
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        flag = ""
+        value: str | None = None
+        if token in value_flags:
+            flag = token
+            if (index + 1 < len(raw_argv)
+                    and (not raw_argv[index + 1].startswith("-")
+                         or raw_argv[index + 1] == "-")):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in value_flags:
+                flag = name
+                value = candidate
+            elif name in bool_flags:
+                if name not in parts:
+                    parts.append(name)
+            index += 1
+        elif token in bool_flags:
+            if token not in parts:
+                parts.append(token)
+            index += 1
+        else:
+            index += 1
+        if not flag:
+            continue
+        if flag == "--project-root":
+            root_seen = True
+            root_value = value
+            continue
+        if flag == "--story":
+            story_seen = True
+        if flag == "--status":
+            status_seen = True
+        if value is None or not value.strip():
+            rendered = _USAGE_PLACEHOLDERS[flag]
+        elif flag == "--sira":
+            try:
+                int(value)
+            except ValueError:
+                rendered = _USAGE_PLACEHOLDERS[flag]
+            else:
+                rendered = value
+        elif flag in _USAGE_PATH_FLAGS and value != "-":
+            rendered = str(Path(value).resolve())
+        else:
+            rendered = value
+        parts += [flag, rendered]
+    if not story_seen and not status_seen:
+        parts = ["--story", _USAGE_PLACEHOLDERS["--story"], *parts]
+    if root_seen and root_value is not None and root_value.strip():
+        root_text = str(Path(root_value).resolve())
+    else:
+        root_text = _USAGE_PLACEHOLDERS["--project-root"]
+    parts += ["--project-root", root_text]
+    return " ".join(
+        ["python3", shlex.quote(str(Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-529)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Create methodology story record")
+    raw_argv = list(sys.argv[1:])
+    _AnchoredParser._raw_argv = raw_argv
+    parser = _AnchoredParser(description="Create methodology story record")
     parser.add_argument("--story", help="Path to native story file")
     parser.add_argument("--sira", type=int, default=0, help="Record number (auto if 0)")
     parser.add_argument("--project-root", default=".", help="Project root directory")
@@ -539,7 +646,7 @@ def main():
                         help="replace this exact S file (never a second file for the id)")
     parser.add_argument("--no-blackboard", action="store_true",
                         help="skip the blackboard heartbeat (record is still created)")
-    args = parser.parse_args()
+    args = parser.parse_args(raw_argv)
 
     _proj = os.environ.get("OPENHANDS_PROJECT_DIR") or args.project_root
     project_root = Path(_proj).resolve()
