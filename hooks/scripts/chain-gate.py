@@ -34,6 +34,7 @@ import argparse
 import os
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 
@@ -595,14 +596,100 @@ _GATES = {
     "production-readiness": _gate_pr,
 }
 
+_USAGE_VALUE_FLAGS = ("--stage", "--slug", "--project-root")
+_USAGE_PLACEHOLDERS = {
+    "--stage": "<stage>",
+    "--slug": "<slug>",
+    "--project-root": "<project-root>",
+}
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-527).
+
+    argparse printed a bare `usage: chain-gate.py` block plus required,
+    invalid-choice, expected-one-argument or unrecognized-argument errors with
+    no script path and no fillable invocation, so a caller in another cwd had
+    to rebuild every flag. Keep supplied flags in order, replace missing,
+    blank, dangling or invalid values with quoted placeholders, resolve
+    supplied --project-root (or emit a placeholder), anchor at this script's
+    absolute path and drop the bare usage block.
+    """
+    value_flags = set(_USAGE_VALUE_FLAGS)
+    choices = {"--stage": tuple(STAGES)}
+    parts: list[str] = []
+    stage_seen = False
+    root_seen = False
+    root_value: str | None = None
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        flag = ""
+        value: str | None = None
+        if token in value_flags:
+            flag = token
+            if (index + 1 < len(raw_argv)
+                    and (not raw_argv[index + 1].startswith("-")
+                         or raw_argv[index + 1] == "-")):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in value_flags:
+                flag = name
+                value = candidate
+            index += 1
+        else:
+            index += 1
+        if not flag:
+            continue
+        if flag == "--stage":
+            stage_seen = True
+        if flag == "--project-root":
+            root_seen = True
+            root_value = value
+            continue
+        if value is None or not value.strip():
+            rendered = _USAGE_PLACEHOLDERS[flag]
+        elif flag in choices and value not in choices[flag]:
+            rendered = _USAGE_PLACEHOLDERS[flag]
+        else:
+            rendered = value
+        parts += [flag, rendered]
+    if not stage_seen:
+        parts += ["--stage", _USAGE_PLACEHOLDERS["--stage"]]
+    if root_seen and root_value is not None and root_value.strip():
+        root_text = str(pathlib.Path(root_value).resolve())
+    else:
+        root_text = _USAGE_PLACEHOLDERS["--project-root"]
+    parts += ["--project-root", root_text]
+    return " ".join(
+        ["python3", shlex.quote(str(pathlib.Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-527)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
 
 def main(argv=None) -> int:
     global _SLUG
-    ap = argparse.ArgumentParser(description="Chain stage gate (dispatches to the owners)")
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    _AnchoredParser._raw_argv = raw_argv
+    ap = _AnchoredParser(description="Chain stage gate (dispatches to the owners)")
     ap.add_argument("--stage", required=True, choices=STAGES)
     ap.add_argument("--slug", default="", help="the run's story id, e.g. S-005")
     ap.add_argument("--project-root", default=".")
-    args = ap.parse_args(argv)
+    args = ap.parse_args(raw_argv)
     _SLUG = args.slug.strip()
     root = pathlib.Path(args.project_root).resolve()
     if not root.is_dir():
