@@ -1382,8 +1382,10 @@ def test_program_diagnostics_are_classified():
 
 def test_reading_the_failure_table_is_not_a_failure():
     source = pathlib.Path(__file__).resolve().parents[1] / "modules" / "audit.py"
-    lines = source.read_text(encoding="utf-8").splitlines()
-    table = "\n".join(lines[100:145])
+    text = source.read_text(encoding="utf-8")
+    start = text.index("_COMMAND_FAILURES = (")
+    end = text.index("\ndef ", start)
+    table = text[start:end]
     assert "invalid command code" in table and "CommandNotFoundException" in table
     assert command_failure("terminal", {"stdout": table}) is None
     assert command_failure("terminal", {"stdout": 'macOS sed prints "invalid command '

@@ -37,8 +37,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 _BROKEN = False
 
-_DETECTION_NEW = '''    verb = _workflow_invoked_verb(str(command or ""))
-    return verb if verb in _WORKFLOW_MUTATION_VERBS else ""'''
+_DETECTION_NEW = '''    from .workflow_cmd import mutation_verb
+    return mutation_verb(command)'''
 _DETECTION_OLD = '''    match = _WORKFLOW_MUTATION_RE.search(str(command or ""))
     return match.group(1) if match else ""'''
 

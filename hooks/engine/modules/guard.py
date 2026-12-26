@@ -1977,24 +1977,23 @@ def _workflow_threshold(command: str) -> str:
 
     Token-based, not a text search: a quoted sentence that merely names
     `workflow.py complete` is not an invocation (the lesson of E-174's deploy
-    edge). Only `workflow.py <verb>` as adjacent shell tokens counts.
+    edge). Shares the shell-token parser with audit (E-537) so global options
+    before the verb (`workflow.py --project-root DIR complete --force`) and
+    chained invocations are recognised as the same command.
     """
     import shlex
-    try:
-        tokens = shlex.split(command, posix=True)
-    except ValueError:
+    from .workflow_cmd import invoked_verb
+    verb = invoked_verb(command)
+    if verb not in _WORKFLOW_THRESHOLDS:
         return ""
-    for i, token in enumerate(tokens[:-1]):
-        if not token.endswith("workflow.py"):
-            continue
-        verb = tokens[i + 1]
-        if verb not in _WORKFLOW_THRESHOLDS:
-            continue
-        if verb == "complete" and not any(
-                t == "--force" or t.startswith("--force=") for t in tokens):
-            continue
-        return _WORKFLOW_THRESHOLDS[verb]
-    return ""
+    if verb == "complete":
+        try:
+            tokens = shlex.split(command, posix=True)
+        except ValueError:
+            return ""
+        if not any(t == "--force" or t.startswith("--force=") for t in tokens):
+            return ""
+    return _WORKFLOW_THRESHOLDS[verb]
 
 
 def pre(json_in: dict) -> dict:

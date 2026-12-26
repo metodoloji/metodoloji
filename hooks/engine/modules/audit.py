@@ -42,77 +42,17 @@ _AUDIT_COMMIT_RE = re.compile(r"\bgit\b.*\bcommit\b")
 # (E-175). The verb must follow the script as a shell token, not sit in prose.
 _AUDIT_WORKFLOW_RE = re.compile(
     r"workflow\.py\s+(?:complete|block|resume|flag|create|adopt)\b")
-_WORKFLOW_MUTATION_VERBS = frozenset({
-    "complete", "block", "resume", "flag", "create", "adopt",
-})
-_WORKFLOW_INTERPRETERS = frozenset({
-    "python", "python3", "uv", "env", "bash", "sh", "zsh",
-})
-_WORKFLOW_COMMAND_PREFIXES = frozenset({
-    "&&", "||", ";", "|", "(", "nohup", "time", "sudo", "command", "exec",
-})
-
-
-def _workflow_command_position(tokens: list[str], index: int) -> bool:
-    """True when `tokens[index]` is in command position, not a quoted arg."""
-    if index == 0:
-        return True
-    prev = tokens[index - 1].replace("\\", "/")
-    if prev in _WORKFLOW_COMMAND_PREFIXES:
-        return True
-    base = prev.rsplit("/", 1)[-1]
-    return (base in _WORKFLOW_INTERPRETERS
-            or re.fullmatch(r"python\d+(?:\.\d+)*", base) is not None)
-
-
-def _workflow_verb_after(tokens: list[str], start: int) -> str:
-    """First non-option token after workflow.py (global flags are skipped)."""
-    index = start
-    while index < len(tokens):
-        token = tokens[index]
-        if token == "--project-root":
-            index += 2
-            continue
-        if token.startswith("--project-root="):
-            index += 1
-            continue
-        if token.startswith("-"):
-            index += 1
-            continue
-        return token
-    return ""
-
-
-def _workflow_invoked_verb(command: str) -> str:
-    """Verb of an actual `workflow.py` shell invocation, or "" (E-536)."""
-    text = str(command or "")
-    if "workflow.py" not in text:
-        return ""
-    try:
-        import shlex
-        tokens = shlex.split(text, posix=True)
-    except ValueError:
-        return ""
-    for index, token in enumerate(tokens):
-        if not token.replace("\\", "/").endswith("workflow.py"):
-            continue
-        if not _workflow_command_position(tokens, index):
-            continue
-        verb = _workflow_verb_after(tokens, index + 1)
-        if verb:
-            return verb
-    return ""
-
-
 def _workflow_mutation_verb(command: str) -> str:
     """Verb of a workflow.py mutation call (`complete`/...), or "" (E-536).
 
-    Global options before the verb (`workflow.py --project-root DIR complete`)
-    are valid CLI spellings; a prose mention (`echo "workflow.py complete"`)
-    is not an invocation.
+    Delegates to the dependency-free shell-token parser shared with the guard
+    threshold (E-537): global options before the verb are valid CLI spellings,
+    and a prose mention (`echo "workflow.py complete"`) is not an invocation.
     """
-    verb = _workflow_invoked_verb(str(command or ""))
-    return verb if verb in _WORKFLOW_MUTATION_VERBS else ""
+    from .workflow_cmd import mutation_verb
+    return mutation_verb(command)
+
+
 _AUDIT_DEPLOY_RE = re.compile(
     r"(?i)(?:"
     r"\bterraform\s+(?:apply|destroy|plan)\b|"

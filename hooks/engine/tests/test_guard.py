@@ -3490,6 +3490,25 @@ def test_workflow_threshold_only_matches_an_invocation():
         'echo "workflow.py complete --force"') == ""
 
 
+def test_workflow_threshold_handles_global_options_and_prose():
+    from modules import guard as guard_mod
+    global_force = ("python3 /x/workflow.py --project-root /p complete "
+                    "--slug demo --stage one --force")
+    assert guard_mod._workflow_threshold(global_force)
+    assert guard_mod._workflow_threshold(
+        "python3 /x/workflow.py --project-root=/p block --slug demo --reason r")
+    assert guard_mod._workflow_threshold(
+        "cd /p && python3 /x/workflow.py --project-root /p create "
+        "--builtin seo-visibility")
+    assert guard_mod._workflow_threshold(
+        "python3 /x/workflow.py --project-root /p complete --slug demo "
+        "--stage one") == ""
+    assert guard_mod._workflow_threshold(
+        "echo workflow.py complete --force") == ""
+    assert guard_mod._workflow_threshold(
+        "python3 /x/workflow.py status --slug demo") == ""
+
+
 def test_pre_asks_the_user_at_a_forced_completion(tmp_path, monkeypatch):
     """Claude Code gets an `ask`; an unattended runtime gets a relay warning."""
     from modules import guard as guard_mod
