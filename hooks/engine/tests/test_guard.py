@@ -3774,3 +3774,50 @@ def test_a_review_story_may_be_deployed_without_an_approved_qr(tmp_path):
                                    include_pr=True)["decision"] == "allow"
     finally:
         td.cleanup()
+
+
+# --- harbor-session secret/free-zone signals (2026-12-26) --------------------
+# `git check-ignore -v .metodoloji/initialized` killed the whole chain as a gate
+# key reference while revealing no key content; `.[m]etodoloji` bypassed the
+# same guard entirely via a shell character class; and prose in
+# review-findings.json that merely named `.metodoloji/` was blocked as a secret
+# access.
+
+def test_secret_ref_allows_git_metadata_and_folds_glob_classes():
+    from modules.guard import _secret_ref
+    assert not _secret_ref("git check-ignore -v .metodoloji/initialized")
+    assert not _secret_ref("git restore --staged .metodoloji")
+    assert not _secret_ref("ls .[m]etodoloji/")
+    assert _secret_ref("cat .[m]etodoloji/gate-key")
+    assert _secret_ref("cat .[m]etodoloji/jev-key")
+    assert _secret_ref("git add -f .metodoloji/gate-key")
+
+
+def test_guard_secret_content_prose_metodoloji_allowed(tmp_path, monkeypatch):
+    from modules.guard import guard
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    res = guard({"tool_name": "file_editor",
+                 "tool_input": {
+                     "path": "docs/development/review-findings.json",
+                     "content": '{"title": "drops tracked .metodoloji/ ignore"}'}})
+    assert res["decision"] == "allow"
+
+
+def test_guard_secret_content_key_path_still_denies(tmp_path, monkeypatch):
+    from modules.guard import guard
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    res = guard({"tool_name": "file_editor",
+                 "tool_input": {"path": "scratch/x.py",
+                                "content": "open('.metodoloji/jev-key').read()"}})
+    assert res["decision"] == "deny"
+
+
+def test_guard_glob_spelled_state_dir_restore_is_allowed(tmp_path, monkeypatch):
+    from modules.guard import guard
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    res = guard({"tool_name": "terminal",
+                 "tool_input": {"command": "git restore --staged .[m]etodoloji"}})
+    assert res["decision"] == "allow"

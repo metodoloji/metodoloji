@@ -1,0 +1,7 @@
+{"check": "docs/assets/ is a conditional plugin-free prefix ending with a slash", "ok": true, "detail": "plugin=True plain=False", "impl": "product"}
+{"check": "self-modification frees every shipped docs/assets/readme/*.html guide", "ok": true, "detail": "guides=10 freed=10", "impl": "product"}
+{"check": "self-modification frees a future guide under docs/assets/", "ok": true, "detail": "future guide free=True", "impl": "product"}
+{"check": "an ordinary project keeps docs/assets/readme/chain-guide.html gated", "ok": true, "detail": "ordinary guide free=False", "impl": "product"}
+{"check": "self-modification still frees hooks/ and scripts/ plugin trees", "ok": true, "detail": "hooks=True scripts=True", "impl": "product"}
+{"check": "self-modification still gates product code under src/", "ok": true, "detail": "src=False", "impl": "product"}
+{"check": "an ordinary project still gates the hooks/ plugin tree", "ok": true, "detail": "ordinary hooks=False", "impl": "product"}

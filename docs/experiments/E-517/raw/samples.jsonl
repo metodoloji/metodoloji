@@ -1,0 +1,7 @@
+{"check": "a semicolon-separated Path assignment plus read resolves the write target", "ok": true, "detail": "targets=['src/agent_layer/application/brand_extraction.py'] dropped=False", "impl": "product"}
+{"check": "a semicolon-separated variable chain resolves the write target", "ok": true, "detail": "targets=['src/a.py'] dropped=False", "impl": "product"}
+{"check": "a semicolon inside a quoted string does not break statement splitting", "ok": true, "detail": "targets=['src/a.py'] dropped=False", "impl": "product"}
+{"check": "a dynamic semicolon-separated assignment stays unresolved", "ok": true, "detail": "targets=[] dropped=True", "impl": "product"}
+{"check": "a newline-separated literal assignment still resolves the write target", "ok": true, "detail": "targets=['src/a.py'] dropped=False", "impl": "product"}
+{"check": "preserved invariant: a literal open(..., 'w') is still a write target", "ok": true, "detail": "targets=['src/config.ts'] dropped=False", "impl": "product"}
+{"check": "preserved invariant: a dynamic open write still fails closed", "ok": true, "detail": "targets=[] dropped=True", "impl": "product"}

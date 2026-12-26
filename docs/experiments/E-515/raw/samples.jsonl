@@ -1,0 +1,10 @@
+{"check": "an inline literal variable doc write resolves its destination", "ok": true, "detail": "targets=['docs/design/EXPERIENCE.md'] dropped=False", "impl": "product"}
+{"check": "an inline Path variable write beside string .replace calls resolves only the destination", "ok": true, "detail": "targets=['src/agent_layer/api/main.py'] dropped=False", "impl": "product"}
+{"check": "a read-only inline string .replace is not an opaque write", "ok": true, "detail": "targets=[] dropped=False", "impl": "product"}
+{"check": "a dynamic base/slug join stays unresolved and reports no basename", "ok": true, "detail": "targets=[] dropped=True", "impl": "product"}
+{"check": "a static base / literal join resolves the full destination", "ok": true, "detail": "targets=['src/agent_layer/contracts/events/catalog.yaml', 'src/agent_layer/contracts/events'] dropped=False", "impl": "product"}
+{"check": "a mixed static and dynamic write program fails closed", "ok": true, "detail": "targets=['src/agent_layer/contracts/events/catalog.yaml', 'src/agent_layer/contracts/events'] dropped=True", "impl": "product"}
+{"check": "a direct Path('...').write_text write resolves its destination", "ok": true, "detail": "targets=['docs/a.md'] dropped=False", "impl": "product"}
+{"check": "a write_text content literal is not a write destination", "ok": true, "detail": "targets=['src/gen.py'] dropped=False", "impl": "product"}
+{"check": "a write_text join content is not a write destination", "ok": true, "detail": "targets=['src/a.py'] dropped=False", "impl": "product"}
+{"check": "preserved invariant: open(..., 'w') is still a write target", "ok": true, "detail": "targets=['src/config.ts'] dropped=False", "impl": "product"}

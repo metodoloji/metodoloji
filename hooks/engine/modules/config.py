@@ -573,7 +573,8 @@ FREE_PREFIXES = (
 # approved scope": the check had never run inside this repo (F-05), so the
 # omission was invisible. With the check live, the free zone has to name them.
 PLUGIN_FREE_PREFIXES = ("hooks/", "scripts/", "skills/",
-                        "opencode-plugin/", ".githooks/", ".github/", "assets/")
+                        "opencode-plugin/", ".githooks/", ".github/", "assets/",
+                        "docs/assets/")
 
 # Root-level plugin SOURCE FILES with no tree of their own — the same class as
 # the prefixes above, kept separate because a prefix tuple cannot name a file
@@ -628,9 +629,9 @@ _AGENT_ZONES = ("scratch/", "tmp/", "temp/")
 # not a bare substring — "secret_env" alone appears in ordinary prose.
 _KEY_ACCESS_IN_CONTENT = re.compile(
     r"(?i)(?:"
-    r"\.metodoloji(?=[\\/\s\"'*?\[\]]|$)|"  # .metodoloji dir reference (path boundary)
-    r"gate-key|"                       # key filename — specific enough bare
+    r"gate-key|jev-key|"               # key filenames — specific enough bare
     r"metodoloji_gate_key|gate_token|"        # exact key/token identifiers
+    r"\.metodoloji[\\/]+[^\s\"']*(?:key|secret|token)|"  # key path under state dir
     r"(?:load_secret|secret_file|secret_env)\s*[(=:\[]"  # call/assign/open context
     r")"
 )

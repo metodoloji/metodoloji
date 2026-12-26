@@ -2101,7 +2101,9 @@ def test_chain_adjacent_signals_surface_not_extra_noise(root):
     adjacent = {e["to"]: e for e in h["extra"] if e["from"] == "chain-adjacent"}
     assert adjacent["eval-runner"]["waiting"] == 1
     unknown = {e["to"]: e for e in h["extra"] if e["from"] == "unknown"}
-    assert unknown["NOT-a-skill"]["waiting"] == 1
+    # E-431: handoff.<skill> channels and skills canonicalize to lowercase on
+    # every plane, so the unknown receiver surfaces under its canonical name.
+    assert unknown["not-a-skill"]["waiting"] == 1
     assert bb.pending_handoff_channels(root) == {"eval-runner": 1}
 
 

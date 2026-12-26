@@ -2364,3 +2364,16 @@ def test_complete_on_a_completed_run_names_a_working_remedy(tmp_path):
     got = engine.complete(root, "demo", "c", note="again")
     assert got["ok"] is False and "completed" in got["error"]
     assert "resume/force first" not in got["error"]
+
+
+def test_story_run_identity_is_canonical_in_state_and_events(tmp_path):
+    """One story run keeps one identity across typed spellings."""
+    root = str(tmp_path)
+    store_mod.write_state(root, "S-001", {"slug": "S-001", "status": "active"})
+    store_mod.write_state(root, "S-1", {"slug": "S-001", "status": "active"},
+                         allow_overwrite=True)
+    state = store_mod.read_state(root, "S-1")
+    assert state.get("slug") == "S-1"
+    assert len(store_mod.read_events(root, slug="S-001")) == 2
+    assert len(store_mod.read_events(root, slug="S-1")) == 2
+    assert {e["slug"] for e in store_mod.read_events(root)} == {"S-1"}

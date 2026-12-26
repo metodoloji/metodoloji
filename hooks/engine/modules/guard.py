@@ -56,6 +56,22 @@ def _load_gate():
 
 _LISTING_SEG_RE = re.compile(r"^\s*(ls|dir)(\s|$)", re.IGNORECASE)
 _ECHO_SEG_RE = re.compile(r"^\s*echo(\s|$)", re.IGNORECASE)
+# Read-only git metadata subcommands reveal no key CONTENT: `git check-ignore`
+# and `git ls-files` answer about paths, and `git status`/`restore --staged`
+# only inspect/clear the index. Real-session false positive: `git check-ignore
+# -v .metodoloji/initialized` killed the whole chain as a gate-key reference.
+_GIT_META_SEG_RE = re.compile(
+    r"^\s*git\s+(?:status|check-ignore|ls-files|restore\s+--staged|"
+    r"reset(?:\s+--(?:soft|mixed))?|rm\s+--cached)(\s|$)", re.IGNORECASE)
+
+def _fold_glob_classes(s: str) -> str:
+    """Fold shell character classes (`.[m]etodoloji`) to their literal letters.
+
+    A one-char bracket class is a common spelling of the same hidden path; the
+    regex guards otherwise read `.[m]etodoloji/gate-key` as harmless text and
+    let the access past (harbor session).
+    """
+    return re.sub(r"\[([^\[\]])\]", r"\1", s)
 
 def _secret_ref(s: str) -> bool:
     """True if s reaches for key material (fail-closed), False for a bare
@@ -64,22 +80,26 @@ def _secret_ref(s: str) -> bool:
     The key filename (`gate-key`, incl. the `gate-keys/` trust ring) and the
     env identifier are always denied — `ls ~/.metodoloji/gate-key` included. A bare
     `.metodoloji` mention without the key filename denies too, EXCEPT pure `ls`/`dir`
-    segments and plain `echo` separators: listing the directory reveals only
-    presence, which the orient digest already publishes (`gate_key: present`),
-    while `ls .metodoloji/` in an exploration chain must not kill the whole command
-    (real-session false positive). Reads, copies, greps and chained consumers
-    of the dir (`cat ~/.metodoloji/*`, `cp -r ~/.metodoloji …`, `cd ~/.metodoloji`) stay denied.
+    segments, plain `echo` separators and read-only git metadata: listing the
+    directory reveals only presence, which the orient digest already publishes
+    (`gate_key: present`), while `ls .metodoloji/` in an exploration chain must
+    not kill the whole command (real-session false positive). Reads, copies,
+    greps and chained consumers of the dir (`cat ~/.metodoloji/*`,
+    `cp -r ~/.metodoloji …`, `cd ~/.metodoloji`) stay denied.
     """
-    low = s.lower()
+    folded = _fold_glob_classes(s)
+    low = folded.lower()
     if "gate-key" in low or "metodoloji_gate_key" in low:
         return True
-    if not _BMD_DIR.search(s):
+    if not _BMD_DIR.search(folded):
         return False
-    for seg in re.split(r"[;&|\n]+", s):
+    for seg in re.split(r"[;&|\n]+", folded):
         if not _BMD_DIR.search(seg):
             continue
         seg = seg.strip()
         if _LISTING_SEG_RE.match(seg):
+            continue
+        if _GIT_META_SEG_RE.match(seg):
             continue
         if _ECHO_SEG_RE.match(seg) and "$(" not in seg and "`" not in seg:
             continue

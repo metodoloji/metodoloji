@@ -253,6 +253,25 @@ def test_plugin_trees_free_when_project_is_methodology_root(monkeypatch, tmp_pat
     assert is_free("skills/dev-story/customize.toml")
 
 
+def test_plugin_docs_assets_free_only_in_self_modification(monkeypatch, tmp_path):
+    """Shipped HTML guides in docs/assets are plugin launch assets, not product
+    code: free in this checkout, still gated in an ordinary project. The
+    check-plugin scope audit had flagged the ten readme guides as uncovered
+    even though every other plugin source tree was already free here."""
+    from modules import config, utils
+    assert "docs/assets/" in config.PLUGIN_FREE_PREFIXES
+    assert "docs/assets/" not in config.FREE_PREFIXES
+    monkeypatch.setattr(config, "_METHODOLOGY_ROOT", tmp_path)
+    monkeypatch.setattr(utils, "repo_root", lambda json_in: str(tmp_path))
+    assert is_free("docs/assets/readme/chain-guide.html") is True
+    assert is_free("docs/assets/readme/new-guide.html") is True
+    assert is_free("hooks/engine/main.py") is True
+    assert is_free("src/app.py") is False
+    monkeypatch.setattr(utils, "repo_root", lambda json_in: str(tmp_path / "ordinary"))
+    assert is_free("docs/assets/readme/chain-guide.html") is False
+    assert is_free("hooks/engine/main.py") is False
+
+
 def test_plugin_trees_protected_when_no_project_env(monkeypatch, tmp_path):
     """Fail-closed default: with no project-root env, plugin trees stay protected
     (the check must not silently release them)."""

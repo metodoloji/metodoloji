@@ -39,6 +39,9 @@ def test_active_channel_subscription_and_unsubscribe_still_work(tmp_path):
     assert first["created"] is True and second["created"] is False
     bb.write_key(str(tmp_path), "notes1", "x")
     assert len(bb.pending_alerts(str(tmp_path), "stop")) == 1
-    bb.retire(str(tmp_path), "stop", reason="done")
+    # E-369: retiring a channel withdraws its subscriptions, so test the active
+    # unsubscribe path before retiring, then pin the retire-withdrawn state.
     removed = bb.unsubscribe(str(tmp_path), "w", "notes*", channel="stop")
     assert removed["removed"] == 1
+    bb.retire(str(tmp_path), "stop", reason="done")
+    assert bb.unsubscribe(str(tmp_path), "w", "notes*", channel="stop")["removed"] == 0

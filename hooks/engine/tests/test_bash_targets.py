@@ -907,3 +907,180 @@ def test_print_only_narrowing_keeps_every_writer_fail_closed():
     assert extract_bash_targets(
         "python3 - <<'PY'\nfor c in ['sudo touch src/a.py']:\n    print(c)\nPY"
     ) == ["sudo touch src/a.py"]
+
+
+# --- harbor-session false positives (2026-12-26) -----------------------------
+# `python3 - <<'PY' ... s.replace(old, new) ...` had its string literals read as
+# write destinations (`subject_version`, code fragments) because the python
+# branch treated every two-argument `.replace(` as a filesystem rename. Only
+# `os.replace`/`os.rename` are filesystem writes; `str.replace` is not.
+
+def test_inline_string_replace_is_not_a_write_target():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "import pathlib\n"
+        "p = pathlib.Path('src/agent_layer/api/main.py')\n"
+        "s = p.read_text(encoding='utf-8')\n"
+        "s = s.replace(\n"
+        "'  \"subject_version\": 1,',\n"
+        "'  \"subject_version\": 2,',\n"
+        ")\n"
+        "p.write_text(s, encoding='utf-8')\n"
+        "PY\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == ["src/agent_layer/api/main.py"]
+    assert dropped is False
+
+
+def test_readonly_inline_replace_is_not_an_opaque_write():
+    cmd = (
+        "curl -s https://example.test | python3 -c "
+        "\"import sys; t=sys.stdin.read(); print(t.replace('a','b'))\""
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == []
+    assert dropped is False
+
+
+def test_inline_doc_write_through_literal_variable_resolves():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "p = 'docs/design/EXPERIENCE.md'\n"
+        "s = open(p, encoding='utf-8').read()\n"
+        "open(p, 'w', encoding='utf-8').write(s)\n"
+        "PY\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == ["docs/design/EXPERIENCE.md"]
+    assert dropped is False
+
+
+def test_inline_dynamic_join_write_stays_unresolved():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "base = pathlib.Path('docs/research/external')\n"
+        "for slug in ['apollo-io']:\n"
+        "    p = base/slug/'context.md'\n"
+        "    p.write_text('x', encoding='utf-8')\n"
+        "PY\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == []
+    assert dropped is True
+
+
+def test_inline_static_join_resolves_full_path():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "events = pathlib.Path('src/agent_layer/contracts/events')\n"
+        "catalog_path = events / 'catalog.yaml'\n"
+        "catalog_path.write_text('x', encoding='utf-8')\n"
+        "PY\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert 'src/agent_layer/contracts/events/catalog.yaml' in targets
+    assert 'catalog.yaml' not in targets
+    assert dropped is False
+
+
+def test_inline_mixed_static_and_dynamic_write_fails_closed():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "events = pathlib.Path('src/agent_layer/contracts/events')\n"
+        "catalog_path = events / 'catalog.yaml'\n"
+        "for name in ['order.created']:\n"
+        "    schema_name = f'{name}.schema.json'\n"
+        "    path = events / schema_name\n"
+        "    path.write_text('{}', encoding='utf-8')\n"
+        "catalog_path.write_text('x', encoding='utf-8')\n"
+        "PY\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert 'src/agent_layer/contracts/events/catalog.yaml' in targets
+    assert dropped is True
+
+
+def test_inline_direct_path_literal_write_resolves():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "from pathlib import Path\n"
+        "Path('docs/a.md').write_text('hi')\n"
+        "PY\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == ['docs/a.md']
+    assert dropped is False
+
+
+def test_inline_write_text_content_literal_is_not_a_target():
+    cmd = "python3 -c \"Path('src/gen.py').write_text('code')\""
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == ['src/gen.py']
+    assert dropped is False
+
+
+def test_inline_write_text_join_content_is_not_a_target():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "from pathlib import Path\n"
+        "p = Path('src/a.py')\n"
+        "p.write_text('\\n'.join(['x']))\n"
+        "PY\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == ['src/a.py']
+    assert dropped is False
+
+
+def test_inline_semicolon_literal_assignment_resolves():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "from pathlib import Path\n"
+        "p=Path('src/agent_layer/application/brand_extraction.py'); "
+        "s=p.read_text(encoding='utf-8')\n"
+        "s=s.replace('a','b')\n"
+        "p.write_text(s, encoding='utf-8')\n"
+        "PY\n"
+        ".venv/bin/python -m ruff check src/agent_layer\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == ['src/agent_layer/application/brand_extraction.py']
+    assert dropped is False
+
+
+def test_inline_semicolon_chain_assignment_resolves():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "from pathlib import Path\n"
+        "p=Path('src/a.py'); q=p; q.write_text('x')\n"
+        "PY\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == ['src/a.py']
+    assert dropped is False
+
+
+def test_inline_semicolon_inside_string_does_not_break_resolution():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "from pathlib import Path\n"
+        "p=Path('src/a.py'); s=p.read_text(); "
+        "s=s.replace('a;b','c'); p.write_text(s)\n"
+        "PY\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == ['src/a.py']
+    assert dropped is False
+
+
+def test_inline_semicolon_dynamic_assignment_stays_unresolved():
+    cmd = (
+        "python3 - <<'PY'\n"
+        "from pathlib import Path\n"
+        "p=Path('src')/name; p.write_text('x')\n"
+        "PY\n"
+    )
+    targets, dropped = extract_bash_targets_ex(cmd)
+    assert targets == []
+    assert dropped is True

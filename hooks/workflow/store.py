@@ -339,10 +339,17 @@ def write_state(project_root: str, slug: str, state: dict, *,
             )
         state = dict(state)
         state.pop("_store_revision", None)
+        canonical_slug = canonical_run_slug(str(slug))
+        # E-252 folded story identity for filenames; the state payload and the
+        # audit log kept the caller's typed spelling (`S-001` vs `S-1`), so one
+        # run produced two identities and `read_events(slug=...)` missed half
+        # its own history (harbor session state).
+        if state.get("slug") is not None:
+            state["slug"] = canonical_run_slug(str(state.get("slug")))
         state["updated_at"] = time.time()
         _atomic_write(target, json.dumps(state, ensure_ascii=False, indent=1))
         warning = _append_event(project_root, {
-            "ts": time.time(), "event": "state", "slug": slug,
+            "ts": time.time(), "event": "state", "slug": canonical_slug,
             "status": state.get("status"), "current": state.get("current"),
             "completed": state.get("completed", []),
         })
@@ -442,7 +449,7 @@ def read_events(project_root: str, slug: str | None = None, limit: int = 100) ->
             ev = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if slug and ev.get("slug") != slug:
+        if slug and canonical_run_slug(str(ev.get("slug", ""))) != canonical_run_slug(str(slug)):
             continue
         out.append(ev)
     return out

@@ -250,8 +250,9 @@ _INLINE_WRITE_RE = re.compile(
         \bopen\s*\([^)]*?,\s*['"](?!r['"]|rb['"]|rt['"])[^'"]*['"]
       | \.write(?:_text|_bytes)?\s*\(
       | \b(?:write_text|write_bytes|writelines|truncate|unlink|rmtree|rmdir
-            |makedirs?|mkdir|rename|replace|remove|touch|dump|savefig|copytree
+            |makedirs?|mkdir|remove|touch|dump|savefig|copytree
             |writefile|writefilesync|appendfile|appendfilesync|createwritestream)\s*\(
+      | \.replace\(\s*[^,()]+\s*\)
       | \b(?:shutil|os)\.(?:copy2?|copyfile|move|rename|replace|remove|unlink
             |mkdir|makedirs|rmdir|removedirs)\b
       | \b(?:os\.system|subprocess|popen|exec|eval)\b
@@ -393,6 +394,155 @@ def _inline_readonly(command: str) -> bool:
     if _INLINE_WRITE_RE.search(command):
         return False
     return bool(_INLINE_READ_RE.search(command))
+
+
+_INLINE_ASSIGN_RE = re.compile(
+    r"^([A-Za-z_]\w*)\s*=\s*(.+)$")
+
+
+def _inline_statements(command: str) -> list[str]:
+    """Split inline code into newline/semicolon statements, quote-aware."""
+    stmts: list[str] = []
+    buf: list[str] = []
+    quote = ""
+    i = 0
+    while i < len(command):
+        ch = command[i]
+        if quote:
+            if ch == "\\" and quote != "'" and i + 1 < len(command):
+                buf.append(ch)
+                buf.append(command[i + 1])
+                i += 2
+                continue
+            buf.append(ch)
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+            buf.append(ch)
+        elif ch in ";\n":
+            text = "".join(buf).strip()
+            buf = []
+            if text:
+                stmts.append(text)
+        else:
+            buf.append(ch)
+        i += 1
+    text = "".join(buf).strip()
+    if text:
+        stmts.append(text)
+    return stmts
+_INLINE_DIRECT_LITERAL_RE = re.compile(
+    r"(?:(?:pathlib\.)?Path\(\s*)?(['\"])([^'\"]+)\1\s*\)?")
+_INLINE_OPEN_VAR_WRITE_RE = re.compile(
+    r"\bopen\(\s*([A-Za-z_]\w*)\s*,\s*['\"](?:w|a|x|w\+|a\+|x\+)[bt]?['\"]")
+_INLINE_METHOD_VAR_WRITE_RE = re.compile(
+    r"\b([A-Za-z_]\w*)\.(?:write_text|write_bytes|unlink)\s*\(")
+_INLINE_IDENT_RE = re.compile(r"[A-Za-z_]\w*")
+_INLINE_DIRECT_METHOD_WRITE_RE = re.compile(
+    r"(?:pathlib\.)?Path\s*\(\s*(['\"])([^'\"]+)\1\s*\)"
+    r"\s*\.\s*(?:write_text|write_bytes|unlink)\s*\(")
+
+
+def _inline_split_join(expr: str) -> list[str]:
+    """Split a `/` join on top-level slashes only (quotes respected)."""
+    parts: list[str] = []
+    buf: list[str] = []
+    quote = ""
+    i = 0
+    while i < len(expr):
+        ch = expr[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < len(expr):
+                buf.append(expr[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+            buf.append(ch)
+        elif ch == "/":
+            parts.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+        i += 1
+    parts.append("".join(buf).strip())
+    return parts
+
+
+def _inline_static_path(expr: str, var_paths: dict[str, str | None]) -> str | None:
+    """Resolve a literal or literal/known-var `/` join; None when dynamic."""
+    expr = expr.strip()
+    if not expr:
+        return None
+    direct = _INLINE_DIRECT_LITERAL_RE.fullmatch(expr)
+    if direct:
+        return direct.group(2)
+    ident = _INLINE_IDENT_RE.fullmatch(expr)
+    if ident:
+        return var_paths.get(ident.group(0))
+    if "/" not in expr:
+        return None
+    vals: list[str] = []
+    for part in _inline_split_join(expr):
+        direct = _INLINE_DIRECT_LITERAL_RE.fullmatch(part)
+        if direct:
+            vals.append(direct.group(2))
+            continue
+        if _INLINE_IDENT_RE.fullmatch(part):
+            val = var_paths.get(part)
+            if val is None:
+                return None
+            vals.append(val)
+            continue
+        return None
+    if not vals:
+        return None
+    joined = vals[0]
+    for val in vals[1:]:
+        joined = joined.rstrip("/") + "/" + val.lstrip("/")
+    return joined
+
+
+def _inline_var_write_targets(command: str) -> tuple[list[str], bool]:
+    """Resolve static inline write destinations and flag unresolved ones.
+
+    A heredoc commonly binds a path to a variable first (`p = 'docs/x.md'`,
+    `p = Path('docs/x.md')`, `p = events / 'catalog.yaml'`) and then writes
+    through it. The broad quoted-path scan cannot see the destination and
+    flagged the whole program as an UNRESOLVED write, denying a doc edit with
+    code_guard=hard (real harbor session). Resolve only fully static literal
+    or literal/known-variable joins; a dynamic join (`base/slug/"context.md"`
+    with an unknown loop variable) stays unresolved instead of collapsing to
+    its last literal (`context.md`) and reporting a wrong destination.
+    """
+    var_paths: dict[str, str | None] = {}
+    for stmt in _inline_statements(command):
+        m = _INLINE_ASSIGN_RE.fullmatch(stmt)
+        if not m:
+            continue
+        var, rhs = m.group(1), m.group(2).strip()
+        var_paths[var] = _inline_static_path(rhs, var_paths)
+    out: list[str] = []
+    unresolved = False
+    for m in _INLINE_OPEN_VAR_WRITE_RE.finditer(command):
+        val = var_paths.get(m.group(1))
+        if val:
+            out.append(val)
+        else:
+            unresolved = True
+    for m in _INLINE_METHOD_VAR_WRITE_RE.finditer(command):
+        val = var_paths.get(m.group(1))
+        if val:
+            out.append(val)
+        else:
+            unresolved = True
+    for m in _INLINE_DIRECT_METHOD_WRITE_RE.finditer(command):
+        out.append(m.group(2))
+    return out, unresolved
 
 
 def _interpreter_eval_hit(seg: list[str]) -> bool:
@@ -1372,12 +1522,17 @@ def _extract_raw(command: str) -> tuple[list[str], bool]:
             ):
                 targets.append(m.group(1))
             for m in re.finditer(
-                r"""\b(?:write_text|write_bytes|touch)\(\s*['"]([^'"]+)['"]""",
+                r"""(?<![.\w])(?:write_text|write_bytes|touch)\(\s*['"]([^'"]+)['"]""",
                 original_command,
             ):
                 targets.append(m.group(1))
             for m in re.finditer(
-                r"""\b(?:copy|copyfile|copy2|move|rename|replace)\s*\([^,]+,\s*['"]([^'"]+)['"]""",
+                r"""\b(?:copy|copyfile|copy2|move)\s*\([^,]+,\s*['"]([^'"]+)['"]""",
+                original_command,
+            ):
+                targets.append(m.group(1))
+            for m in re.finditer(
+                r"""\bos\.(?:rename|replace)\s*\([^,]+,\s*['"]([^'"]+)['"]""",
                 original_command,
             ):
                 targets.append(m.group(1))
@@ -1396,6 +1551,11 @@ def _extract_raw(command: str) -> tuple[list[str], bool]:
     # gate has to be applied to the branch itself, not only to `-c`.
     if _inline_is_eval and not _prints_only and not _inline_readonly(original_command):
         before_inline = len(targets)
+        inline_var_targets, inline_var_unresolved = _inline_var_write_targets(
+            original_command)
+        for t in inline_var_targets:
+            if t and t not in targets:
+                targets.append(t)
         inline_scan = _mask_inline_import_literals(original_command)
         for m in re.finditer(r"""['"]([^'"]+\.[A-Za-z0-9]+)['"]""", inline_scan):
             token = m.group(1)
@@ -1426,7 +1586,8 @@ def _extract_raw(command: str) -> tuple[list[str], bool]:
         inline_targets = targets[before_inline:]
         resolved_complete = any(
             re.search(r"\.[A-Za-z0-9]+$", t) for t in inline_targets)
-        if not resolved_complete and _INLINE_WRITE_RE.search(original_command):
+        if ((not resolved_complete or inline_var_unresolved)
+                and _INLINE_WRITE_RE.search(original_command)):
             opaque_inline_write = True
     # Drop unexpanded shell variable targets (e.g. $spool_file, ${OUT_DIR}/x)
     kept = [t for t in targets if t and "$" not in t]

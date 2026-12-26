@@ -838,6 +838,11 @@ def _lexically_free(key: str) -> bool:
         return True
     if key in INFRA_FILES_KEY:
         return True
+    if key in (".metodoloji", "_metodoloji"):
+        # The state directory itself is the parent of the free `.metodoloji/`
+        # prefix: gating the directory target (e.g. `git restore --staged
+        # .metodoloji`) while every file inside is free was an accidental deny.
+        return True
     if key.startswith("explore_") and "/" not in key:
         # Root-level exploration files only: without the slash guard an
         # `explore_*` DIRECTORY releases its whole subtree
@@ -875,7 +880,8 @@ def is_free(path: str) -> bool:
     if not p:
         return True
     key = p.lower() if _FREE_ZONE_FOLD else p
-    if not _lexically_free(key):
+    folded = re.sub(r"\[([^\[\]])\]", r"\1", key)
+    if not (_lexically_free(key) or _lexically_free(folded)):
         return False
     # E-036 symlink closure: only a target that is itself free keeps the
     # free verdict. Only the RELEASE direction pays the resolution (two
