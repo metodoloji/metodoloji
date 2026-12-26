@@ -27,6 +27,7 @@ session-level and intentionally unscoped.
 import argparse
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -175,7 +176,6 @@ def _remedy_command(manifest: Path) -> str:
     was repaired at the default path instead (or not at all). Anchor the
     script's absolute path and the resolved manifest checked.
     """
-    import shlex
     return " ".join([
         "python3", shlex.quote(str(Path(__file__).resolve())), "--write",
         shlex.quote(str(manifest.resolve())),
@@ -241,8 +241,62 @@ def check(manifest: Path) -> int:
     return 1 if problems else 0
 
 
+_USAGE_ACTIONS = ("--write", "--check", "--print-remedy")
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-528).
+
+    argparse printed a bare `usage: sync-hooks-json.py` block plus required,
+    mutual-exclusion, ignored-argument or unrecognized-argument errors with no
+    script path and no manifest, so a caller in another cwd rebuilt the
+    invocation. Keep the first supplied action (falling back to the read-only
+    `--check`), resolve the supplied or default manifest, drop later actions,
+    explicit action values and unknown/extra arguments, anchor at this script's
+    absolute path and omit the bare usage block.
+    """
+    action = ""
+    manifest: str | None = None
+    for token in raw_argv:
+        if token in _USAGE_ACTIONS:
+            if not action:
+                action = token
+            continue
+        if token.startswith("--") and "=" in token:
+            name = token.split("=", 1)[0]
+            if name in _USAGE_ACTIONS and not action:
+                action = name
+            continue
+        if token.startswith("-") and token != "-":
+            continue
+        if manifest is None and token.strip():
+            manifest = token
+    action = action or "--check"
+    target = (Path(manifest).resolve() if manifest is not None
+              else _DEFAULT_MANIFEST.resolve())
+    return " ".join([
+        "python3",
+        shlex.quote(str(Path(__file__).resolve())),
+        action,
+        shlex.quote(str(target)),
+    ])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-528)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Regenerate/verify hooks.json dispatch commands")
+    raw_argv = list(sys.argv[1:])
+    _AnchoredParser._raw_argv = raw_argv
+    ap = _AnchoredParser(description="Regenerate/verify hooks.json dispatch commands")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--write", action="store_true", help="rewrite hooks.json from the canonical locator")
     g.add_argument("--check", action="store_true", help="verify hooks.json matches the canonical locator")
@@ -251,7 +305,7 @@ def main() -> int:
                         "the manifest and exit (E-468)")
     ap.add_argument("manifest", nargs="?", type=Path, default=_DEFAULT_MANIFEST,
                     help="path to hooks.json (default: alongside this script's repo)")
-    args = ap.parse_args()
+    args = ap.parse_args(raw_argv)
 
     if not args.manifest.is_file():
         print(f"ERROR: manifest not found: {args.manifest}")
