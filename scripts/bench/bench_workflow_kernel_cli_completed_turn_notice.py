@@ -37,8 +37,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 _BROKEN = False
 
 _AUDIT_CLI_NEW = '''        notice_result = reconcile_result
-        command_text = str(tool_input.get("command") or "")
-        if not notice_result and _WORKFLOW_MUTATION_RE.search(command_text):
+        if not notice_result and mutation_verb:
             cli_payload = _workflow_cli_payload(tool_output)
             if cli_payload.get("ok") is False:
                 # A refused CLI mutation did not advance; keep the human

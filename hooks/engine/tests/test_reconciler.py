@@ -661,3 +661,33 @@ def test_audit_cli_refusal_and_malformed_output_fail_open(tmp_path, monkeypatch)
     assert audit_mod._workflow_cli_completed_result(None) == {}
     assert audit_mod._workflow_cli_completed_result(
         '{"ok": true, "status": "completed", "slug": "x", "completed": []}') == {}
+
+
+# --- workflow CLI mutation detection (E-536) ---------------------------------
+
+def test_audit_mutation_detection_handles_global_options_and_prose():
+    detect = audit_mod._workflow_mutation_verb
+    assert detect("python3 workflow.py complete --slug s --stage one") == "complete"
+    assert detect(
+        "python3 /x/workflow.py --project-root /p complete --slug s --stage one"
+    ) == "complete"
+    assert detect(
+        "python3 /x/workflow.py --project-root=/p adopt --story S-1"
+    ) == "adopt"
+    assert detect(
+        "cd /p && python3 /x/workflow.py --project-root /p block "
+        "--slug s --reason r"
+    ) == "block"
+    assert detect(
+        "python3 '/x/workflow.py' --project-root '/p q' flag "
+        "--slug s --key k --value v"
+    ) == "flag"
+    assert detect('echo "workflow.py complete --slug s"') == ""
+    assert detect("echo workflow.py complete --slug s") == ""
+    assert detect("python3 /x/workflow.py status --slug s") == ""
+    assert detect("") == ""
+    assert audit_mod.is_readonly_call(
+        "terminal",
+        {"command": "python3 /x/workflow.py --project-root /p complete "
+                    "--slug s --stage one"},
+    ) is False
