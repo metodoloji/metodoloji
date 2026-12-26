@@ -578,46 +578,8 @@ def _workflow_offer(root: str) -> str:
     run under either id is not offered a second one.
     """
     try:
-        from hooks.workflow import store
-        from . import state as _state
-        from .config import story_status
-        from .story_quality import _story_units
-    except Exception:
-        return ""
-    try:
-        # Canonical ids: `adopt --story S-013` stores `S-13`, and a legacy run
-        # may still carry the padded spelling. One identity, either spelling.
-        runs = {_state.canonical_record_id(str(s)).lower()
-                for s in store.list_slugs(root)}
-    except Exception:
-        return ""
-    rows: list[tuple[str, str]] = []
-    try:
-        units = _story_units(root)
-        offered: set[str] = set()
-        for path, text, sid, _is_record in units["entries"]:
-            unit_id = units["unit_of"].get(sid.lower(), sid)
-            unit = units["unit_entry"].get(unit_id.lower())
-            # The native story owns the unit's lifecycle when a record mirrors
-            # it: a stale `review` record cannot reopen a `done` story.
-            status = story_status(unit[1]) if unit else story_status(text)
-            if status not in _OFFER_STATUSES:
-                continue
-            unit_key = unit_id.lower()
-            if unit_key in offered:
-                continue
-            # A run under ANY id of the work unit means the unit is already
-            # declared; the mirror must not produce a duplicate offer.
-            unit_keys = {unit_key, sid.lower(), path.stem.lower()}
-            unit_keys |= units["unit_ids"].get(unit_key, set())
-            if any(key in runs for key in unit_keys):
-                continue
-            offered.add(unit_key)
-            rows.append((unit_id, status))
-            # E-213: the scan used to stop one row past the bound, so the tail
-            # could only ever say `(+1 more)` — five in-flight stories with no
-            # run read as three, and the marker named no unit. Count the whole
-            # set (the files are read anyway) and let counted_list state it.
+        from . import reconciler as _reconciler
+        rows = _reconciler.find_unadopted_stories(root, statuses=_OFFER_STATUSES)
     except Exception:
         return ""
     if not rows:
@@ -1010,6 +972,35 @@ def audit(json_in: dict) -> dict:
         record["command_failed"] = failure[0]
 
     warnings = _check_kopru_consumption(tool_name, tool_input, root)
+
+    # Reconcile workflow runs when a story or chain record was written.
+    reconcile_result: dict[str, Any] = {}
+    if failure is None:
+        is_wf_cmd = bool(_WORKFLOW_MUTATION_RE.search(
+            str(tool_input.get("command") or "")))
+        if not is_wf_cmd:
+            try:
+                from . import reconciler as _reconciler
+                record_hit = False
+                if tool_name in ("file_editor", "notebook_editor"):
+                    record_hit = _reconciler.is_record_target(
+                        str(tool_input.get("path") or ""))
+                elif tool_name == "terminal":
+                    cmd = str(tool_input.get("command") or "")
+                    if cmd.strip():
+                        from .bash_targets import extract_bash_targets_ex
+                        targets, _dropped = extract_bash_targets_ex(
+                            cmd, powershell=norm["raw_tool_name"] == "PowerShell")
+                        record_hit = any(
+                            _reconciler.is_record_target(t) for t in targets)
+                if record_hit:
+                    reconcile_result = _reconciler.reconcile(root) or {}
+                    rec_ctx = _reconciler.format_context(reconcile_result)
+                    if rec_ctx:
+                        warnings.append(rec_ctx)
+            except Exception:
+                reconcile_result = {}
+
     if failure:
         # Project-specific proven fix before the generic correction (evidence
         # beats a general hint). Board I/O happens ONLY on a classified
@@ -1065,8 +1056,11 @@ def audit(json_in: dict) -> dict:
     # Announce the advance to the HUMAN, not only to the trail: a run that
     # moves stage by stage in silence is the complaint this answers (E-175).
     # A refused `complete` did not advance, so `failure` keeps it quiet.
-    if failure is None and _WORKFLOW_MUTATION_RE.search(
-            str(tool_input.get("command") or "")):
+    if failure is None and (
+        _WORKFLOW_MUTATION_RE.search(str(tool_input.get("command") or ""))
+        or reconcile_result.get("changed")
+        or reconcile_result.get("refusals")
+    ):
         user_message = _workflow_notice(root, "turn")
         if user_message:
             result["user_message"] = user_message

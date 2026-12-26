@@ -1,0 +1,293 @@
+"""Workflow reconciler — deterministic PostToolUse bridge to the workflow kernel.
+
+Moves routine run lifecycle steps (auto-adopting in-flight stories and
+auto-advancing artifact-verified stages) out of model instructions into a
+fail-open hook module. Every exception yields an empty dict / "" so a broken
+kernel or unreadable tree never wedges a tool call.
+
+Command-evidenced stages (`evidence.kind == "command"`) are deliberately
+excluded from auto-advance: PostToolUse runs inside a 2-second timeout, and
+running gate commands belongs to the explicit kernel CLI or higher-budget
+edges.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import pathlib
+import sys
+from typing import Any
+
+# In-flight story statuses eligible for auto-adoption (shared with audit._workflow_offer).
+OFFER_STATUSES = ("in-progress", "review")
+
+_WORKFLOW_CLI_CACHE: tuple[str, Any] | None = None
+
+
+def _plugin_root() -> pathlib.Path:
+    """Resolve the plugin root from this file's location (never guessed)."""
+    return pathlib.Path(__file__).resolve().parents[3]
+
+
+def _load_workflow_kernel():
+    """Lazily import (engine, evidence, spec, store) from hooks.workflow.
+
+    Returns None when the kernel tree cannot be reached (fail-open).
+    """
+    try:
+        plugin_root = str(_plugin_root())
+        if plugin_root not in sys.path:
+            sys.path.insert(0, plugin_root)
+        from hooks.workflow import engine, evidence, spec, store
+        return engine, evidence, spec, store
+    except Exception:
+        return None
+
+
+def _load_workflow_cli():
+    """Lazily load hooks/scripts/workflow.py to reuse its `_adopt` helper."""
+    global _WORKFLOW_CLI_CACHE
+    try:
+        cli_path = _plugin_root() / "hooks" / "scripts" / "workflow.py"
+        if not cli_path.is_file():
+            return None
+        key = str(cli_path)
+        if _WORKFLOW_CLI_CACHE is not None and _WORKFLOW_CLI_CACHE[0] == key:
+            return _WORKFLOW_CLI_CACHE[1]
+        plugin_root = str(_plugin_root())
+        if plugin_root not in sys.path:
+            sys.path.insert(0, plugin_root)
+        mod_spec = importlib.util.spec_from_file_location("_reconciler_workflow_cli", cli_path)
+        if mod_spec is None or mod_spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(mod_spec)
+        mod_spec.loader.exec_module(module)
+        _WORKFLOW_CLI_CACHE = (key, module)
+        return module
+    except Exception:
+        return None
+
+
+def is_record_target(path: str) -> bool:
+    """True when `path` names a story record or a chain record (E/IR/SP/S/QR/PR)."""
+    if not path:
+        return False
+    normed = str(path).replace("\\", "/")
+    base = normed.rsplit("/", 1)[-1]
+    if not base or base.startswith("_") or not base.lower().endswith(".md"):
+        return False
+    try:
+        from . import state as _state
+        from .story_records import _is_story_file
+        if _is_story_file(normed):
+            return True
+        stem = base[:-3]
+        return bool(_state.record_id_of_stem(stem))
+    except Exception:
+        return False
+
+
+def find_unadopted_stories(
+    project_root: str,
+    *,
+    statuses: tuple[str, ...] = OFFER_STATUSES,
+) -> list[tuple[str, str]]:
+    """Return `[(unit_id, status), ...]` for in-flight stories with no workflow run.
+
+    Shares the work-unit resolution contract (`story_quality._story_units`) with
+    `audit._workflow_offer` and `workflow.py::_adopt`: a methodology record and
+    the native story it mirrors are one unit, and a run under either id covers
+    both. Fail-open: any import or IO error yields [].
+    """
+    kernel = _load_workflow_kernel()
+    if kernel is None:
+        return []
+    _engine, _evidence, _spec, store = kernel
+    try:
+        from . import state as _state
+        from .config import story_status
+        from .story_quality import _story_units
+    except Exception:
+        return []
+    root = str(project_root)
+    try:
+        runs = {
+            _state.canonical_record_id(str(s)).lower()
+            for s in store.list_slugs(root)
+        }
+    except Exception:
+        return []
+    rows: list[tuple[str, str]] = []
+    try:
+        units = _story_units(root)
+        seen: set[str] = set()
+        for path, text, sid, _is_record in units["entries"]:
+            unit_id = units["unit_of"].get(sid.lower(), sid)
+            unit = units["unit_entry"].get(unit_id.lower())
+            status = story_status(unit[1]) if unit else story_status(text)
+            if status not in statuses:
+                continue
+            unit_key = unit_id.lower()
+            if unit_key in seen:
+                continue
+            unit_keys = {unit_key, sid.lower(), path.stem.lower()}
+            unit_keys |= units["unit_ids"].get(unit_key, set())
+            if any(key in runs for key in unit_keys):
+                continue
+            seen.add(unit_key)
+            rows.append((unit_id, status))
+    except Exception:
+        return []
+    return rows
+
+
+def format_context(result: Any) -> str:
+    """Extract the `additionalContext` text from a reconcile() result, or ""."""
+    if not isinstance(result, dict):
+        return ""
+    return str(result.get("additionalContext") or "")
+
+
+def _build_context(
+    adopted: list[dict],
+    advanced: list[dict],
+    refusals: list[dict],
+) -> str:
+    parts: list[str] = []
+    if adopted:
+        names = ", ".join(
+            f"{a['slug']} (tier {a['tier']})" if a.get("tier") is not None else str(a["slug"])
+            for a in adopted
+        )
+        parts.append(f"Workflow auto-adopted: {names}.")
+    if advanced:
+        items = ", ".join(
+            f"{a['slug']}: {a['stage']} -> {a['next'] or a['status']}"
+            for a in advanced
+        )
+        parts.append(f"Workflow auto-advanced: {items}.")
+    for ref in refusals:
+        who = ref.get("slug") or ref.get("story") or "?"
+        stage = ref.get("stage") or "?"
+        err = ref.get("error") or "refused"
+        parts.append(f"Workflow refusal ({who} @ {stage}): {err}")
+    return " ".join(parts)
+
+
+def reconcile(project_root: str) -> dict:
+    """Reconcile workflow runs against story and artifact records on disk.
+
+    (a) Auto-adopt in-flight stories without a run (when `workflow.auto_adopt`
+        is `soft` or `hard`).
+    (b) Auto-advance active runs whose current stage declares
+        `evidence.kind == "artifact"` and whose predicate is satisfied (when
+        `workflow.auto_advance` is `soft` or `hard`). Stages with `command`
+        (or `note`/missing) evidence are skipped.
+
+    Fail-open: returns `{}` on any top-level error or when nothing happened.
+    """
+    try:
+        from .config import hook_gate_mode
+        adopt_mode = hook_gate_mode("workflow.auto_adopt")
+        advance_mode = hook_gate_mode("workflow.auto_advance")
+        if adopt_mode == "off" and advance_mode == "off":
+            return {}
+
+        kernel = _load_workflow_kernel()
+        if kernel is None:
+            return {}
+        engine, evidence_mod, spec_mod, store = kernel
+
+        root = str(project_root)
+        adopted: list[dict] = []
+        advanced: list[dict] = []
+        refusals: list[dict] = []
+
+        # (a) Auto-adopt in-flight stories that have no run yet.
+        if adopt_mode in ("soft", "hard"):
+            unadopted = find_unadopted_stories(root, statuses=OFFER_STATUSES)
+            if unadopted:
+                wf_cli = _load_workflow_cli()
+                if wf_cli is not None:
+                    for sid, _status in unadopted:
+                        try:
+                            res = wf_cli._adopt(root, sid)
+                        except Exception as exc:
+                            refusals.append({
+                                "story": sid,
+                                "stage": "adopt",
+                                "error": f"{type(exc).__name__}: {exc}",
+                            })
+                            continue
+                        if isinstance(res, dict) and res.get("ok"):
+                            adopted.append({
+                                "story": res.get("story", sid),
+                                "slug": res.get("slug", sid),
+                                "tier": res.get("tier"),
+                            })
+                        elif isinstance(res, dict):
+                            refusals.append({
+                                "story": sid,
+                                "stage": "adopt",
+                                "error": str(res.get("error") or "adopt refused"),
+                            })
+
+        # (b) Auto-advance active runs whose current stage uses artifact evidence.
+        if advance_mode in ("soft", "hard"):
+            try:
+                slugs = list(store.list_slugs(root))
+            except Exception:
+                slugs = []
+            for slug in slugs:
+                try:
+                    state, run_spec = engine.load(root, slug)
+                    if not state or state.get("status") != "active" or not run_spec:
+                        continue
+                    current = state.get("current")
+                    if not current:
+                        continue
+                    stage = spec_mod.stage_by_id(run_spec, current)
+                    if not stage:
+                        continue
+                    ev = stage.get("evidence") or {}
+                    # Exclude command (PostToolUse timeout 2s) and non-artifact stages.
+                    if ev.get("kind") != "artifact":
+                        continue
+                    found, _detail = evidence_mod.artifact_matches(
+                        root,
+                        str(ev.get("path", "")),
+                        [str(t) for t in (ev.get("contains") or [])],
+                        ev.get("min", 1),
+                        bounded=True,
+                    )
+                    if found is not True:
+                        continue
+                    res = engine.complete(root, slug, current)
+                    if isinstance(res, dict) and res.get("ok"):
+                        advanced.append({
+                            "slug": slug,
+                            "stage": current,
+                            "next": res.get("current"),
+                            "status": res.get("status"),
+                        })
+                    elif isinstance(res, dict):
+                        refusals.append({
+                            "slug": slug,
+                            "stage": current,
+                            "error": str(res.get("error") or "complete refused"),
+                        })
+                except Exception:
+                    continue
+
+        if not (adopted or advanced or refusals):
+            return {}
+
+        return {
+            "adopted": adopted,
+            "advanced": advanced,
+            "refusals": refusals,
+            "additionalContext": _build_context(adopted, advanced, refusals),
+            "changed": bool(adopted or advanced),
+        }
+    except Exception:
+        return {}

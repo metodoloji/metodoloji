@@ -493,13 +493,49 @@ def blackboard_backend() -> str:
     val = _read_hooks_section().get("blackboard_backend", "").strip().lower()
     return val if val in ("json", "sqlite") else "sqlite"
 
+_WORKFLOW_MODES = ("off", "soft", "hard")
+_WORKFLOW_DEFAULTS = {
+    "auto_adopt": "soft",
+    "auto_advance": "soft",
+}
+_VALID_WORKFLOW_KEYS = frozenset(_WORKFLOW_DEFAULTS)
+
+
+def workflow_gate_mode(key: str) -> str:
+    """`[workflow] auto_adopt` / `auto_advance`: off | soft | hard (default soft).
+
+    Read live per-call from config.toml; unknown or absent values fall back to
+    the key's default ('soft').
+    """
+    default = _WORKFLOW_DEFAULTS.get(key, "soft")
+    val = _read_config_section("workflow").get(key, "").strip().lower()
+    return val if val in _WORKFLOW_MODES else default
+
+
+def _validate_workflow_config() -> tuple[bool, str]:
+    """Validate [workflow] section in config.toml."""
+    ok, error = _validate_config_section("workflow", _VALID_WORKFLOW_KEYS)
+    if not ok:
+        return ok, error
+    for key in sorted(_VALID_WORKFLOW_KEYS):
+        raw = _read_config_section("workflow").get(key, "").strip().lower()
+        if raw and raw not in _WORKFLOW_MODES:
+            return False, (f"Invalid [workflow] {key} '{raw}' in "
+                           f"{_HOOKS_CFG}: valid values are "
+                           f"{', '.join(_WORKFLOW_MODES)}")
+    return True, ""
+
+
 def hook_gate_mode(gate_key: str) -> str:
-    """Public per-call accessor for one [hooks] gate mode: 'soft' | 'hard'.
+    """Public per-call accessor for one [hooks] (or [workflow]) gate mode.
 
     Each gate key is read INDEPENDENTLY and live from config.toml —
     an import-time constant would go stale, and one gate's mode must never
-    leak into the other's semantics.
+    leak into the other's semantics. `workflow.<key>` delegates to
+    `workflow_gate_mode(<key>)` (`off` | `soft` | `hard`, default `soft`).
     """
+    if gate_key.startswith("workflow."):
+        return workflow_gate_mode(gate_key.split(".", 1)[1])
     return _hook_gate_value(gate_key)
 
 # Code classification
@@ -644,6 +680,8 @@ _KEY_ACCESS_IN_CONTENT = re.compile(
 _config_valid, _config_error = _validate_hooks_config()
 if _config_valid:
     _config_valid, _config_error = _validate_freshness_config()
+if _config_valid:
+    _config_valid, _config_error = _validate_workflow_config()
 if not _config_valid:
     import sys
     sys.stderr.write(f"metodoloji: config error: {_config_error}\n")

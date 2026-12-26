@@ -87,6 +87,53 @@ def _plan():
     except Exception:
         return None
 
+
+def _workflow():
+    """The workflow kernel (engine, store) — None when unavailable (fail-open)."""
+    try:
+        root_str = str(_PLUGIN_ROOT)
+        if root_str not in sys.path:
+            sys.path.insert(0, root_str)
+        from hooks.workflow import engine as wf_engine  # noqa: PLC0415
+        from hooks.workflow import store as wf_store  # noqa: PLC0415
+        return wf_engine, wf_store
+    except Exception:
+        return None
+
+
+def workflow_next(project_root: pathlib.Path) -> list[dict]:
+    """Open kernel runs with their computed next_stage() answers (read-only)."""
+    kernel = _workflow()
+    if kernel is None:
+        return []
+    wf_engine, wf_store = kernel
+    root_str = str(project_root)
+    runs: list[dict] = []
+    try:
+        slugs = wf_store.list_slugs(root_str)
+    except Exception:
+        return []
+    for slug in slugs:
+        try:
+            state = wf_store.read_state(root_str, slug)
+            if not state or state.get("status") == "completed":
+                continue
+            info = wf_engine.next_stage(root_str, slug)
+            if not info.get("ok"):
+                continue
+            stage = info.get("stage") or {}
+            runs.append({
+                "slug": slug,
+                "status": info.get("status"),
+                "current": info.get("current"),
+                "stage_title": stage.get("title", ""),
+                "after": info.get("after") or {},
+                "stale_evidence": list(info.get("stale_evidence") or []),
+            })
+        except Exception:
+            continue
+    return runs
+
 # Canonical record homes (check-methodology.sh CHECK 2 layout): one place to
 # count what actually exists, instead of the `ls`/`find` hunts the session did.
 RECORD_DIRS = {
@@ -856,10 +903,35 @@ def build(project_root: pathlib.Path) -> dict:
             f"{sv['newer_by']} after it; re-run {sv['rerun']} before trusting "
             f"the {sv['stage']} verdict")
 
-    # Sprint-derived next steps — measured signal, not guesswork: the mailjs
-    # session (2026-09-23) re-derived its whole state from a stale memory
-    # because nothing surfaced "stories done but epic/retro open".
-    if sprint.get("found"):
+    # When open kernel workflow runs exist, derive NEXT from engine.next_stage;
+    # otherwise preserve the existing sprint/record-inventory NEXT calculation.
+    wf_runs = workflow_next(project_root)
+    if wf_runs:
+        for wr in wf_runs:
+            slug = wr["slug"]
+            status = wr.get("status") or "active"
+            current = wr.get("current") or "(none)"
+            after = wr.get("after") or {}
+            if status == "blocked":
+                next_steps.append(
+                    f"workflow '{slug}' is blocked at '{current}' — "
+                    f"resolve the block before resuming")
+            elif after.get("decision") == "advance" and after.get("stage"):
+                next_steps.append(
+                    f"workflow '{slug}' current stage '{current}' — "
+                    f"next stage from kernel: '{after['stage']}'")
+            elif after.get("decision") == "end":
+                next_steps.append(
+                    f"workflow '{slug}' current stage '{current}' — "
+                    f"final stage (kernel ends the run after it)")
+            else:
+                next_steps.append(
+                    f"workflow '{slug}' current stage '{current}' ({status})")
+            if wr.get("stale_evidence"):
+                next_steps.append(
+                    f"workflow '{slug}' has stale evidence on "
+                    f"{', '.join(wr['stale_evidence'])} — re-verify before advancing")
+    elif sprint.get("found"):
         stories = sprint.get("stories") or {}
         in_review = sorted(k for k, s in stories.items() if s == "review")
         in_prog = sorted(k for k, s in stories.items() if s == "in-progress")
@@ -971,6 +1043,7 @@ def build(project_root: pathlib.Path) -> dict:
         "sprint": sprint,
         "mcp": mcp,
         "board": board,
+        "workflow_runs": wf_runs,
         "plan": {"open": plan["open"], "count": plan["count"],
                  "line": plan["line"]},
         "handoffs": handoffs,

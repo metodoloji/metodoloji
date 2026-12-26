@@ -93,6 +93,15 @@ scope_digest = true       # true | false (false = commit-only classification)
 unknown_policy = "warn"   # "warn" | "silent" | "deny"
 max_digest_files = 2000   # bounded: above this the answer is UNKNOWN, not a guess
 
+# Workflow reconciler modes (hooks/engine/modules/reconciler.py).
+#   "off"  → disabled (manual workflow.py CLI only)
+#   "soft" → PostToolUse auto-adopts / auto-advances artifact stages, never blocks
+#   "hard" → same as soft, plus auto_adopt="hard" denies code writes while an
+#            in-progress story has no workflow run
+[workflow]
+auto_adopt = "soft"       # "off" | "soft" | "hard"
+auto_advance = "soft"     # "off" | "soft" | "hard"
+
 # Jev — opt-in advisory semantic review (docs/JEV.md). OFF by default: enabling
 # it sends artifact text to api.typesafe.ai. Once a project lists a surface,
 # that surface's call site is required (an advisory answer, never a gate).

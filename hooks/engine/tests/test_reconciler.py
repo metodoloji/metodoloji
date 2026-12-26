@@ -1,0 +1,431 @@
+"""Tests for workflow reconciler, [workflow] gate modes, audit/guard/orient wiring."""
+
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+_ENGINE = Path(__file__).resolve().parent.parent
+_ROOT = _ENGINE.parents[1]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+from modules import audit as audit_mod  # noqa: E402
+from modules import config as config_mod  # noqa: E402
+from modules import guard as guard_mod  # noqa: E402
+from modules import reconciler  # noqa: E402
+from hooks.workflow import engine as wf_engine  # noqa: E402
+from hooks.workflow import store as wf_store  # noqa: E402
+
+
+def _write_story(root: Path, name: str = "S-001.md", *,
+                 status: str = "in-progress", tier: int = 2) -> Path:
+    stories = root / "docs" / "development" / "stories"
+    stories.mkdir(parents=True, exist_ok=True)
+    path = stories / name
+    path.write_text(
+        f"# Story: {name[:-3]} — demo\n\n"
+        f"- **Status:** {status}\n"
+        f"- **Rigor Tier:** {tier}\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _artifact_spec() -> dict:
+    return {
+        "id": "artifact-demo",
+        "title": "Artifact demo",
+        "start": "draft",
+        "stages": [
+            {
+                "id": "draft",
+                "title": "Draft",
+                "evidence": {
+                    "kind": "artifact",
+                    "path": "docs/development/SP-001.md",
+                    "contains": ["READY"],
+                },
+                "next": [{"to": "verify"}],
+            },
+            {
+                "id": "verify",
+                "title": "Verify",
+                "evidence": {
+                    "kind": "command",
+                    "argv": [sys.executable, "-c", "raise SystemExit(1)"],
+                },
+                "next": [{"to": "done"}],
+            },
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+
+
+def _set_workflow_cfg(tmp_path: Path, monkeypatch, body: str) -> None:
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(body, encoding="utf-8")
+    monkeypatch.setattr(config_mod, "_HOOKS_CFG", cfg)
+
+
+# --- is_record_target ---------------------------------------------------------
+
+def test_is_record_target_classification():
+    for path in (
+        "docs/development/stories/S-001.md",
+        "docs/development/native/1-2-login.md",
+        "docs/experiments/E-001-logger.md",
+        "docs/development/IR-001.md",
+        "docs/development/SP-001.md",
+        "docs/quality/QR-001.md",
+        "docs/development/PR-001.md",
+        r"C:\proj\docs\quality\QR-007.md",
+    ):
+        assert reconciler.is_record_target(path) is True, path
+
+    for path in (
+        "",
+        "src/main.py",
+        "README.md",
+        "docs/development/stories/_template_S.md",
+        "docs/notes.md",
+    ):
+        assert reconciler.is_record_target(path) is False, path
+
+
+# --- config modes -------------------------------------------------------------
+
+def test_workflow_gate_modes_default_and_parse(tmp_path, monkeypatch):
+    _set_workflow_cfg(tmp_path, monkeypatch, "[hooks]\n")
+    assert config_mod.hook_gate_mode("workflow.auto_adopt") == "soft"
+    assert config_mod.hook_gate_mode("workflow.auto_advance") == "soft"
+    assert config_mod.workflow_gate_mode("auto_adopt") == "soft"
+
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "hard"\nauto_advance = "off"\n',
+    )
+    assert config_mod.hook_gate_mode("workflow.auto_adopt") == "hard"
+    assert config_mod.hook_gate_mode("workflow.auto_advance") == "off"
+    ok, err = config_mod._validate_workflow_config()
+    assert ok and err == ""
+
+
+def test_workflow_gate_mode_rejects_invalid_value(tmp_path, monkeypatch):
+    _set_workflow_cfg(tmp_path, monkeypatch, '[workflow]\nauto_adopt = "strict"\n')
+    assert config_mod.hook_gate_mode("workflow.auto_adopt") == "soft"
+    ok, err = config_mod._validate_workflow_config()
+    assert not ok and "[workflow]" in err and "auto_adopt" in err
+
+
+# --- auto-adopt ---------------------------------------------------------------
+
+def test_reconcile_auto_adopt_is_idempotent(tmp_path, monkeypatch):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "soft"\nauto_advance = "soft"\n',
+    )
+    _write_story(tmp_path, "S-001.md", status="in-progress", tier=2)
+
+    first = reconciler.reconcile(str(tmp_path))
+    assert first["changed"] is True
+    assert len(first["adopted"]) == 1
+    assert first["adopted"][0]["slug"] == "S-1"
+    assert first["adopted"][0]["tier"] == 2
+    assert "auto-adopted" in first["additionalContext"]
+    assert wf_store.read_state(str(tmp_path), "S-1")["flags"]["tier"] == "2"
+
+    # Running reconcile again must not duplicate or refuse.
+    second = reconciler.reconcile(str(tmp_path))
+    assert second == {}
+    assert wf_store.list_slugs(str(tmp_path)) == ["S-1"]
+
+
+def test_reconcile_auto_adopt_ignores_done_story_and_off_mode(tmp_path, monkeypatch):
+    _write_story(tmp_path, "S-001.md", status="done")
+    _write_story(tmp_path, "S-002.md", status="in-progress")
+
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "off"\nauto_advance = "off"\n',
+    )
+    assert reconciler.reconcile(str(tmp_path)) == {}
+    assert wf_store.list_slugs(str(tmp_path)) == []
+
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "soft"\nauto_advance = "off"\n',
+    )
+    res = reconciler.reconcile(str(tmp_path))
+    assert [a["slug"] for a in res["adopted"]] == ["S-2"]
+
+
+def test_reconcile_auto_adopt_resolves_mirror_as_one_unit(tmp_path, monkeypatch):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "soft"\nauto_advance = "off"\n',
+    )
+    _write_story(tmp_path, "S-013.md", status="in-progress", tier=3)
+    (tmp_path / "docs/development/stories/S-019.md").write_text(
+        "# Methodology Record: S-019\n\n"
+        "| Field | Value |\n|------|-------|\n"
+        "| Status | review |\n"
+        "| Native Story | docs/development/stories/S-013.md |\n",
+        encoding="utf-8",
+    )
+    res = reconciler.reconcile(str(tmp_path))
+    assert [a["slug"] for a in res["adopted"]] == ["S-13"]
+    assert wf_store.list_slugs(str(tmp_path)) == ["S-13"]
+
+
+# --- auto-advance + command exclusion + refusals ------------------------------
+
+def test_reconcile_auto_advances_artifact_stage_and_skips_command_stage(
+    tmp_path, monkeypatch,
+):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "off"\nauto_advance = "soft"\n',
+    )
+    assert wf_engine.create(str(tmp_path), _artifact_spec(), slug="art")["ok"]
+
+    # Unsatisfied artifact predicate stays quiet.
+    assert reconciler.reconcile(str(tmp_path)) == {}
+    assert wf_store.read_state(str(tmp_path), "art")["current"] == "draft"
+
+    # Satisfy artifact predicate → auto-advances to `verify`.
+    sp = tmp_path / "docs" / "development" / "SP-001.md"
+    sp.parent.mkdir(parents=True, exist_ok=True)
+    sp.write_text("# SP-001\nStatus: READY\n", encoding="utf-8")
+
+    res = reconciler.reconcile(str(tmp_path))
+    assert res["changed"] is True
+    assert res["advanced"] == [
+        {"slug": "art", "stage": "draft", "next": "verify", "status": "active"}
+    ]
+    assert "draft -> verify" in res["additionalContext"]
+
+    # Now at `verify` (`evidence.kind == "command"`): must be skipped.
+    after = reconciler.reconcile(str(tmp_path))
+    assert after == {}
+    assert wf_store.read_state(str(tmp_path), "art")["current"] == "verify"
+
+
+def test_reconcile_surfaces_auto_advance_refusal(tmp_path, monkeypatch):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "off"\nauto_advance = "soft"\n',
+    )
+    assert wf_engine.create(str(tmp_path), _artifact_spec(), slug="art")["ok"]
+    sp = tmp_path / "docs" / "development" / "SP-001.md"
+    sp.parent.mkdir(parents=True, exist_ok=True)
+    sp.write_text("READY\n", encoding="utf-8")
+
+    monkeypatch.setattr(
+        wf_engine, "complete",
+        lambda _root, _slug, _stage: {"ok": False, "error": "stale foundation"},
+    )
+    res = reconciler.reconcile(str(tmp_path))
+    assert res["changed"] is False
+    assert res["refusals"] == [
+        {"slug": "art", "stage": "draft", "error": "stale foundation"}
+    ]
+    assert "Workflow refusal (art @ draft): stale foundation" in res["additionalContext"]
+
+
+# --- fail-open ----------------------------------------------------------------
+
+def test_reconcile_fail_open_on_kernel_and_config_errors(tmp_path, monkeypatch):
+    monkeypatch.setattr(reconciler, "_load_workflow_kernel", lambda: None)
+    assert reconciler.reconcile(str(tmp_path)) == {}
+    assert reconciler.format_context({}) == ""
+    assert reconciler.format_context(None) == ""
+
+    def _boom(_key):
+        raise RuntimeError("config exploded")
+
+    monkeypatch.setattr(config_mod, "hook_gate_mode", _boom)
+    assert reconciler.reconcile(str(tmp_path)) == {}
+
+
+def test_reconcile_captures_adopt_exception(tmp_path, monkeypatch):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "soft"\nauto_advance = "off"\n',
+    )
+    _write_story(tmp_path, "S-001.md", status="in-progress")
+
+    class _BrokenCli:
+        @staticmethod
+        def _adopt(_root, _story):
+            raise RuntimeError("disk locked")
+
+    monkeypatch.setattr(reconciler, "_load_workflow_cli", lambda: _BrokenCli())
+    res = reconciler.reconcile(str(tmp_path))
+    assert res["changed"] is False
+    assert len(res["refusals"]) == 1
+    assert "disk locked" in res["additionalContext"]
+
+
+# --- audit.py PostToolUse integration -----------------------------------------
+
+def test_audit_triggers_reconciler_on_story_record_and_emits_user_message(
+    tmp_path, monkeypatch,
+):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "soft"\nauto_advance = "soft"\n',
+    )
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    story = _write_story(tmp_path, "S-005.md", status="in-progress", tier=1)
+
+    res = audit_mod.audit({
+        "tool_name": "file_editor",
+        "tool_input": {
+            "path": str(story),
+            "content": story.read_text(encoding="utf-8"),
+        },
+        "tool_output": None,
+    })
+    assert res["decision"] == "allow"
+    warnings = res.get("methodology_warnings") or []
+    assert any("Workflow auto-adopted: S-5" in w for w in warnings), res
+    assert "S-5" in res.get("user_message", ""), res
+    assert wf_store.list_slugs(str(tmp_path)) == ["S-5"]
+
+
+def test_audit_emits_envelope_with_additional_context_and_system_message(tmp_path):
+    story = _write_story(tmp_path, "S-009.md", status="in-progress", tier=1)
+    payload = {
+        "cwd": str(tmp_path),
+        "tool_name": "Write",
+        "tool_input": {
+            "file_path": str(story),
+            "content": story.read_text(encoding="utf-8"),
+        },
+        "tool_response": {},
+    }
+    proc = subprocess.run(
+        [sys.executable, str(_ROOT / "hooks" / "engine" / "main.py"), "audit"],
+        input=json.dumps(payload), capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout)
+    assert "auto-adopted" in out["hookSpecificOutput"].get("additionalContext", ""), out
+    assert "S-9" in out.get("systemMessage", ""), out
+
+
+def test_audit_does_not_reconcile_on_non_record_write(tmp_path, monkeypatch):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "soft"\nauto_advance = "soft"\n',
+    )
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    called = []
+    monkeypatch.setattr(reconciler, "reconcile", lambda r: called.append(r) or {})
+
+    audit_mod.audit({
+        "tool_name": "file_editor",
+        "tool_input": {"path": "src/app.py", "content": "x = 1"},
+        "tool_output": None,
+    })
+    assert called == []
+
+
+# --- guard.py PreToolUse hard-mode check --------------------------------------
+
+def test_guard_hard_auto_adopt_denies_code_write_without_run(tmp_path, monkeypatch):
+    _write_story(tmp_path, "S-007.md", status="in-progress", tier=2)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+
+    # Default soft mode: workflow check does not fire.
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[hooks]\ncode_guard = "soft"\n[workflow]\nauto_adopt = "soft"\n',
+    )
+    soft_res = guard_mod.guard({
+        "tool_name": "file_editor",
+        "tool_input": {"path": str(tmp_path / "src/app.py"), "content": "x = 1"},
+    })
+    assert soft_res["decision"] == "allow"
+
+    # Hard mode: code write denied while S-7 is in-progress with no run.
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[hooks]\ncode_guard = "soft"\n[workflow]\nauto_adopt = "hard"\n',
+    )
+    hard_res = guard_mod.guard({
+        "tool_name": "file_editor",
+        "tool_input": {"path": str(tmp_path / "src/app.py"), "content": "x = 1"},
+    })
+    assert hard_res["decision"] == "deny"
+    assert "S-7" in hard_res["reason"]
+    assert "adopt --story S-7" in hard_res["reason"]
+
+    # Once adopted, the workflow check passes.
+    reconciler.reconcile(str(tmp_path))
+    after_res = guard_mod.guard({
+        "tool_name": "file_editor",
+        "tool_input": {"path": str(tmp_path / "src/app.py"), "content": "x = 1"},
+    })
+    assert after_res["decision"] == "allow"
+
+
+def test_guard_hard_auto_adopt_allows_when_only_review_story_unadopted(
+    tmp_path, monkeypatch,
+):
+    _write_story(tmp_path, "S-008.md", status="review", tier=2)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[hooks]\ncode_guard = "soft"\n[workflow]\nauto_adopt = "hard"\n',
+    )
+    res = guard_mod.guard({
+        "tool_name": "file_editor",
+        "tool_input": {"path": str(tmp_path / "src/app.py"), "content": "x = 1"},
+    })
+    assert res["decision"] == "allow"
+
+
+# --- orient.py NEXT calculation -----------------------------------------------
+
+def _load_orient():
+    path = _ROOT / "hooks" / "scripts" / "orient.py"
+    spec = importlib.util.spec_from_file_location("test_reconciler_orient", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["test_reconciler_orient"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_orient_next_reads_engine_next_stage_when_run_is_open(tmp_path):
+    orient = _load_orient()
+    native = tmp_path / "docs" / "development" / "native"
+    native.mkdir(parents=True)
+    (native / "sprint-status.yaml").write_text(
+        "development_status:\n  1-1-demo: in-progress\n",
+        encoding="utf-8",
+    )
+
+    # Without an open kernel run, sprint-derived NEXT is preserved.
+    before = orient.build(tmp_path)
+    assert before["workflow_runs"] == []
+    assert any("story 1-1-demo is in-progress" in s for s in before["next_steps"])
+
+    # With an open kernel run, NEXT comes from engine.next_stage.
+    assert wf_engine.create(str(tmp_path), _artifact_spec(), slug="art")["ok"]
+    after = orient.build(tmp_path)
+    assert len(after["workflow_runs"]) == 1
+    assert after["workflow_runs"][0]["current"] == "draft"
+    assert any(
+        "workflow 'art' current stage 'draft'" in s and "'verify'" in s
+        for s in after["next_steps"]
+    ), after["next_steps"]
+    assert not any("story 1-1-demo is in-progress" in s for s in after["next_steps"])

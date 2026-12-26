@@ -1403,6 +1403,33 @@ def guard(json_in: dict) -> dict:
         if not is_code_target(rel):
             continue
 
+        # Optional PreToolUse workflow check (`[workflow] auto_adopt = "hard"`):
+        # deny code writes while an in-progress story has no workflow run.
+        if hook_gate_mode("workflow.auto_adopt") == "hard":
+            unadopted: list[tuple[str, str]] = []
+            try:
+                from . import reconciler as _reconciler
+                unadopted = _reconciler.find_unadopted_stories(
+                    root, statuses=("in-progress",))
+            except Exception:
+                unadopted = []
+            if unadopted:
+                from .utils import plugin_project_cmd
+                shown = counted_list(
+                    [f"{sid} ({st})" for sid, st in unadopted],
+                    2, noun="story")
+                remedy = plugin_project_cmd(
+                    "hooks/scripts/workflow.py", root,
+                    "adopt", "--story", unadopted[0][0])
+                return {
+                    "decision": "deny",
+                    "reason": (
+                        f"No declared workflow run for {shown} "
+                        f"([workflow] auto_adopt = hard). Open the run before "
+                        f"writing code: `{remedy}`"
+                    ),
+                }
+
         # E-065 — plan-first check: a declared Implementation Plan (GRP) on a
         # VERIFIED record is the operation's working set. Set membership after
         # one parse (O(1) per target) — the multi-file operation path that
