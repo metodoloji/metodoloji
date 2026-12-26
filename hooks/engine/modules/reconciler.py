@@ -13,8 +13,12 @@ edges.
 
 from __future__ import annotations
 
+import fnmatch
 import importlib.util
+import os
 import pathlib
+import posixpath
+import re
 import sys
 from typing import Any
 
@@ -83,6 +87,188 @@ def is_record_target(path: str) -> bool:
             return True
         stem = base[:-3]
         return bool(_state.record_id_of_stem(stem))
+    except Exception:
+        return False
+
+
+_DRIVE_PREFIX_RE = re.compile(r"^[a-zA-Z]:/")
+
+
+def _clean_path_text(value: Any) -> str:
+    return str(value or "").strip().strip("\"'")
+
+
+def _normalize_artifact_pattern(pattern: Any) -> str:
+    """Root-contained, slash-normalized artifact pattern, or "" when unsafe."""
+    raw = _clean_path_text(pattern).replace("\\", "/")
+    if not raw or raw.startswith("/") or _DRIVE_PREFIX_RE.match(raw):
+        return ""
+    norm = posixpath.normpath(raw)
+    if norm in ("", ".", "..") or norm.startswith("../"):
+        return ""
+    return norm
+
+
+def _rel_inside(root: str, full: str) -> str:
+    """`full` relative to `root` (forward slashes), or "" when outside."""
+    try:
+        root_abs = os.path.abspath(root).rstrip(os.sep) or os.sep
+        full_abs = os.path.abspath(full)
+        if full_abs == root_abs:
+            return ""
+        prefix = root_abs if root_abs.endswith(os.sep) else root_abs + os.sep
+        if full_abs.startswith(prefix):
+            return full_abs[len(prefix):].replace(os.sep, "/")
+    except Exception:
+        pass
+    return ""
+
+
+def _target_rel_candidates(
+    project_root: str, target: Any, *, cwd: str | None = None
+) -> list[str]:
+    """Project-relative spellings a written target may have (root and cwd)."""
+    raw = _clean_path_text(target)
+    if not raw:
+        return []
+    out: list[str] = []
+
+    def add(rel: str) -> None:
+        rel = str(rel or "").replace("\\", "/")
+        while rel.startswith("./"):
+            rel = rel[2:]
+        rel = posixpath.normpath(rel)
+        if not rel or rel in (".", "..") or rel.startswith("../"):
+            return
+        if rel.startswith("/") or _DRIVE_PREFIX_RE.match(rel):
+            return
+        if rel not in out:
+            out.append(rel)
+
+    raw_posix = raw.replace("\\", "/")
+    if not raw_posix.startswith("/") and not _DRIVE_PREFIX_RE.match(raw_posix):
+        add(raw_posix)
+
+    bases = [str(project_root)]
+    if cwd:
+        bases.append(str(cwd))
+    root_variants = [os.path.abspath(str(project_root)),
+                     os.path.realpath(str(project_root))]
+    for base in bases:
+        is_abs = os.path.isabs(raw) or bool(_DRIVE_PREFIX_RE.match(raw_posix))
+        full = raw if is_abs else os.path.join(base, raw)
+        for root_variant in root_variants:
+            rel = _rel_inside(root_variant, full)
+            if rel:
+                add(rel)
+            try:
+                rel_real = _rel_inside(root_variant, os.path.realpath(full))
+            except Exception:
+                rel_real = ""
+            if rel_real:
+                add(rel_real)
+    return out
+
+
+def _glob_match(path: str, pattern: str) -> bool:
+    """Segment-aware glob match: `*` stays in a segment, `**` spans segments."""
+    path_parts = [part for part in path.split("/") if part]
+    pattern_parts = [part for part in pattern.split("/") if part]
+    memo: dict[tuple[int, int], bool] = {}
+
+    def match(pi: int, gi: int) -> bool:
+        key = (pi, gi)
+        if key in memo:
+            return memo[key]
+        if gi == len(pattern_parts):
+            result = pi == len(path_parts)
+        elif pattern_parts[gi] == "**":
+            result = match(pi, gi + 1) or (
+                pi < len(path_parts) and match(pi + 1, gi)
+            )
+        elif pi >= len(path_parts):
+            result = False
+        else:
+            result = (
+                fnmatch.fnmatchcase(path_parts[pi], pattern_parts[gi])
+                and match(pi + 1, gi + 1)
+            )
+        memo[key] = result
+        return result
+
+    return match(0, 0)
+
+
+def active_artifact_patterns(project_root: str) -> list[str]:
+    """Current-stage artifact patterns of active runs (fail-open → [])."""
+    kernel = _load_workflow_kernel()
+    if kernel is None:
+        return []
+    engine, _evidence, spec_mod, store = kernel
+    root = str(project_root)
+    try:
+        slugs = list(store.list_slugs(root))
+    except Exception:
+        return []
+    patterns: list[str] = []
+    for slug in slugs:
+        try:
+            state, run_spec = engine.load(root, slug)
+            if not state or state.get("status") != "active" or not run_spec:
+                continue
+            current = state.get("current")
+            stage = spec_mod.stage_by_id(run_spec, current) if current else None
+            if not stage:
+                continue
+            ev = stage.get("evidence") or {}
+            if ev.get("kind") != "artifact":
+                continue
+            pattern = _normalize_artifact_pattern(ev.get("path"))
+            if pattern and pattern not in patterns:
+                patterns.append(pattern)
+        except Exception:
+            continue
+    return patterns
+
+
+def matches_artifact_target(
+    project_root: str,
+    target_paths: Any,
+    *,
+    cwd: str | None = None,
+) -> bool:
+    """True when any written target matches an active run's artifact pattern."""
+    try:
+        patterns = active_artifact_patterns(project_root)
+        if not patterns:
+            return False
+        targets = [target_paths] if isinstance(target_paths, str) else list(target_paths or [])
+        for target in targets:
+            for rel in _target_rel_candidates(project_root, target, cwd=cwd):
+                for pattern in patterns:
+                    if _glob_match(rel, pattern):
+                        return True
+    except Exception:
+        return False
+    return False
+
+
+def is_reconcile_target(
+    project_root: str,
+    target_paths: Any,
+    *,
+    cwd: str | None = None,
+) -> bool:
+    """True when a written target may reconcile runs (record or active artifact).
+
+    Examines EVERY target in a multi-path write and is fail-open: an invalid
+    argument or a broken kernel never turns a hook call into an exception.
+    """
+    try:
+        targets = [target_paths] if isinstance(target_paths, str) else list(target_paths or [])
+        if any(is_record_target(str(target)) for target in targets):
+            return True
+        return matches_artifact_target(project_root, targets, cwd=cwd)
     except Exception:
         return False
 

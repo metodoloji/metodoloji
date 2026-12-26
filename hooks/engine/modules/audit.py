@@ -41,7 +41,7 @@ _AUDIT_COMMIT_RE = re.compile(r"\bgit\b.*\bcommit\b")
 # the fast exit would swallow the one turn the human channel exists to show
 # (E-175). The verb must follow the script as a shell token, not sit in prose.
 _AUDIT_WORKFLOW_RE = re.compile(
-    r"workflow\.py\s+(?:complete|block|resume|flag|create)\b")
+    r"workflow\.py\s+(?:complete|block|resume|flag|create|adopt)\b")
 _AUDIT_DEPLOY_RE = re.compile(
     r"(?i)(?:"
     r"\bterraform\s+(?:apply|destroy|plan)\b|"
@@ -69,7 +69,7 @@ _WRITE_EDITOR_COMMANDS = frozenset({
 # incremental edits never reached the trail (2026-10-03, E-064).
 _WRITE_PAYLOAD_KEYS = (
     "content", "new_str", "new_string", "old_str", "old_string",
-    "insert_line", "edits", "diff", "patch",
+    "insert_line", "edits", "diff", "patch", "patchText", "replacement",
 )
 
 
@@ -617,7 +617,7 @@ def _scope_debt_is_paid(root: str) -> bool:
 # A kernel mutation is the only turn worth announcing: reads (`status`, `next`,
 # `list`, `history`) and enquiries must not spam the human channel (E-175).
 _WORKFLOW_MUTATION_RE = re.compile(
-    r"workflow\.py\s+(?:complete|block|resume|flag|create)\b")
+    r"workflow\.py\s+(?:complete|block|resume|flag|create|adopt)\b")
 
 
 def session_start(json_in: dict) -> dict:
@@ -973,7 +973,8 @@ def audit(json_in: dict) -> dict:
 
     warnings = _check_kopru_consumption(tool_name, tool_input, root)
 
-    # Reconcile workflow runs when a story or chain record was written.
+    # Reconcile workflow runs when a story/chain record OR an active run's
+    # current artifact was written. Inspect every path in multi-path writes.
     reconcile_result: dict[str, Any] = {}
     if failure is None:
         is_wf_cmd = bool(_WORKFLOW_MUTATION_RE.search(
@@ -981,19 +982,29 @@ def audit(json_in: dict) -> dict:
         if not is_wf_cmd:
             try:
                 from . import reconciler as _reconciler
-                record_hit = False
+                reconcile_targets: list[str] = []
                 if tool_name in ("file_editor", "notebook_editor"):
-                    record_hit = _reconciler.is_record_target(
-                        str(tool_input.get("path") or ""))
+                    raw_paths = tool_input.get("paths")
+                    if isinstance(raw_paths, list):
+                        reconcile_targets.extend(
+                            str(p) for p in raw_paths
+                            if str(p or "").strip())
+                    path = str(tool_input.get("path") or "").strip()
+                    if path:
+                        reconcile_targets.append(path)
                 elif tool_name == "terminal":
                     cmd = str(tool_input.get("command") or "")
                     if cmd.strip():
                         from .bash_targets import extract_bash_targets_ex
                         targets, _dropped = extract_bash_targets_ex(
                             cmd, powershell=norm["raw_tool_name"] == "PowerShell")
-                        record_hit = any(
-                            _reconciler.is_record_target(t) for t in targets)
-                if record_hit:
+                        reconcile_targets.extend(targets)
+                raw_cwd = json_in.get("cwd")
+                payload_cwd = (raw_cwd.strip()
+                               if isinstance(raw_cwd, str) and raw_cwd.strip()
+                               else None)
+                if reconcile_targets and _reconciler.is_reconcile_target(
+                        root, reconcile_targets, cwd=payload_cwd):
                     reconcile_result = _reconciler.reconcile(root) or {}
                     rec_ctx = _reconciler.format_context(reconcile_result)
                     if rec_ctx:

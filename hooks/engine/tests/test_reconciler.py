@@ -96,6 +96,63 @@ def test_is_record_target_classification():
         assert reconciler.is_record_target(path) is False, path
 
 
+def test_is_reconcile_target_matches_active_artifacts_and_records(tmp_path):
+    glob_spec = {
+        "id": "glob-demo",
+        "title": "Glob demo",
+        "start": "draft",
+        "stages": [
+            {
+                "id": "draft",
+                "title": "Draft",
+                "evidence": {
+                    "kind": "artifact",
+                    "path": "docs/**/*.md",
+                    "contains": ["ISSUE-"],
+                },
+                "next": [{"to": "done"}],
+            },
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert wf_engine.create(str(tmp_path), glob_spec, slug="glob")["ok"]
+    exe_spec = _artifact_spec()
+    exe_spec["stages"][0]["evidence"]["contains"] = ["RAW"]
+    exe_spec["stages"][0]["evidence"]["path"] = "raw/out.txt"
+    exe_spec["id"] = "raw-demo"
+    assert wf_engine.create(str(tmp_path), exe_spec, slug="raw")["ok"]
+
+    assert reconciler.is_reconcile_target(
+        str(tmp_path), ["src/app.py", "docs/out/fix.md"]) is True
+    assert reconciler.is_reconcile_target(
+        str(tmp_path), ["out/fix.md"], cwd=str(tmp_path / "docs")) is True
+    assert reconciler.is_reconcile_target(
+        str(tmp_path), ["/outside/raw/out.txt"]) is False
+    assert reconciler.is_reconcile_target(
+        str(tmp_path), ["src/app.py"]) is False
+    assert reconciler.is_reconcile_target(
+        str(tmp_path), ["docs/development/stories/S-001.md"]) is True
+
+    # Blocked runs no longer contribute artifact targets.
+    assert wf_engine.block(str(tmp_path), "glob", "hold")["ok"]
+    assert reconciler.is_reconcile_target(
+        str(tmp_path), ["docs/out/fix.md"]) is False
+    assert reconciler.is_reconcile_target(str(tmp_path), None) is False
+
+
+def test_audit_patch_payloads_and_adopt_are_mutations():
+    assert audit_mod.is_readonly_call(
+        "file_editor", {"patchText": "*** Begin Patch\n*** End Patch\n"}) is False
+    assert audit_mod.is_readonly_call(
+        "file_editor", {"replacement": "- ISSUE-001"}) is False
+    assert audit_mod._AUDIT_WORKFLOW_RE.search(
+        "python3 workflow.py adopt --story S-1") is not None
+    assert audit_mod._WORKFLOW_MUTATION_RE.search(
+        "python3 workflow.py adopt --story S-1") is not None
+    assert audit_mod._WORKFLOW_MUTATION_RE.search(
+        "python3 workflow.py status --slug S-1") is None
+
+
 # --- config modes -------------------------------------------------------------
 
 def test_workflow_gate_modes_default_and_parse(tmp_path, monkeypatch):
