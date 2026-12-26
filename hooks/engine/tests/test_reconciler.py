@@ -691,3 +691,50 @@ def test_audit_mutation_detection_handles_global_options_and_prose():
         {"command": "python3 /x/workflow.py --project-root /p complete "
                     "--slug s --stage one"},
     ) is False
+
+
+# --- CLI mutation cascade (E-538) --------------------------------------------
+
+def test_audit_successful_cli_complete_cascades_remaining_artifact_stages(
+    tmp_path, monkeypatch
+):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "off"\nauto_advance = "soft"\n',
+    )
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.delenv("OPENHANDS_PROJECT_DIR", raising=False)
+    spec = {
+        "id": "cli-cascade",
+        "title": "CLI cascade",
+        "start": "one",
+        "stages": [
+            {"id": "one", "title": "One",
+             "evidence": {"kind": "artifact", "path": "go.md",
+                          "contains": ["GO"], "min": 1},
+             "next": [{"to": "two"}]},
+            {"id": "two", "title": "Two",
+             "evidence": {"kind": "artifact", "path": "go.md",
+                          "contains": ["GO"], "min": 1},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert wf_engine.create(str(tmp_path), spec, slug="cli")["ok"]
+    (tmp_path / "go.md").write_text("GO\n", encoding="utf-8")
+    out = wf_engine.complete(str(tmp_path), "cli", "one")
+    assert out["ok"] and out["status"] == "active"
+    import json as _json
+    payload = {
+        "cwd": str(tmp_path), "tool_name": "Bash",
+        "tool_input": {"command":
+                       "python3 workflow.py complete --slug cli --stage one"},
+        "tool_response": _json.dumps(out),
+    }
+    res = audit_mod.audit(payload)
+    state = wf_engine.status(str(tmp_path), "cli")
+    assert state.get("status") == "completed", state
+    ctx = "\n".join(res.get("methodology_warnings") or [])
+    assert "cli: two -> completed" in ctx, res
+    assert "workflow 'cli' completed (one -> two -> completed)" in res.get(
+        "user_message", ""), res

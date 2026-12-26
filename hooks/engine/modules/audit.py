@@ -574,20 +574,17 @@ def _workflow_cli_payload(tool_output) -> dict:
         return {}
 
 
-def _workflow_cli_completed_result(tool_output, command: str = "") -> dict:
-    """Reconcile-shaped payload for a manual CLI `complete` that ended a run.
+def _workflow_cli_transition(tool_output, command: str = "") -> dict:
+    """The one transition row a successful CLI mutation printed, or {}.
 
-    `advisory.peek` skips completed runs, so a hand-run `workflow.py complete`
-    that finishes the last open run left the human channel silent the same way
-    a hook cascade did before E-534. The CLI's own JSON result carries the
-    run slug, status and completed stages; turn it into the one transition row
-    `notice.turn_line(result=...)` renders. Fail-open: malformed output -> {}.
+    Returns the slug, the stage the command completed, the current stage the
+    CLI reported next, and the resulting status. Used both for a CLI completion
+    notice (E-535) and to prepend the CLI step to a reconciler cascade that
+    continued from the same run (E-538). Fail-open: malformed output -> {}.
     """
     try:
         data = _workflow_cli_payload(tool_output)
         if not data or not data.get("ok"):
-            return {}
-        if data.get("status") != "completed":
             return {}
         slug = str(data.get("slug") or "").strip()
         completed = data.get("completed")
@@ -599,14 +596,54 @@ def _workflow_cli_completed_result(tool_output, command: str = "") -> dict:
                       str(completed[-1] or "")).strip()
         if not last_stage:
             return {}
-        return {"advanced": [{
+        return {
             "slug": slug,
             "stage": last_stage,
             "next": data.get("current"),
-            "status": "completed",
-        }]}
+            "status": str(data.get("status") or ""),
+        }
     except Exception:
         return {}
+
+
+def _workflow_cli_completed_result(tool_output, command: str = "") -> dict:
+    """Reconcile-shaped payload for a manual CLI `complete` that ended a run.
+
+    `advisory.peek` skips completed runs, so a hand-run `workflow.py complete`
+    that finishes the last open run left the human channel silent the same way
+    a hook cascade did before E-534. The CLI's own JSON result carries the
+    run slug, status and completed stages; turn it into the one transition row
+    `notice.turn_line(result=...)` renders. Fail-open: malformed output -> {}.
+    """
+    row = _workflow_cli_transition(tool_output, command)
+    if not row or row.get("status") != "completed":
+        return {}
+    return {"advanced": [row]}
+
+
+def _merge_cli_notice_result(reconcile_result: dict, cli_row: dict) -> dict:
+    """Combine a reconciler payload with the CLI row that preceded it (E-538).
+
+    When a successful manual `complete` leaves an active run whose remaining
+    artifact stages are already satisfied, the reconciler cascades from the new
+    stage. Prepending the CLI row lets `notice.turn_line` render the whole
+    chain (analyze -> map -> ... -> completed) instead of only the tail.
+    """
+    if not cli_row:
+        return reconcile_result
+    terminal = (cli_row.get("status") == "completed"
+                or cli_row.get("next") is None)
+    if not reconcile_result:
+        return {"advanced": [cli_row]} if terminal else {}
+    advanced = [r for r in (reconcile_result.get("advanced") or [])
+                if isinstance(r, dict)]
+    same_slug = any(r.get("slug") == cli_row.get("slug") for r in advanced)
+    if not same_slug and not terminal:
+        return reconcile_result
+    merged = dict(reconcile_result)
+    merged["advanced"] = ([cli_row, *advanced] if same_slug
+                          else [*advanced, cli_row])
+    return merged
 
 
 def _workflow_notice(root: str, kind: str, result=None) -> str:
@@ -1057,11 +1094,19 @@ def audit(json_in: dict) -> dict:
     # current artifact was written. Inspect every path in multi-path writes.
     reconcile_result: dict[str, Any] = {}
     if failure is None:
-        is_wf_cmd = bool(_workflow_mutation_verb(
-            str(tool_input.get("command") or "")))
-        if not is_wf_cmd:
-            try:
-                from . import reconciler as _reconciler
+        command_text = str(tool_input.get("command") or "")
+        mutation_verb = _workflow_mutation_verb(command_text)
+        cli_payload = (_workflow_cli_payload(tool_output)
+                       if mutation_verb else {})
+        try:
+            from . import reconciler as _reconciler
+            reconcile_due = False
+            if mutation_verb:
+                # A successful CLI mutation writes run state, so the artifact
+                # cascade can continue from its new stage (E-538). A refused
+                # mutation (ok=false) did not advance and must not reconcile.
+                reconcile_due = cli_payload.get("ok") is True
+            else:
                 reconcile_targets: list[str] = []
                 if tool_name in ("file_editor", "notebook_editor"):
                     raw_paths = tool_input.get("paths")
@@ -1073,7 +1118,7 @@ def audit(json_in: dict) -> dict:
                     if path:
                         reconcile_targets.append(path)
                 elif tool_name == "terminal":
-                    cmd = str(tool_input.get("command") or "")
+                    cmd = command_text
                     if cmd.strip():
                         from .bash_targets import extract_bash_targets_ex
                         targets, _dropped = extract_bash_targets_ex(
@@ -1083,14 +1128,16 @@ def audit(json_in: dict) -> dict:
                 payload_cwd = (raw_cwd.strip()
                                if isinstance(raw_cwd, str) and raw_cwd.strip()
                                else None)
-                if reconcile_targets and _reconciler.is_reconcile_target(
-                        root, reconcile_targets, cwd=payload_cwd):
-                    reconcile_result = _reconciler.reconcile(root) or {}
-                    rec_ctx = _reconciler.format_context(reconcile_result)
-                    if rec_ctx:
-                        warnings.append(rec_ctx)
-            except Exception:
-                reconcile_result = {}
+                reconcile_due = bool(
+                    reconcile_targets and _reconciler.is_reconcile_target(
+                        root, reconcile_targets, cwd=payload_cwd))
+            if reconcile_due:
+                reconcile_result = _reconciler.reconcile(root) or {}
+                rec_ctx = _reconciler.format_context(reconcile_result)
+                if rec_ctx:
+                    warnings.append(rec_ctx)
+        except Exception:
+            reconcile_result = {}
 
     if failure:
         # Project-specific proven fix before the generic correction (evidence
@@ -1156,14 +1203,15 @@ def audit(json_in: dict) -> dict:
         or reconcile_result.get("refusals")
     ):
         notice_result = reconcile_result
-        if not notice_result and mutation_verb:
+        if mutation_verb:
             cli_payload = _workflow_cli_payload(tool_output)
             if cli_payload.get("ok") is False:
                 # A refused CLI mutation did not advance; keep the human
                 # channel quiet instead of re-announcing the unchanged run.
                 return result
-            notice_result = _workflow_cli_completed_result(
-                tool_output, command_text)
+            cli_row = _workflow_cli_transition(tool_output, command_text)
+            notice_result = _merge_cli_notice_result(
+                reconcile_result, cli_row)
         user_message = _workflow_notice(root, "turn", notice_result)
         if user_message:
             result["user_message"] = user_message

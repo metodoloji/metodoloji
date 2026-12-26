@@ -37,14 +37,15 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 _BROKEN = False
 
 _AUDIT_CLI_NEW = '''        notice_result = reconcile_result
-        if not notice_result and mutation_verb:
+        if mutation_verb:
             cli_payload = _workflow_cli_payload(tool_output)
             if cli_payload.get("ok") is False:
                 # A refused CLI mutation did not advance; keep the human
                 # channel quiet instead of re-announcing the unchanged run.
                 return result
-            notice_result = _workflow_cli_completed_result(
-                tool_output, command_text)'''
+            cli_row = _workflow_cli_transition(tool_output, command_text)
+            notice_result = _merge_cli_notice_result(
+                reconcile_result, cli_row)'''
 _AUDIT_CLI_OLD = '        notice_result = reconcile_result'
 
 _SEO_TOKENS = ("- ISSUE-001 broken\n"
@@ -220,6 +221,10 @@ def _probe_partial_completion_keeps_advisory(root):
     plugin = _plugin_for(root)
     project = _project(root, "cli partial project")
     _prepare(plugin, project, ())
+    # Only the analyze token exists, so the map stage stays active after the
+    # CLI advance and the advisory line names it (E-538 cascade has nothing
+    # further to satisfy).
+    _write_file(project / "issues.md", "- ISSUE-001 broken\n")
     proc = _workflow(plugin, project, "complete", "--slug", "seo",
                      "--stage", "analyze")
     payload = {

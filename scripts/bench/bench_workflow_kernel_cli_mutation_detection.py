@@ -205,6 +205,9 @@ def _probe_global_root_partial_advisory(root):
     plugin = _plugin_for(root)
     project = _project(root, "global partial project")
     _prepare(plugin, project, ())
+    # Only the analyze token exists, so the map stage stays active after the
+    # CLI advance (E-538 cascade has nothing further to satisfy).
+    _write_file(project / "issues.md", "- ISSUE-001 broken\n")
     proc = _workflow(plugin, project, "complete", "--slug", "seo",
                      "--stage", "analyze")
     cmd = (f"python3 {shlex.quote(str(_script(plugin)))} "
