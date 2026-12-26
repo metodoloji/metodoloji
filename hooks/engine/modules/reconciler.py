@@ -430,38 +430,50 @@ def reconcile(project_root: str) -> dict:
                     if not state or state.get("status") != "active" or not run_spec:
                         continue
                     current = state.get("current")
-                    if not current:
-                        continue
-                    stage = spec_mod.stage_by_id(run_spec, current)
-                    if not stage:
-                        continue
-                    ev = stage.get("evidence") or {}
-                    # Exclude command (PostToolUse timeout 2s) and non-artifact stages.
-                    if ev.get("kind") != "artifact":
-                        continue
-                    found, _detail = evidence_mod.artifact_matches(
-                        root,
-                        str(ev.get("path", "")),
-                        [str(t) for t in (ev.get("contains") or [])],
-                        ev.get("min", 1),
-                        bounded=True,
-                    )
-                    if found is not True:
-                        continue
-                    res = engine.complete(root, slug, current)
-                    if isinstance(res, dict) and res.get("ok"):
-                        advanced.append({
-                            "slug": slug,
-                            "stage": current,
-                            "next": res.get("current"),
-                            "status": res.get("status"),
-                        })
-                    elif isinstance(res, dict):
-                        refusals.append({
-                            "slug": slug,
-                            "stage": current,
-                            "error": str(res.get("error") or "complete refused"),
-                        })
+                    # Cascade through consecutive satisfied artifact stages to a
+                    # fixed point: one write can satisfy several stages' shared
+                    # artifact predicate (e.g. every seo-visibility stage reads
+                    # issues.md), and waiting for another write would leave the
+                    # run parked on an already-satisfied stage. `visited` bounds
+                    # cyclic specs (test -> apply -> test); command and non-artifact
+                    # stages still end the pass.
+                    visited: set[str] = set()
+                    while current and current not in visited:
+                        visited.add(current)
+                        stage = spec_mod.stage_by_id(run_spec, current)
+                        if not stage:
+                            break
+                        ev = stage.get("evidence") or {}
+                        if ev.get("kind") != "artifact":
+                            break
+                        found, _detail = evidence_mod.artifact_matches(
+                            root,
+                            str(ev.get("path", "")),
+                            [str(t) for t in (ev.get("contains") or [])],
+                            ev.get("min", 1),
+                            bounded=True,
+                        )
+                        if found is not True:
+                            break
+                        res = engine.complete(root, slug, current)
+                        if isinstance(res, dict) and res.get("ok"):
+                            advanced.append({
+                                "slug": slug,
+                                "stage": current,
+                                "next": res.get("current"),
+                                "status": res.get("status"),
+                            })
+                            if res.get("status") != "active":
+                                break
+                            current = res.get("current")
+                            continue
+                        if isinstance(res, dict):
+                            refusals.append({
+                                "slug": slug,
+                                "stage": current,
+                                "error": str(res.get("error") or "complete refused"),
+                            })
+                        break
                 except Exception:
                     continue
 

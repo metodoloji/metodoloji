@@ -293,6 +293,106 @@ def test_reconcile_surfaces_auto_advance_refusal(tmp_path, monkeypatch):
     assert "Workflow refusal (art @ draft): stale foundation" in res["additionalContext"]
 
 
+def test_reconcile_cascades_consecutive_satisfied_artifact_stages(tmp_path, monkeypatch):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "off"\nauto_advance = "soft"\n',
+    )
+    spec = {
+        "id": "cascade-demo",
+        "title": "Cascade demo",
+        "start": "one",
+        "stages": [
+            {"id": "one", "title": "One",
+             "evidence": {"kind": "artifact", "path": "issues.md",
+                          "contains": ["ISSUE-"], "min": 1},
+             "next": [{"to": "two"}]},
+            {"id": "two", "title": "Two",
+             "evidence": {"kind": "artifact", "path": "issues.md",
+                          "contains": ["MAP:"], "min": 1},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert wf_engine.create(str(tmp_path), spec, slug="cas")["ok"]
+    (tmp_path / "issues.md").write_text(
+        "- ISSUE-001\nMAP: src/app.py\n", encoding="utf-8")
+    res = reconciler.reconcile(str(tmp_path))
+    assert [r["stage"] for r in res["advanced"]] == ["one", "two"]
+    assert [r["next"] for r in res["advanced"]] == ["two", None]
+    assert "cas: one -> two, cas: two -> completed" in res["additionalContext"]
+    state = wf_store.read_state(str(tmp_path), "cas")
+    assert state["status"] == "completed" and state["current"] is None
+
+
+def test_reconcile_cascade_stops_at_unsatisfied_and_surfaces_refusal(
+    tmp_path, monkeypatch,
+):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "off"\nauto_advance = "soft"\n',
+    )
+    spec = {
+        "id": "refusal-cascade",
+        "title": "Refusal cascade",
+        "start": "one",
+        "stages": [
+            {"id": "one", "title": "One",
+             "evidence": {"kind": "artifact", "path": "issues.md",
+                          "contains": ["ISSUE-"], "min": 1},
+             "next": [{"to": "gate"},
+                      {"to": "side", "when": {"key": "waived", "equals": "true"}}]},
+            {"id": "side", "title": "Side",
+             "evidence": {"kind": "artifact", "path": "side.txt",
+                          "contains": ["OK"], "min": 1},
+             "next": [{"to": "gate"}]},
+            {"id": "gate", "title": "Gate", "requires": ["side"],
+             "evidence": {"kind": "artifact", "path": "issues.md",
+                          "contains": ["MAP:"], "min": 1},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert wf_engine.create(str(tmp_path), spec, slug="ref")["ok"]
+    (tmp_path / "issues.md").write_text(
+        "- ISSUE-001\nMAP: src/app.py\n", encoding="utf-8")
+    res = reconciler.reconcile(str(tmp_path))
+    assert [r["stage"] for r in res["advanced"]] == ["one"]
+    assert len(res["refusals"]) == 1
+    assert res["refusals"][0]["stage"] == "gate"
+    assert "requires" in res["refusals"][0]["error"]
+    assert "Workflow refusal (ref @ gate)" in res["additionalContext"]
+    status = wf_store.read_state(str(tmp_path), "ref")
+    assert status["current"] == "gate" and status["status"] == "active"
+
+
+def test_reconcile_cascade_cycle_visits_each_stage_once(tmp_path, monkeypatch):
+    _set_workflow_cfg(
+        tmp_path, monkeypatch,
+        '[workflow]\nauto_adopt = "off"\nauto_advance = "soft"\n',
+    )
+    spec = {
+        "id": "cycle-demo",
+        "title": "Cycle demo",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A",
+             "evidence": {"kind": "artifact", "path": "issues.md",
+                          "contains": ["ISSUE-"], "min": 1},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B",
+             "evidence": {"kind": "artifact", "path": "issues.md",
+                          "contains": ["ISSUE-"], "min": 1},
+             "next": [{"to": "a"}]},
+        ],
+    }
+    assert wf_engine.create(str(tmp_path), spec, slug="cyc")["ok"]
+    (tmp_path / "issues.md").write_text("- ISSUE-001\n", encoding="utf-8")
+    res = reconciler.reconcile(str(tmp_path))
+    assert [r["stage"] for r in res["advanced"]] == ["a", "b"]
+    assert wf_store.read_state(str(tmp_path), "cyc")["current"] == "a"
+
+
 # --- fail-open ----------------------------------------------------------------
 
 def test_reconcile_fail_open_on_kernel_and_config_errors(tmp_path, monkeypatch):
