@@ -50,3 +50,34 @@ def test_the_line_follows_the_project_language(tmp_path):
         '[core]\ncommunication_language = "Turkish"\n', encoding="utf-8")
     _create_run(tmp_path)
     assert notice.session_line(str(tmp_path)).startswith("Metodoloji zinciri")
+
+
+def test_completed_run_turn_line_uses_reconcile_result(tmp_path):
+    result = {"advanced": [
+        {"slug": "seo", "stage": "analyze", "next": "map", "status": "active"},
+        {"slug": "seo", "stage": "map", "next": None, "status": "completed"},
+    ]}
+    line = notice.turn_line(str(tmp_path), result=result)
+    assert line == "Chain — workflow 'seo' completed (analyze -> map -> completed)"
+    assert "\n" not in line
+
+
+def test_completed_turn_line_is_bounded_and_language_aware(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "config.toml").write_text(
+        '[core]\ncommunication_language = "Turkish"\n', encoding="utf-8")
+    stages = [{"slug": "a-very-long-workflow-slug", "stage": f"stage-{i:02d}",
+               "next": f"stage-{i + 1:02d}" if i < 24 else None,
+               "status": "active" if i < 24 else "completed"}
+              for i in range(25)]
+    line = notice.turn_line(str(tmp_path), result={"advanced": stages})
+    assert line.startswith("Zincir — ")
+    assert len(line) <= notice.MAX_CHARS
+    assert line.endswith("…")
+
+
+def test_completed_turn_line_ignores_malformed_and_active_only_results(tmp_path):
+    for bad in (None, 3, "x", [], {}, {"advanced": "nope"},
+                {"advanced": [{"slug": "s", "stage": "a", "next": "b",
+                               "status": "active"}]}):
+        assert notice.turn_line(str(tmp_path), result=bad) == ""

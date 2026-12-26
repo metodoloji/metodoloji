@@ -544,19 +544,24 @@ def _workflow_peek(root: str) -> str:
         return ""
 
 
-def _workflow_notice(root: str, kind: str) -> str:
+def _workflow_notice(root: str, kind: str, result=None) -> str:
     """One user-facing workflow line ("session" | "turn" | "stop"), or "".
 
     `_workflow_peek` feeds the MODEL; this feeds the HUMAN through the
     harness's `systemMessage`, which is the only channel the person at the
     keyboard reads (E-175). Same lazy kernel import, same fail-open contract.
+    `result` carries the reconciler payload so a mutation that completed the
+    last open run still emits a turn line (E-534).
     """
     try:
         plugin_root = str(pathlib.Path(__file__).resolve().parents[3])
         if plugin_root not in sys.path:
             sys.path.insert(0, plugin_root)
         from hooks.workflow import notice
-        return getattr(notice, f"{kind}_line")(root)
+        fn = getattr(notice, f"{kind}_line")
+        if kind == "turn" and result is not None:
+            return fn(root, result=result)
+        return fn(root)
     except Exception:
         return ""
 
@@ -1081,7 +1086,7 @@ def audit(json_in: dict) -> dict:
         or reconcile_result.get("changed")
         or reconcile_result.get("refusals")
     ):
-        user_message = _workflow_notice(root, "turn")
+        user_message = _workflow_notice(root, "turn", reconcile_result)
         if user_message:
             result["user_message"] = user_message
     return result

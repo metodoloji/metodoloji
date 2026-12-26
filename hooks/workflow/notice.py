@@ -56,8 +56,7 @@ def _language(project_root: str) -> str:
     return "tr" if value.strip().lower().startswith("turk") else "en"
 
 
-def _line(kind: str, project_root: str) -> str:
-    position = advisory.peek(project_root, limit=1)
+def _bounded_line(kind: str, project_root: str, position: str) -> str:
     if not position:
         return ""
     text = _TEMPLATES[kind][_language(project_root)].format(position=position)
@@ -65,14 +64,64 @@ def _line(kind: str, project_root: str) -> str:
     return text if len(text) <= MAX_CHARS else text[: MAX_CHARS - 1].rstrip() + "…"
 
 
+def _line(kind: str, project_root: str) -> str:
+    return _bounded_line(kind, project_root,
+                         advisory.peek(project_root, limit=1))
+
+
+def _reconcile_position(result) -> str:
+    """Position text for a reconcile result that ended every run it advanced.
+
+    `advisory.peek` skips completed runs, so a cascade that finishes the only
+    open run left the turn edge silent (E-534): the model got the advance in
+    `additionalContext` while the human saw nothing. Derive the completed
+    position from the reconcile's own transition rows instead.
+    """
+    if not isinstance(result, dict):
+        return ""
+    advanced = [row for row in (result.get("advanced") or [])
+                if isinstance(row, dict)]
+    finished = [row for row in advanced
+                if row.get("status") == "completed" or row.get("next") is None]
+    if not finished:
+        return ""
+    by_slug: dict[str, list[str]] = {}
+    for row in advanced:
+        slug = str(row.get("slug") or "")
+        stage = row.get("stage")
+        if not slug or not stage:
+            continue
+        chain = by_slug.setdefault(slug, [])
+        if not chain:
+            chain.append(str(stage))
+        nxt = row.get("next")
+        if nxt:
+            chain.append(str(nxt))
+        elif row.get("status") == "completed":
+            chain.append("completed")
+    parts = []
+    for slug, chain in by_slug.items():
+        if chain and chain[-1] != "completed":
+            continue
+        parts.append(f"workflow '{slug}' completed ({' -> '.join(chain)})")
+    return "; ".join(parts)
+
+
 def session_line(project_root: str) -> str:
     """The position at session start — "" when nothing is running."""
     return _line("session", project_root)
 
 
-def turn_line(project_root: str) -> str:
-    """The position after a kernel mutation — "" when nothing is running."""
-    return _line("turn", project_root)
+def turn_line(project_root: str, result=None) -> str:
+    """The position after a kernel mutation — "" when nothing is running.
+
+    `result` (a reconciler payload) lets a mutation that COMPLETED the last
+    open run still produce a turn line; without it the line is advisory-only.
+    """
+    position = advisory.peek(project_root, limit=1)
+    if not position and result is not None:
+        position = _reconcile_position(result)
+    return _bounded_line("turn", project_root, position)
 
 
 def stop_line(project_root: str) -> str:
