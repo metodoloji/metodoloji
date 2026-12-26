@@ -243,6 +243,119 @@ _SCHEMAS = {
     },
 }
 
+_USAGE_VALUE_FLAGS = (
+    "--check", "--status-regex", "--attest-state", "--kind", "--id",
+    "--title", "--field", "--project-root", "--date", "--theory",
+    "--hypothesis", "--metrics", "--design", "--scope", "--lineage",
+    "--raw-samples", "--census", "--control",
+)
+_USAGE_BOOL_FLAGS = ("--force",)
+_USAGE_CHOICE_FLAGS = ("--kind", "--status-regex")
+_USAGE_PATH_FLAGS = ("--check", "--attest-state")
+_USAGE_PLACEHOLDERS = {
+    "--check": "<record-path>",
+    "--status-regex": "<kind>",
+    "--attest-state": "<path-or-dash>",
+    "--kind": "<kind>",
+    "--id": "<ID>",
+    "--title": "<title>",
+    "--field": "<NAME=VALUE>",
+    "--project-root": "<project-root>",
+    "--date": "<YYYY-MM-DD>",
+    "--theory": "<theory>",
+    "--hypothesis": "<hypothesis>",
+    "--metrics": "<metrics>",
+    "--design": "<design>",
+    "--scope": "<scope>",
+    "--lineage": "<lineage-or-none>",
+    "--raw-samples": "<samples.jsonl>",
+    "--census": "<census>",
+    "--control": "<control-command>",
+}
+
+
+def _usage_remedy(raw_argv: list[str]) -> str:
+    """Anchored, runnable completion of a usage refusal (E-526).
+
+    argparse printed a bare `usage: create-record.py` block plus required,
+    invalid-choice, expected-one-argument or unrecognized-argument errors with
+    no script path and no fillable invocation, so a caller in another cwd had
+    to rebuild every flag. Keep supplied flags in order, resolve supplied path
+    values, replace missing, blank or invalid values with quoted placeholders,
+    resolve --project-root (or emit a placeholder), anchor at this script's
+    absolute path and drop the bare usage block.
+    """
+    value_flags = set(_USAGE_VALUE_FLAGS)
+    bool_flags = set(_USAGE_BOOL_FLAGS)
+    choices = {flag: tuple(sorted(_SCHEMAS)) for flag in _USAGE_CHOICE_FLAGS}
+    parts: list[str] = []
+    root_seen = False
+    root_value: str | None = None
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        flag = ""
+        value: str | None = None
+        if token in value_flags:
+            flag = token
+            if (index + 1 < len(raw_argv)
+                    and (not raw_argv[index + 1].startswith("-")
+                         or raw_argv[index + 1] == "-")):
+                value = raw_argv[index + 1]
+                index += 2
+            else:
+                index += 1
+        elif token.startswith("--") and "=" in token:
+            name, candidate = token.split("=", 1)
+            if name in value_flags:
+                flag = name
+                value = candidate
+            elif name in bool_flags:
+                if name not in parts:
+                    parts.append(name)
+            index += 1
+        elif token in bool_flags:
+            if token not in parts:
+                parts.append(token)
+            index += 1
+        else:
+            index += 1
+        if not flag:
+            continue
+        if flag == "--project-root":
+            root_seen = True
+            root_value = value
+            continue
+        if value is None or not value.strip():
+            rendered = _USAGE_PLACEHOLDERS[flag]
+        elif flag in choices and value not in choices[flag]:
+            rendered = _USAGE_PLACEHOLDERS[flag]
+        elif flag in _USAGE_PATH_FLAGS and value != "-":
+            rendered = str(pathlib.Path(value).resolve())
+        else:
+            rendered = value
+        parts += [flag, rendered]
+    if root_seen and root_value is not None and root_value.strip():
+        root_text = str(pathlib.Path(root_value).resolve())
+    else:
+        root_text = _USAGE_PLACEHOLDERS["--project-root"]
+    parts += ["--project-root", root_text]
+    return " ".join(
+        ["python3", shlex.quote(str(pathlib.Path(__file__).resolve()))]
+        + [shlex.quote(part) for part in parts])
+
+
+class _AnchoredParser(argparse.ArgumentParser):
+    """Report usage errors as an anchored, runnable remedy (E-526)."""
+
+    _raw_argv: list[str] = []
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        command = _usage_remedy(type(self)._raw_argv)
+        print(f"ERROR: {message} — run `{command}`", file=sys.stderr)
+        raise SystemExit(2)
+
+
 # --- the status vocabulary every surface reads -------------------------------
 # `_SCHEMAS[...]["statuses"]` is the CANONICAL set: a writer is told to use one
 # of these, and `validate_text` refuses anything else. `check-methodology.sh`
@@ -617,7 +730,9 @@ def attest_state(text: str) -> tuple[str, str]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Schema-validated methodology record CLI")
+    raw_argv = list(sys.argv[1:])
+    _AnchoredParser._raw_argv = raw_argv
+    ap = _AnchoredParser(description="Schema-validated methodology record CLI")
     ap.add_argument("--check", metavar="PATH", help="validate an attested record")
     ap.add_argument("--status-regex", metavar="KIND", choices=sorted(_SCHEMAS),
                     help="print the pending-status ERE for KIND (the audit's "
