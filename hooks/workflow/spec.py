@@ -248,7 +248,10 @@ def validate(spec: dict) -> list[str]:
             if not when_valid:
                 problems.append(f"stage '{st_id}': next[{j}].when is malformed")
             to = edge.get("to")
-            if to not in (None, "end") and to not in id_set:
+            if to is None:
+                problems.append(
+                    f"stage '{st_id}': next[{j}] needs a 'to' (name a stage or 'end')")
+            elif to != "end" and to not in id_set:
                 problems.append(f"stage '{st_id}': next[{j}].to names unknown stage '{to}'")
             if not when_valid:
                 continue
@@ -384,8 +387,12 @@ def compute_next(spec: dict, *, current: str, completed: set[str],
         if not evaluate_when(when, ctx):
             continue
         to = edge.get("to")
-        if to in (None, "end"):
+        if to == "end":
             return {"decision": "end"}
+        if not isinstance(to, str) or not to:
+            # An edge with no target is malformed, never an implicit end: only
+            # an explicit `"to": "end"` finishes the run (E-559).
+            continue
         return {"decision": "advance", "stage": to,
                 "cleared": condition_keys(when)}
     return {"decision": "blocked",

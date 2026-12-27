@@ -141,6 +141,65 @@ def test_validate_rejects_malformed_when_on_an_end_edge():
                for p in problems), problems
 
 
+@pytest.mark.parametrize("edge", [
+    {},
+    {"when": {"key": "go", "equals": "yes"}},
+    {"when": {"all": [{"key": "go", "equals": "yes"}]}},
+    {"to": None, "when": {"key": "go", "equals": "yes"}},
+])
+def test_validate_rejects_an_edge_without_a_target(edge):
+    """A missing `to` silently ended the run instead of refusing the spec (E-559)."""
+    s = _spec()
+    s["stages"][1]["next"] = [edge, {"to": "done"}]
+    problems = spec_mod.validate(s)
+    assert any("stage 'b': next[0] needs a 'to'" in p for p in problems), problems
+
+
+def test_validate_reports_the_edge_index_for_a_missing_target():
+    s = _spec()
+    s["stages"][1]["next"] = [
+        {"to": "c", "when": {"key": "redo", "equals": "true"}},
+        {"when": {"key": "skip", "equals": "yes"}},
+        {"to": "done"},
+    ]
+    problems = spec_mod.validate(s)
+    assert any("stage 'b': next[1] needs a 'to'" in p for p in problems), problems
+
+
+def test_validate_still_names_an_unknown_target():
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": "ghost"}, {"to": "done"}]
+    problems = spec_mod.validate(s)
+    assert any("stage 'b': next[0].to names unknown stage 'ghost'" in p
+               for p in problems), problems
+
+
+def test_compute_next_skips_a_targetless_edge_instead_of_ending():
+    s = _spec()
+    s["stages"][1]["next"] = [
+        {"when": {"key": "go", "equals": "yes"}},
+        {"to": "done"},
+    ]
+    decision = spec_mod.compute_next(s, current="b", completed={"a", "b"},
+                                     ctx={"go": "yes"})
+    assert decision == {"decision": "advance", "stage": "done", "cleared": []}
+    lone = _spec()
+    lone["stages"][1]["next"] = [{"when": {"key": "go", "equals": "yes"}}]
+    assert spec_mod.compute_next(lone, current="b", completed=set(),
+                                 ctx={"go": "yes"})["decision"] == "blocked"
+
+
+def test_create_refuses_a_targetless_edge_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][1]["next"] = [{"when": {"key": "go", "equals": "yes"}},
+                              {"to": "done"}]
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("needs a 'to'" in p for p in got["problems"])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
 def test_validate_accepts_multiple_conditionals_before_a_default():
     s = _spec()
     s["stages"][1]["next"] = [
