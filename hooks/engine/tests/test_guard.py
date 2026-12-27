@@ -3840,3 +3840,19 @@ def test_guard_glob_spelled_state_dir_restore_is_allowed(tmp_path, monkeypatch):
     res = guard({"tool_name": "terminal",
                  "tool_input": {"command": "git restore --staged .[m]etodoloji"}})
     assert res["decision"] == "allow"
+
+
+def test_workflow_threshold_scans_all_invocations_and_scopes_force():
+    from modules import guard as guard_mod
+    compound = ("python3 /x/workflow.py status --slug s && "
+                "python3 /x/workflow.py complete --slug s --stage one --force")
+    assert guard_mod._workflow_threshold(compound)
+    assert guard_mod._workflow_threshold(
+        "python3 /x/workflow.py status --slug s && "
+        "python3 /x/workflow.py create --builtin seo-visibility")
+    assert guard_mod._workflow_threshold(
+        "python3 /x/workflow.py complete --slug s --stage one && echo --force"
+    ) == ""
+    assert guard_mod._workflow_threshold(
+        "python3 -u /x/workflow.py --project-root /p complete --slug s "
+        "--stage one --force")

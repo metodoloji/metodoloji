@@ -1981,19 +1981,17 @@ def _workflow_threshold(command: str) -> str:
     before the verb (`workflow.py --project-root DIR complete --force`) and
     chained invocations are recognised as the same command.
     """
-    import shlex
-    from .workflow_cmd import invoked_verb
-    verb = invoked_verb(command)
-    if verb not in _WORKFLOW_THRESHOLDS:
-        return ""
-    if verb == "complete":
-        try:
-            tokens = shlex.split(command, posix=True)
-        except ValueError:
-            return ""
-        if not any(t == "--force" or t.startswith("--force=") for t in tokens):
-            return ""
-    return _WORKFLOW_THRESHOLDS[verb]
+    from .workflow_cmd import invocations
+    for run in invocations(command):
+        verb = run["verb"]
+        if verb not in _WORKFLOW_THRESHOLDS:
+            continue
+        if verb == "complete" and not any(
+                t == "--force" or t.startswith("--force=")
+                for t in run["args"]):
+            continue
+        return _WORKFLOW_THRESHOLDS[verb]
+    return ""
 
 
 def pre(json_in: dict) -> dict:

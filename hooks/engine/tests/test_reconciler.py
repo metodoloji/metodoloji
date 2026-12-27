@@ -738,3 +738,17 @@ def test_audit_successful_cli_complete_cascades_remaining_artifact_stages(
     assert "cli: two -> completed" in ctx, res
     assert "workflow 'cli' completed (one -> two -> completed)" in res.get(
         "user_message", ""), res
+
+
+# --- compound CLI invocations (E-539) ----------------------------------------
+
+def test_audit_detects_mutation_after_read_verb_in_compound_command():
+    detect = audit_mod._workflow_mutation_verb
+    assert detect("python3 workflow.py status --slug s && "
+                  "python3 workflow.py complete --slug s --stage one") == "complete"
+    assert detect("python3 workflow.py status --slug s && "
+                  "python3 workflow.py block --slug s --reason hold") == "block"
+    assert detect('echo "workflow.py complete" && python3 workflow.py status') == ""
+    assert detect("python3 workflow.py status --slug s && "
+                  "python3 workflow.py next --slug s") == ""
+    assert detect("python3 -u /x/workflow.py complete --slug s --stage one") == "complete"

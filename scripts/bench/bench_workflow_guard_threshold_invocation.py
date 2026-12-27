@@ -37,19 +37,17 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 _BROKEN = False
 
-_THRESHOLD_NEW = '''    import shlex
-    from .workflow_cmd import invoked_verb
-    verb = invoked_verb(command)
-    if verb not in _WORKFLOW_THRESHOLDS:
-        return ""
-    if verb == "complete":
-        try:
-            tokens = shlex.split(command, posix=True)
-        except ValueError:
-            return ""
-        if not any(t == "--force" or t.startswith("--force=") for t in tokens):
-            return ""
-    return _WORKFLOW_THRESHOLDS[verb]'''
+_THRESHOLD_NEW = '''    from .workflow_cmd import invocations
+    for run in invocations(command):
+        verb = run["verb"]
+        if verb not in _WORKFLOW_THRESHOLDS:
+            continue
+        if verb == "complete" and not any(
+                t == "--force" or t.startswith("--force=")
+                for t in run["args"]):
+            continue
+        return _WORKFLOW_THRESHOLDS[verb]
+    return ""'''
 
 _THRESHOLD_OLD = '''    import shlex
     try:
