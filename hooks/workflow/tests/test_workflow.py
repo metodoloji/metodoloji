@@ -251,6 +251,29 @@ def test_validate_accepts_well_formed_command_and_artifact_evidence():
     assert spec_mod.validate(s) == []
 
 
+@pytest.mark.parametrize("slug", ["", "   ", ".", "..", "---", "___"])
+def test_create_refuses_slugs_without_a_letter_or_digit(tmp_path, slug):
+    """A nameless slug wrote hidden .state.json files and was unaddressable (E-557)."""
+    root = str(tmp_path)
+    got = engine.create(root, _spec(), slug=slug)
+    assert got["ok"] is False
+    assert "slug must be a non-empty name" in got["error"]
+    assert store_mod.list_slugs(root) == []
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_create_still_accepts_spec_id_and_spaced_slugs(tmp_path):
+    root = str(tmp_path)
+    assert engine.create(root, _spec())["slug"] == "demo"
+    spaced = engine.create(root, _spec(), slug="my run")
+    assert spaced["ok"] is True
+    assert spaced["slug"] == "my run"
+    assert "my_run" in store_mod.list_slugs(root)
+    story = engine.create(root, _spec(), slug="S-013")
+    assert story["ok"] is True
+    assert engine.status(root, "S-13")["ok"] is True
+
+
 def test_create_refuses_shadowed_edges_before_writing(tmp_path):
     s = _spec()
     s["stages"][1]["next"] = [{"to": "done"},

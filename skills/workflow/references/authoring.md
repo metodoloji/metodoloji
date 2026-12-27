@@ -120,8 +120,9 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    what it appears to). Fix every problem it names before continuing.
 5. **Create the run:**
    `{kernel} create --spec <path> [--slug <slug>] --project-root {project-root}` (or
-   `--builtin seo-visibility`). `create` refuses to clobber an existing run unless `--force`
-   is given — a reset is a confession, report it to the user.
+   `--builtin seo-visibility`). `--slug` must contain at least one letter or digit (it names
+   the state files, so a nameless slug is refused before anything is written). `create` refuses
+   to clobber an existing run unless `--force` is given — a reset is a confession, report it to the user.
    When the work is a story and there is no run yet, `{kernel} adopt --story <S-id>` opens the
    `methodology-chain` run from the story record instead: it uses the story id as the slug and
    reads the record's `Rigor Tier` into the branch flag, so the chain does not demand planning

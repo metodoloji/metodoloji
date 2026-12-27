@@ -134,7 +134,10 @@ def create(project_root: str, spec: dict, *, slug: str | None = None,
     outside_artifact = declared_artifact(project_root, spec)
     if outside_artifact["artifact_note"]:
         return _fail(outside_artifact["artifact_note"], artifact=outside_artifact)
-    slug = (slug or spec_mod.spec_id(spec)).strip()
+    slug = (slug if slug is not None else spec_mod.spec_id(spec)).strip()
+    if not any(ch.isalnum() for ch in slug):
+        return _fail("workflow slug must be a non-empty name with at least "
+                     f"one letter or digit (got {slug!r})")
     if state_is_corrupt(project_root, slug):
         # E-008: read_state degrades a corrupt file to {} (the documented
         # fail-open storage contract), so `existing` alone read "no run here"
