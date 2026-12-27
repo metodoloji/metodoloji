@@ -546,6 +546,12 @@ def block(project_root: str, slug: str, reason: str) -> dict:
     state, _ = load(project_root, slug)
     if not state:
         return _missing_or_corrupt(project_root, slug)
+    if state.get("status") == "completed":
+        reset = cli_command(project_root, "create", "--spec",
+                            _spec_snapshot(project_root, state, slug),
+                            "--slug", slug, "--force")
+        return _fail(f"workflow '{slug}' is completed — a finished run has no "
+                     f"block to record; re-open it with `{reset}`")
     state["status"] = "blocked"
     state["blocked"] = {"stage": state.get("current"), "reason": reason, "ts": _now()}
     state.setdefault("history", []).append(
@@ -565,7 +571,8 @@ def resume(project_root: str, slug: str) -> dict:
     branch flag it should have carried (`deploy` set after quality-review), and
     the refusal it produced named an escape hatch that did not work. A
     finished run is a finished run: the operator starts the next one, or
-    `create --force` re-opens this one.
+    `create --force` re-opens this one. An active run has no block to lift
+    either, so `resume` refuses instead of appending a phantom history event.
     """
     state, _ = load(project_root, slug)
     if not state:
@@ -576,6 +583,9 @@ def resume(project_root: str, slug: str) -> dict:
                             "--slug", slug, "--force")
         return _fail(f"workflow '{slug}' is completed — re-open it with "
                      f"`{reset}`")
+    if state.get("status") == "active":
+        return _fail(f"workflow '{slug}' is already active — there is no block "
+                     f"to lift")
     state["status"] = "active"
     state["blocked"] = None
     state.setdefault("history", []).append(

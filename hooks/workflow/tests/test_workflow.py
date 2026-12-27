@@ -2366,6 +2366,35 @@ def test_complete_on_a_completed_run_names_a_working_remedy(tmp_path):
     assert "resume/force first" not in got["error"]
 
 
+def test_block_on_a_completed_run_is_refused_without_mutation(tmp_path):
+    """A finished run has no block to record: blocking it wedged the run."""
+    root = str(tmp_path)
+    _drive_to_completion(root)
+    state_path = tmp_path / ".metodoloji" / "workflow" / "demo.state.json"
+    before = state_path.read_bytes()
+    got = engine.block(root, "demo", "oops")
+    assert got["ok"] is False and "completed" in got["error"]
+    assert "create" in got["error"] and "--force" in got["error"]
+    assert state_path.read_bytes() == before
+    status = engine.status(root, "demo")
+    assert status["status"] == "completed" and status["blocked"] is None
+
+
+def test_resume_on_an_active_run_is_refused_without_mutation(tmp_path):
+    """`resume` lifts a block — an active run has none to lift."""
+    root = str(tmp_path)
+    engine.create(root, _spec())
+    state_path = tmp_path / ".metodoloji" / "workflow" / "demo.state.json"
+    events_path = tmp_path / ".metodoloji" / "workflow" / "events.jsonl"
+    before_state = state_path.read_bytes()
+    before_events = events_path.read_bytes()
+    got = engine.resume(root, "demo")
+    assert got["ok"] is False and "already active" in got["error"]
+    assert state_path.read_bytes() == before_state
+    assert events_path.read_bytes() == before_events
+    assert engine.status(root, "demo")["status"] == "active"
+
+
 def test_story_run_identity_is_canonical_in_state_and_events(tmp_path):
     """One story run keeps one identity across typed spellings."""
     root = str(tmp_path)
