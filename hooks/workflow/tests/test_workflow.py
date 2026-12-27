@@ -140,6 +140,55 @@ def test_compute_next_treats_only_literal_true_as_terminal():
     assert decision == {"decision": "advance", "stage": "done", "cleared": []}
 
 
+def test_validate_rejects_an_end_marker_as_start():
+    """A terminal start with no evidence created an active, uncompletable run (E-562)."""
+    s = _spec()
+    s["start"] = "done"
+    problems = spec_mod.validate(s)
+    assert any("'start' cannot be a terminal stage with no evidence" in p
+               for p in problems), problems
+
+
+def test_validate_accepts_a_terminal_start_with_evidence():
+    s = {
+        "id": "one-shot",
+        "title": "One shot",
+        "start": "only",
+        "stages": [
+            {"id": "only", "title": "Only", "terminal": True,
+             "evidence": {"kind": "note"}},
+        ],
+    }
+    assert spec_mod.validate(s) == []
+
+
+def test_create_refuses_an_end_marker_start_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["start"] = "done"
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("end marker" in p for p in got["problems"])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_a_terminal_start_with_evidence_completes(tmp_path):
+    root = str(tmp_path)
+    s = {
+        "id": "one-shot",
+        "title": "One shot",
+        "start": "only",
+        "stages": [
+            {"id": "only", "title": "Only", "terminal": True,
+             "evidence": {"kind": "note"}},
+        ],
+    }
+    assert engine.create(root, s)["ok"] is True
+    done = engine.complete(root, "one-shot", "only", note="did it")
+    assert done["ok"] is True
+    assert done["status"] == "completed"
+
+
 @pytest.mark.parametrize("to", [["done"], {"stage": "done"}, 123, "", True])
 def test_validate_rejects_a_non_string_to_without_crashing(to):
     """An unhashable `to` crashed validate with TypeError (E-561)."""

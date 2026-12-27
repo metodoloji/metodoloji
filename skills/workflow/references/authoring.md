@@ -55,7 +55,7 @@ kernel then runs it mechanically. If the intent changes, the spec changes — vi
 | `title` | required, non-empty. |
 | `intent` | optional but strongly recommended — the paragraph a later session reads instead of guessing. |
 | `artifact` | optional; the single human-readable file the process maintains. Advisory to the user, and the usual target of `artifact` evidence. |
-| `start` | must name a stage. |
+| `start` | must name a stage. It cannot be a terminal stage with no evidence: that end marker would create an active run that can never be completed; a terminal stage with evidence may be a start (a one-stage workflow). |
 | `stages[].id` | unique, same character rule as `id`. |
 | `stages[].requires` | list of stage ids that must be completed first (usually the `next` predecessor; declare it when a stage can be reached by more than one path). Must be a list of known stage ids and never the stage itself. |
 | `stages[].evidence` | **required on every non-terminal stage** — see below. |

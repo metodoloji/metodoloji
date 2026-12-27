@@ -217,6 +217,15 @@ def validate(spec: dict) -> list[str]:
     start = spec.get("start")
     if not isinstance(start, str) or not start or start not in id_set:
         problems.append(f"'start' must name a stage ({start!r} is not one)")
+    else:
+        start_stage = next((st for st in stages
+                            if isinstance(st, dict) and st.get("id") == start),
+                           None)
+        if (start_stage is not None and start_stage.get("terminal") is True
+                and not start_stage.get("evidence")):
+            problems.append(
+                f"'start' cannot be a terminal stage with no evidence — "
+                f"stage '{start}' is an end marker")
 
     for st in stages:
         if not isinstance(st, dict) or st.get("id") not in id_set:
