@@ -38,7 +38,7 @@ _BROKEN = False
 
 _AUDIT_CLI_NEW = '''        notice_result = reconcile_result
         if mutation_verb:
-            cli_payload = _workflow_cli_payload(tool_output)
+            cli_payload = _workflow_cli_payload(tool_output, command_text)
             if cli_payload.get("ok") is False:
                 # A refused CLI mutation did not advance; keep the human
                 # channel quiet instead of re-announcing the unchanged run.

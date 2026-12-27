@@ -769,3 +769,37 @@ def test_audit_detects_compact_wrapped_and_interpreter_mutations():
     assert detect("FOO=1 workflow.py resume --slug s") == "resume"
     assert detect("bash -c 'echo workflow.py complete'") == ""
     assert detect("python3 /x/myworkflow.py complete --slug s") == ""
+
+
+# --- compound CLI output (E-541) ---------------------------------------------
+
+def test_workflow_cli_payload_selects_mutation_result_from_compound_output():
+    status = json.dumps({
+        "ok": True, "slug": "s", "status": "active", "current": "one",
+        "completed": [], "total_stages": 2, "stage": {"id": "one"},
+        "evidence": {}, "evidence_health": {},
+    })
+    complete = json.dumps({
+        "ok": True, "slug": "s", "completed": ["one"], "next": {},
+        "status": "completed", "current": None, "evidence_health": {},
+    })
+    output = status + "\n" + complete
+    assert audit_mod._workflow_cli_payload(output)["completed"] == ["one"]
+    assert audit_mod._workflow_cli_payload(
+        status + "\n" + complete,
+        "python3 workflow.py status --slug s && python3 workflow.py complete "
+        "--slug s --stage one")["status"] == "completed"
+    refusal = json.dumps({"ok": False, "error": "refused"})
+    assert audit_mod._workflow_cli_payload(
+        refusal + "\n" + status,
+        "python3 workflow.py complete --slug s --stage one ; "
+        "python3 workflow.py status --slug s")["ok"] is False
+    assert audit_mod._workflow_cli_payload("not json at all\n") == {}
+    assert audit_mod._workflow_cli_payload(
+        "warning\n" + complete + "\ntrailing\n")["status"] == "completed"
+    row = audit_mod._workflow_cli_transition(
+        status + "\n" + complete,
+        "python3 workflow.py status --slug s && "
+        "python3 workflow.py complete --slug s --stage one")
+    assert row == {"slug": "s", "stage": "one", "next": None,
+                   "status": "completed"}

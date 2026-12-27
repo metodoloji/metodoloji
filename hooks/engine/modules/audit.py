@@ -555,23 +555,104 @@ def _workflow_peek(root: str) -> str:
         return ""
 
 
-def _workflow_cli_payload(tool_output) -> dict:
-    """The JSON object printed by workflow.py, or {} (fail-open)."""
+def _json_objects(text: str) -> list[dict]:
+    """Every top-level JSON object in `text`, in order (noise tolerated)."""
+    decoder = json.JSONDecoder()
+    objects: list[dict] = []
+    index = 0
+    while index < len(text):
+        start = text.find("{", index)
+        if start == -1:
+            break
+        try:
+            value, end = decoder.raw_decode(text, start)
+        except ValueError:
+            index = start + 1
+            continue
+        if isinstance(value, dict):
+            objects.append(value)
+        index = end
+    return objects
+
+
+def _is_readonly_cli_payload(data: dict) -> bool:
+    """True for a workflow.py read-surface result (status/next/list/history)."""
+    if "runs" in data or "history" in data or "after" in data:
+        return True
+    if "total_stages" in data:
+        return True
+    return "id" in data and "stages" in data
+
+
+def _looks_like_cli_mutation(data: dict) -> bool:
+    return (isinstance(data, dict) and "ok" in data
+            and not _is_readonly_cli_payload(data))
+
+
+def _workflow_cli_payload(tool_output, command: str = "") -> dict:
+    """The mutation result printed by workflow.py, or {} (fail-open).
+
+    A compound shell command prints one JSON object per workflow.py invocation
+    (`status && complete` emits both). Parse every top-level object rather than
+    the whole text: when the command's invocation order matches the output
+    objects, pick the last mutation invocation's object; otherwise drop
+    read-surface objects and take the last mutation-shaped one (E-541).
+    """
     try:
         text = command_output_text(tool_output).strip()
         if not text:
             return {}
         try:
             data = json.loads(text)
+            if isinstance(data, dict):
+                return data
         except ValueError:
-            start = text.find("{")
-            end = text.rfind("}")
-            if start == -1 or end <= start:
-                return {}
-            data = json.loads(text[start:end + 1])
-        return data if isinstance(data, dict) else {}
+            pass
+        objects = _json_objects(text)
+        if not objects:
+            return {}
+        if len(objects) == 1:
+            return objects[0]
+        if command:
+            try:
+                from .workflow_cmd import MUTATION_VERBS, invocations
+                runs = invocations(command)
+            except Exception:
+                runs = []
+            if len(runs) == len(objects):
+                for run, data in reversed(list(zip(runs, objects))):
+                    if run.get("verb") in MUTATION_VERBS:
+                        return data
+        mutation_objects = [obj for obj in objects
+                            if _looks_like_cli_mutation(obj)]
+        if mutation_objects:
+            return mutation_objects[-1]
+        return {}
     except Exception:
         return {}
+
+
+def _workflow_stage_arg(command: str) -> str:
+    """The `--stage` value of the last complete invocation, or ""."""
+    try:
+        from .workflow_cmd import invocations
+        stage = ""
+        for run in invocations(command):
+            if run.get("verb") != "complete":
+                continue
+            args = [str(arg) for arg in (run.get("args") or [])]
+            for index, arg in enumerate(args):
+                if arg == "--stage" and index + 1 < len(args):
+                    stage = args[index + 1]
+                elif arg.startswith("--stage="):
+                    stage = arg.split("=", 1)[1]
+        if stage:
+            return stage
+    except Exception:
+        pass
+    match = re.search(r"--stage(?:=|\s+)(['\"]?)([^\s'\"]+)\1",
+                      str(command or ""))
+    return match.group(2) if match else ""
 
 
 def _workflow_cli_transition(tool_output, command: str = "") -> dict:
@@ -583,16 +664,14 @@ def _workflow_cli_transition(tool_output, command: str = "") -> dict:
     continued from the same run (E-538). Fail-open: malformed output -> {}.
     """
     try:
-        data = _workflow_cli_payload(tool_output)
+        data = _workflow_cli_payload(tool_output, command)
         if not data or not data.get("ok"):
             return {}
         slug = str(data.get("slug") or "").strip()
         completed = data.get("completed")
         if not slug or not isinstance(completed, list) or not completed:
             return {}
-        match = re.search(r"--stage(?:=|\s+)(['\"]?)([^\s'\"]+)\1",
-                          str(command or ""))
-        last_stage = (match.group(2) if match else
+        last_stage = (_workflow_stage_arg(command) or
                       str(completed[-1] or "")).strip()
         if not last_stage:
             return {}
@@ -1096,7 +1175,7 @@ def audit(json_in: dict) -> dict:
     if failure is None:
         command_text = str(tool_input.get("command") or "")
         mutation_verb = _workflow_mutation_verb(command_text)
-        cli_payload = (_workflow_cli_payload(tool_output)
+        cli_payload = (_workflow_cli_payload(tool_output, command_text)
                        if mutation_verb else {})
         try:
             from . import reconciler as _reconciler
@@ -1204,7 +1283,7 @@ def audit(json_in: dict) -> dict:
     ):
         notice_result = reconcile_result
         if mutation_verb:
-            cli_payload = _workflow_cli_payload(tool_output)
+            cli_payload = _workflow_cli_payload(tool_output, command_text)
             if cli_payload.get("ok") is False:
                 # A refused CLI mutation did not advance; keep the human
                 # channel quiet instead of re-announcing the unchanged run.
