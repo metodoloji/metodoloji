@@ -542,7 +542,7 @@ def complete(project_root: str, slug: str, stage_id: str, *,
         target = decision["stage"]
         target_stage = spec_mod.stage_by_id(spec, target)
         history.append(_history_line(target, "enter"))
-        if (target_stage is not None and target_stage.get("terminal")
+        if (target_stage is not None and target_stage.get("terminal") is True
                 and not target_stage.get("evidence")):
             # A terminal stage with no evidence is a pure end marker: entering it
             # finishes the run instead of demanding a no-op completion.

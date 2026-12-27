@@ -103,6 +103,43 @@ def test_validate_rejects_edges_after_always_true_conditions(when):
     assert any("next[1] is shadowed" in p for p in problems), problems
 
 
+@pytest.mark.parametrize("terminal", ["false", "yes", "true", 1, 0, None, []])
+def test_validate_rejects_non_boolean_terminal(terminal):
+    """`"terminal": "false"` was truthy and silently ended the run (E-560)."""
+    s = _spec()
+    s["stages"][3]["terminal"] = terminal
+    problems = spec_mod.validate(s)
+    assert any("stage 'done': terminal must be a boolean" in p
+               for p in problems), problems
+
+
+def test_validate_accepts_boolean_terminal_and_omitted_terminal():
+    s = _spec()
+    assert spec_mod.validate(s) == []
+    s["stages"][3]["terminal"] = False
+    s["stages"][3]["evidence"] = {"kind": "note"}
+    s["stages"][3]["next"] = [{"to": "finish"}]
+    s["stages"].append({"id": "finish", "title": "Finish", "terminal": True})
+    assert spec_mod.validate(s) == []
+
+
+def test_create_refuses_non_boolean_terminal_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][3]["terminal"] = "false"
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("terminal must be a boolean" in p for p in got["problems"])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_compute_next_treats_only_literal_true_as_terminal():
+    s = _spec()
+    s["stages"][2]["terminal"] = "yes"
+    decision = spec_mod.compute_next(s, current="c", completed=set(), ctx={})
+    assert decision == {"decision": "advance", "stage": "done", "cleared": []}
+
+
 @pytest.mark.parametrize("when", [
     {"key": "go", "equals": 123},
     {"key": "go", "equals": True},

@@ -153,6 +153,13 @@ def validate(spec: dict) -> list[str]:
         if not str(st.get("title", "")).strip():
             problems.append(f"stage '{st_id}' has no title")
 
+        terminal = st.get("terminal", False)
+        if not isinstance(terminal, bool):
+            problems.append(
+                f"stage '{st_id}': terminal must be a boolean "
+                f"(true or false, got {terminal!r})")
+        terminal = bool(terminal)
+
         ev = st.get("evidence")
         if ev is not None:
             if not isinstance(ev, dict):
@@ -201,7 +208,7 @@ def validate(spec: dict) -> list[str]:
                             or ev["retry_delay"] < 0):
                         problems.append(
                             f"stage '{st_id}': evidence.retry_delay must be a non-negative number")
-        elif not st.get("terminal"):
+        elif not terminal:
             # Evidence is how a stage is proven done; a non-terminal stage with
             # none would let `complete` advance on nothing — reject it.
             problems.append(f"stage '{st_id}' has no 'evidence' (use kind 'note' for a statement)")
@@ -231,7 +238,7 @@ def validate(spec: dict) -> list[str]:
                 elif req not in id_set:
                     problems.append(f"stage '{st_id}': requires unknown stage '{req}'")
         nxt = st.get("next", [])
-        if st.get("terminal"):
+        if bool(st.get("terminal")):
             if nxt:
                 problems.append(f"terminal stage '{st_id}' must not declare 'next'")
             continue
@@ -379,7 +386,7 @@ def compute_next(spec: dict, *, current: str, completed: set[str],
     stage = stage_by_id(spec, current)
     if stage is None:
         return {"decision": "blocked", "reason": f"unknown current stage {current!r}"}
-    if stage.get("terminal"):
+    if stage.get("terminal") is True:
         return {"decision": "end"}
     edges = stage.get("next") or []
     for edge in edges:
