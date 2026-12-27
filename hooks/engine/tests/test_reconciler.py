@@ -1009,3 +1009,52 @@ def test_workflow_invocations_resolve_shell_reserved_words_and_backticks():
     assert detect(
         "echo 'timeout 30 python3 workflow.py complete --slug s --force'"
     ) == ""
+
+
+# --- quoted command substitutions (E-546) -----------------------------------
+
+def test_workflow_invocations_resolve_quoted_substitutions():
+    detect = audit_mod._workflow_mutation_verb
+    assert detect(
+        'echo "$(python3 workflow.py complete --slug s --stage one)"'
+    ) == "complete"
+    assert detect(
+        'out="`python3 workflow.py block --slug s --reason r`"'
+    ) == "block"
+    assert detect(
+        'bash -c "echo \"$(python3 workflow.py create --builtin x)\""'
+    ) == "create"
+    assert detect(
+        'echo "prefix $(timeout 30 nice -n 10 python3 workflow.py complete '
+        '--slug s --stage one --force) suffix"'
+    ) == "complete"
+    assert detect(
+        'echo "$(python3 workflow.py status --slug s)"'
+    ) == ""
+    assert detect(
+        "echo '$(python3 workflow.py complete --slug s --force)'"
+    ) == ""
+    assert detect(
+        'echo "\\$(python3 workflow.py complete --slug s --force)"'
+    ) == ""
+    assert detect(
+        'echo "$(echo python3 workflow.py complete --slug s --force)"'
+    ) == ""
+
+
+def test_workflow_cli_records_pair_quoted_substitution_invocations():
+    first = {"ok": True, "slug": "s", "completed": ["one"],
+             "current": "two", "status": "active"}
+    second = {"ok": True, "slug": "s", "completed": ["one", "two"],
+              "current": None, "status": "completed"}
+    command = ('a="$(python3 workflow.py complete --slug s --stage one)"; '
+               'b="$(python3 workflow.py complete --slug s --stage two)"; '
+               'printf \'%s\\n%s\\n\' "$a" "$b"')
+    records = audit_mod._workflow_cli_records(
+        json.dumps(first) + "\n" + json.dumps(second), command)
+    assert [(r["verb"],
+             audit_mod._workflow_option_value(r["args"], "--stage"),
+             r["data"]["completed"]) for r in records] == [
+        ("complete", "one", ["one"]),
+        ("complete", "two", ["one", "two"]),
+    ]

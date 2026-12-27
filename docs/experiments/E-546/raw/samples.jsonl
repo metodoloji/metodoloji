@@ -1,0 +1,6 @@
+{"check": "double-quoted `$()` around a workflow invocation raises guard thresholds and audits a successful `complete`", "ok": true, "detail": "quoted $() detected", "impl": "product"}
+{"check": "double-quoted backtick substitution raises guard thresholds and audits a wrapped block notice", "ok": true, "detail": "quoted backticks detected", "impl": "product"}
+{"check": "nested shell wrappers carrying double-quoted substitutions raise guard thresholds and a hidden-output complete cascades", "ok": true, "detail": "nested quoted substitutions detected", "impl": "product"}
+{"check": "compound quoted substitutions pair each JSON object with its own invocation and announce the whole chain in order", "ok": true, "detail": "compound order preserved", "impl": "product"}
+{"check": "quoted substitutions with prefix/suffix text and launcher chains resolve for guard thresholds and noisy CLI output", "ok": true, "detail": "prefixed noisy substitutions resolved", "impl": "product"}
+{"check": "single-quoted, escaped, plain-text, inner-prose and read-only quoted substitutions stay silent and allowed", "ok": true, "detail": "all silent and allowed", "impl": "product"}

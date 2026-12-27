@@ -12,8 +12,9 @@ segments, accept workflow.py only when the segment's launch head resolves to it
 with their options, as a python/uv script, or as the inner script of a
 `bash -c`/`sh -c` wrapper reached through those prefixes, E-542), also accept
 resource launchers (`timeout`, `nice`, `stdbuf`), shell reserved words that
-introduce a command (`then`, `do`, `{`, `!`) and backtick substitutions
-(E-545), skip global options before the verb, and descend into wrapper scripts.
+introduce a command (`then`, `do`, `{`, `!`), backtick substitutions and
+active `$()`/backtick substitutions inside double-quoted strings (E-545/E-546),
+skip global options before the verb, and descend into wrapper scripts.
 A compound command
 may invoke workflow.py more than once (`status && complete`, E-539), so callers
 iterate :func:`invocations` rather than reading only the first verb; each
@@ -83,10 +84,133 @@ def _is_separator(token: str) -> bool:
     return bool(token) and all(ch in _PUNCTUATION for ch in token)
 
 
+def _collect_backtick(text: str, start: int):
+    """Inner text and end index of a backtick substitution, or None."""
+    index = start + 1
+    while index < len(text):
+        if text[index] == "\\":
+            index += 2
+            continue
+        if text[index] == "`":
+            return text[start + 1:index], index + 1
+        index += 1
+    return None
+
+
+def _collect_dollar_paren(text: str, paren: int):
+    """Inner text and end index of `$(...)`, or None when unbalanced."""
+    depth = 0
+    index = paren
+    quote = ""
+    while index < len(text):
+        ch = text[index]
+        if quote == "'":
+            if ch == "'":
+                quote = ""
+            index += 1
+            continue
+        if quote == '"':
+            if ch == "\\":
+                index += 2
+                continue
+            if ch == '"':
+                quote = ""
+            index += 1
+            continue
+        if ch == "\\":
+            index += 2
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            index += 1
+            continue
+        if ch == "`":
+            found = _collect_backtick(text, index)
+            if found is None:
+                return None
+            index = found[1]
+            continue
+        if ch == "(":
+            depth += 1
+            index += 1
+            continue
+        if ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[paren + 1:index], index + 1
+            index += 1
+            continue
+        index += 1
+    return None
+
+
+def _expose_quoted_substitutions(command: str, depth: int = 0) -> str:
+    """Lift active `$()`/backtick substitutions out of double-quoted strings.
+
+    shlex keeps a quoted string as one token, so `echo "$(workflow.py ...)"`
+    hid a real invocation while the same substitution unquoted was parsed.
+    Splice the inner command into the token stream between separators so the
+    normal segment resolver sees it in source order; single-quoted and escaped
+    substitutions stay literal text (E-546).
+    """
+    if depth >= _WRAPPER_DEPTH or not command:
+        return command
+    out: list[str] = []
+    index = 0
+    length = len(command)
+    while index < length:
+        ch = command[index]
+        if ch == "\\":
+            out.append(command[index:index + 2])
+            index += 2
+            continue
+        if ch == "'":
+            end = command.find("'", index + 1)
+            if end == -1:
+                out.append(command[index:])
+                break
+            out.append(command[index:end + 1])
+            index = end + 1
+            continue
+        if ch != '"':
+            out.append(ch)
+            index += 1
+            continue
+        out.append('"')
+        index += 1
+        while index < length:
+            inner_ch = command[index]
+            if inner_ch == "\\":
+                out.append(command[index:index + 2])
+                index += 2
+                continue
+            if inner_ch == '"':
+                out.append('"')
+                index += 1
+                break
+            found = None
+            if inner_ch == "`":
+                found = _collect_backtick(command, index)
+            elif (inner_ch == "$" and index + 1 < length
+                  and command[index + 1] == "("):
+                found = _collect_dollar_paren(command, index + 1)
+            if found is not None:
+                inner, end = found
+                out.append('";')
+                out.append(_expose_quoted_substitutions(inner, depth + 1))
+                out.append(';"')
+                index = end
+                continue
+            out.append(inner_ch)
+            index += 1
+    return "".join(out)
+
+
 def _tokenize(command: str) -> list[str]:
     try:
         import shlex
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=_PUNCTUATION)
+        exposed = _expose_quoted_substitutions(command)
+        lexer = shlex.shlex(exposed, posix=True, punctuation_chars=_PUNCTUATION)
         lexer.whitespace_split = True
         return list(lexer)
     except Exception:
