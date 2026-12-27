@@ -117,10 +117,17 @@ def turn_line(project_root: str, result=None) -> str:
 
     `result` (a reconciler payload) lets a mutation that COMPLETED the last
     open run still produce a turn line; without it the line is advisory-only.
+    A completed run named by `result` is announced even when another run is
+    still active (or refused), so its completion is never hidden by the
+    advisory position of a sibling run (E-544).
     """
-    position = advisory.peek(project_root, limit=1)
-    if not position and result is not None:
-        position = _reconcile_position(result)
+    active = advisory.peek(project_root, limit=1)
+    completed = (_reconcile_position(result)
+                 if result is not None else "")
+    if completed and active:
+        position = f"{completed}; {active}"
+    else:
+        position = completed or active
     return _bounded_line("turn", project_root, position)
 
 

@@ -707,6 +707,198 @@ def _workflow_option_value(args: list[str], name: str) -> str:
     return str(value or "").strip()
 
 
+def _workflow_cli_records(tool_output, command: str = "") -> list[dict]:
+    """Every mutation result object paired with its invocation, in order (E-544).
+
+    A compound command can complete several stages or runs, and each
+    workflow.py invocation prints its own JSON object. Pair objects with the
+    parsed invocations when their counts agree and keep only mutation verbs;
+    fall back to the primary mutation payload so malformed or noisy output
+    stays fail-open. Returns [] when no workflow result was parsed.
+    """
+    try:
+        primary = _workflow_cli_payload(tool_output, command)
+        if not isinstance(primary, dict) or not primary:
+            return []
+        text = command_output_text(tool_output).strip()
+        if not text:
+            return []
+        try:
+            parsed = json.loads(text)
+            single = parsed if isinstance(parsed, dict) else None
+        except ValueError:
+            single = None
+        runs: list[dict] = []
+        mutation_runs: list[dict] = []
+        if command:
+            try:
+                from .workflow_cmd import MUTATION_VERBS, invocations
+                runs = invocations(command)
+            except Exception:
+                runs = []
+            mutation_runs = [run for run in runs
+                             if run.get("verb") in MUTATION_VERBS]
+        if single is not None:
+            run = mutation_runs[-1] if mutation_runs else {}
+            completed = single.get("completed")
+            if isinstance(completed, list) and completed:
+                completed_set = {str(s) for s in completed}
+                for candidate in reversed(mutation_runs):
+                    candidate_args = [str(a) for a
+                                      in (candidate.get("args") or [])]
+                    if _workflow_option_value(
+                            candidate_args, "--stage") in completed_set:
+                        run = candidate
+                        break
+            return [{
+                "verb": str(run.get("verb") or ""),
+                "args": [str(a) for a in (run.get("args") or [])],
+                "data": single,
+            }]
+        objects = _json_objects(text)
+        if not objects:
+            return []
+        if runs and len(runs) == len(objects):
+            records: list[dict] = []
+            for run, data in zip(runs, objects):
+                verb = str(run.get("verb") or "")
+                if verb not in MUTATION_VERBS:
+                    continue
+                records.append({
+                    "verb": verb,
+                    "args": [str(a) for a in (run.get("args") or [])],
+                    "data": data,
+                })
+            if records:
+                return records
+        mutation_objects = [obj for obj in objects
+                            if _looks_like_cli_mutation(obj)]
+        if not mutation_objects:
+            return [{"verb": "", "args": [], "data": primary}]
+        if len(mutation_objects) == len(mutation_runs):
+            return [{
+                "verb": str(run.get("verb") or ""),
+                "args": [str(a) for a in (run.get("args") or [])],
+                "data": data,
+            } for run, data in zip(mutation_runs, mutation_objects)]
+        return [{"verb": "", "args": [], "data": data}
+                for data in mutation_objects]
+    except Exception:
+        return []
+
+
+def _workflow_cli_rows(records, command: str = "") -> list[dict]:
+    """Transition rows for every successful CLI `complete` record (E-544).
+
+    Each row uses its OWN invocation's `--stage` argument (or `--stage=value`),
+    so a compound command that completes several stages reports each stage
+    instead of mislabelling earlier ones with the last stage on the line.
+    """
+    rows: list[dict] = []
+    prompt_stage = _workflow_stage_arg(command)
+    record_list = [r for r in (records or []) if isinstance(r, dict)]
+    for record in record_list:
+        data = record.get("data")
+        if not isinstance(data, dict) or data.get("ok") is not True:
+            continue
+        verb = str(record.get("verb") or "")
+        if verb and verb != "complete":
+            continue
+        slug = str(data.get("slug") or "").strip()
+        completed = data.get("completed")
+        if not slug or not isinstance(completed, list) or not completed:
+            continue
+        args = [str(a) for a in (record.get("args") or [])]
+        completed_set = {str(s) for s in completed}
+        stage = _workflow_option_value(args, "--stage")
+        if stage and stage not in completed_set:
+            stage = ""
+        if not stage and len(record_list) == 1:
+            stage = prompt_stage if prompt_stage in completed_set else ""
+        if not stage:
+            stage = str(completed[-1] or "")
+        stage = stage.strip()
+        if not stage:
+            continue
+        rows.append({
+            "slug": slug,
+            "stage": stage,
+            "next": data.get("current"),
+            "status": str(data.get("status") or ""),
+        })
+    return rows
+
+
+def _workflow_cli_state_rows(root: str, command: str) -> list[dict]:
+    """Every transition row the CLI reached when stdout was hidden (E-544).
+
+    Derive one row per `complete` invocation from the run state captured
+    before reconciliation cascades. A compound hidden command that completes
+    several stages or runs reports every step; intermediate rows point at the
+    next invocation stage, and only the last step of a run carries the store's
+    final next/status. Fail-open: any missing piece is skipped.
+    """
+    try:
+        from .workflow_cmd import invocations
+        runs = invocations(command)
+    except Exception:
+        return []
+    entries: list[tuple[str, str]] = []
+    for run in runs:
+        if run.get("verb") != "complete":
+            continue
+        args = [str(arg) for arg in (run.get("args") or [])]
+        slug = _workflow_option_value(args, "--slug")
+        stage = _workflow_option_value(args, "--stage")
+        if slug and stage:
+            entries.append((slug, stage))
+    if not entries:
+        return []
+    states: dict[str, dict] = {}
+    valid: list[tuple[int, str, str]] = []
+    for index, (slug, stage) in enumerate(entries):
+        if slug not in states:
+            try:
+                plugin_root = str(pathlib.Path(__file__).resolve().parents[3])
+                if plugin_root not in sys.path:
+                    sys.path.insert(0, plugin_root)
+                from hooks.workflow import store
+                state = store.read_state(str(root), slug)
+            except Exception:
+                state = {}
+            states[slug] = state if isinstance(state, dict) else {}
+        state = states[slug]
+        completed = [str(s) for s in (state.get("completed") or [])]
+        if not state or stage not in completed:
+            continue
+        valid.append((index, slug, stage))
+    by_slug: dict[str, list[tuple[int, str, str]]] = {}
+    for item in valid:
+        by_slug.setdefault(item[1], []).append(item)
+    later_stage: dict[int, str] = {}
+    last_indexes: set[int] = set()
+    for slug_items in by_slug.values():
+        last_indexes.add(slug_items[-1][0])
+        for earlier, later in zip(slug_items, slug_items[1:]):
+            later_stage[earlier[0]] = later[2]
+    rows: list[dict] = []
+    for index, slug, stage in valid:
+        state = states[slug]
+        if index in last_indexes:
+            nxt = state.get("current")
+            row_status = str(state.get("status") or "")
+        else:
+            nxt = later_stage.get(index)
+            row_status = "active"
+        rows.append({
+            "slug": slug,
+            "stage": stage,
+            "next": nxt,
+            "status": row_status,
+        })
+    return rows
+
+
 def _workflow_cli_state_row(root: str, command: str) -> dict:
     """Transition row derived from state when CLI stdout was hidden (E-543).
 
@@ -794,28 +986,60 @@ def _workflow_cli_completed_result(tool_output, command: str = "") -> dict:
     return {"advanced": [row]}
 
 
-def _merge_cli_notice_result(reconcile_result: dict, cli_row: dict) -> dict:
-    """Combine a reconciler payload with the CLI row that preceded it (E-538).
+def _merge_cli_notice_result(reconcile_result: dict, cli_rows) -> dict:
+    """Combine a reconciler payload with the CLI rows that preceded it.
 
     When a successful manual `complete` leaves an active run whose remaining
     artifact stages are already satisfied, the reconciler cascades from the new
-    stage. Prepending the CLI row lets `notice.turn_line` render the whole
-    chain (analyze -> map -> ... -> completed) instead of only the tail.
+    stage. Prepending the CLI rows lets `notice.turn_line` render the whole
+    chain (analyze -> map -> ... -> completed) instead of only the tail; a
+    compound command can contribute rows for several stages or runs (E-544).
     """
-    if not cli_row:
+    if isinstance(cli_rows, dict):
+        rows = [cli_rows] if cli_rows else []
+    else:
+        rows = [r for r in (cli_rows or []) if isinstance(r, dict)]
+    if not rows:
         return reconcile_result
-    terminal = (cli_row.get("status") == "completed"
-                or cli_row.get("next") is None)
-    if not reconcile_result:
-        return {"advanced": [cli_row]} if terminal else {}
-    advanced = [r for r in (reconcile_result.get("advanced") or [])
+    cli_by_slug: dict[str, list[dict]] = {}
+    cli_order: list[str] = []
+    for row in rows:
+        slug = str(row.get("slug") or "")
+        if not slug or not row.get("stage"):
+            continue
+        if slug not in cli_by_slug:
+            cli_by_slug[slug] = []
+            cli_order.append(slug)
+        cli_by_slug[slug].append(row)
+    if not cli_by_slug:
+        return reconcile_result
+    advanced = [r for r in ((reconcile_result or {}).get("advanced") or [])
                 if isinstance(r, dict)]
-    same_slug = any(r.get("slug") == cli_row.get("slug") for r in advanced)
-    if not same_slug and not terminal:
+    advanced_slugs = {str(r.get("slug") or "") for r in advanced}
+    merged_rows: list[dict] = []
+    prepended: set[str] = set()
+    for row in advanced:
+        slug = str(row.get("slug") or "")
+        if slug in cli_by_slug and slug not in prepended:
+            merged_rows.extend(cli_by_slug[slug])
+            prepended.add(slug)
+        merged_rows.append(row)
+    for slug in cli_order:
+        if slug in advanced_slugs:
+            continue
+        group = cli_by_slug[slug]
+        terminal = any(r.get("status") == "completed"
+                       or r.get("next") is None for r in group)
+        if terminal:
+            merged_rows.extend(group)
+    if not reconcile_result:
+        if not merged_rows:
+            return {}
+        return {"advanced": merged_rows}
+    if merged_rows == advanced:
         return reconcile_result
     merged = dict(reconcile_result)
-    merged["advanced"] = ([cli_row, *advanced] if same_slug
-                          else [*advanced, cli_row])
+    merged["advanced"] = merged_rows
     return merged
 
 
@@ -1267,31 +1491,43 @@ def audit(json_in: dict) -> dict:
     # Reconcile workflow runs when a story/chain record OR an active run's
     # current artifact was written. Inspect every path in multi-path writes.
     reconcile_result: dict[str, Any] = {}
-    cli_fallback_row: dict[str, Any] = {}
+    mutation_verb = ""
+    cli_rows: list[dict[str, Any]] = []
+    cli_fallback_rows: list[dict[str, Any]] = []
+    cli_ok = False
+    cli_refused = False
     if failure is None:
         command_text = str(tool_input.get("command") or "")
         mutation_verb = _workflow_mutation_verb(command_text)
-        cli_payload = (_workflow_cli_payload(tool_output, command_text)
-                       if mutation_verb else {})
-        if mutation_verb and exit_code == 0:
-            # Capture the position the CLI itself reached before reconciliation
-            # cascades the run further (E-543).
-            cli_fallback_row = _workflow_cli_state_row(root, command_text)
+        if mutation_verb:
+            cli_records = _workflow_cli_records(tool_output, command_text)
+            cli_ok = any(r["data"].get("ok") is True for r in cli_records)
+            cli_refused = any(r["data"].get("ok") is False
+                              for r in cli_records)
+            cli_rows = _workflow_cli_rows(cli_records, command_text)
+            if exit_code == 0:
+                # Capture every position the CLI itself reached before
+                # reconciliation cascades the runs further (E-543/E-544).
+                cli_fallback_rows = _workflow_cli_state_rows(
+                    root, command_text)
         try:
             from . import reconciler as _reconciler
             reconcile_due = False
             if mutation_verb:
                 # A successful CLI mutation writes run state, so the artifact
                 # cascade can continue from its new stage (E-538). A refused
-                # mutation (ok=false) did not advance and must not reconcile.
-                # When stdout was redirected or transformed, a numeric exit
-                # code 0 stands in for the parsed ok=true result (E-543).
-                if cli_payload.get("ok") is True:
+                # mutation (ok=false) did not advance and must not reconcile,
+                # but in a compound command any successful mutation authorizes
+                # the cascade even when a later one refused (E-544). When
+                # stdout was redirected or transformed, a numeric exit code 0
+                # stands in for a parsed ok=true result (E-543).
+                if cli_ok:
                     reconcile_due = True
-                elif (cli_payload.get("ok") is not False
-                      and exit_code == 0):
+                elif cli_refused:
+                    reconcile_due = False
+                elif exit_code == 0:
                     reconcile_due = (mutation_verb != "complete"
-                                     or bool(cli_fallback_row))
+                                     or bool(cli_fallback_rows))
             else:
                 reconcile_targets: list[str] = []
                 if tool_name in ("file_editor", "notebook_editor"):
@@ -1390,17 +1626,18 @@ def audit(json_in: dict) -> dict:
     ):
         notice_result = reconcile_result
         if mutation_verb:
-            cli_payload = _workflow_cli_payload(tool_output, command_text)
-            if (cli_payload.get("ok") is False
-                    or (cli_payload.get("ok") is None
-                        and exit_code not in (0, None))):
-                # A refused CLI mutation did not advance; keep the human
-                # channel quiet instead of re-announcing the unchanged run.
+            if (not cli_ok and cli_refused) or (
+                    not cli_ok and not cli_refused
+                    and exit_code not in (0, None)):
+                # No successful CLI mutation: a refusal did not advance, so
+                # keep the human channel quiet instead of re-announcing the
+                # unchanged run. A compound command with an earlier successful
+                # complete still announces it (E-544); hidden output with a
+                # non-zero exit status makes no completion claim (E-543).
                 return result
-            cli_row = (_workflow_cli_transition(tool_output, command_text)
-                       or (cli_fallback_row if exit_code == 0 else {}))
+            rows = cli_rows or (cli_fallback_rows if exit_code == 0 else [])
             notice_result = _merge_cli_notice_result(
-                reconcile_result, cli_row)
+                reconcile_result, rows)
         user_message = _workflow_notice(root, "turn", notice_result)
         if user_message:
             result["user_message"] = user_message

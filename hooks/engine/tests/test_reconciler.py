@@ -876,3 +876,82 @@ def test_workflow_cli_state_row_requires_the_stage_to_be_completed(tmp_path):
     row = audit_mod._workflow_cli_state_row(str(tmp_path), cmd)
     assert row == {"slug": "hidden", "stage": "one", "next": None,
                    "status": "completed"}, row
+
+
+# --- compound CLI completions (E-544) ----------------------------------------
+
+def test_workflow_cli_records_pair_each_mutation_with_its_own_stage():
+    first = json.dumps({"ok": True, "slug": "s", "completed": ["analyze"],
+                        "current": "map", "status": "active"}, indent=1)
+    second = json.dumps({"ok": True, "slug": "s", "completed": ["analyze", "map"],
+                         "current": "plan", "status": "active"}, indent=1)
+    cmd = ("python3 workflow.py complete --slug s --stage analyze && "
+           "python3 workflow.py complete --slug s --stage map")
+    output = '{"runs": []}\n' + first + "\n" + second
+    records = audit_mod._workflow_cli_records(output, cmd)
+    rows = audit_mod._workflow_cli_rows(records, cmd)
+    assert [(r["slug"], r["stage"], r["next"], r["status"])
+            for r in rows] == [
+        ("s", "analyze", "map", "active"),
+        ("s", "map", "plan", "active"),
+    ], rows
+
+
+def test_workflow_cli_rows_ignore_refused_and_non_complete_records():
+    cmd = ("python3 workflow.py complete --slug a --stage one ; "
+           "python3 workflow.py complete --slug b --stage one && "
+           "python3 workflow.py create --slug c")
+    out = (json.dumps({"ok": True, "slug": "a", "completed": ["one"],
+                       "current": "two", "status": "active"}, indent=1) + "\n"
+           + json.dumps({"ok": False, "slug": "b", "error": "missing"},
+                        indent=1) + "\n"
+           + json.dumps({"ok": True, "slug": "c", "state": {}}, indent=1))
+    records = audit_mod._workflow_cli_records(out, cmd)
+    rows = audit_mod._workflow_cli_rows(records, cmd)
+    assert [(r["slug"], r["stage"]) for r in rows] == [("a", "one")], rows
+
+
+def test_workflow_cli_state_rows_report_every_completed_invocation(tmp_path):
+    spec = {
+        "id": "compound-state",
+        "title": "Compound state",
+        "start": "one",
+        "stages": [
+            {"id": "one", "title": "One",
+             "evidence": {"kind": "artifact", "path": "go.md",
+                          "contains": ["GO"], "min": 1},
+             "next": [{"to": "two"}]},
+            {"id": "two", "title": "Two",
+             "evidence": {"kind": "artifact", "path": "go.md",
+                          "contains": ["GO2"], "min": 1},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert wf_engine.create(str(tmp_path), spec, slug="h")["ok"]
+    (tmp_path / "go.md").write_text("GO\nGO2\n", encoding="utf-8")
+    assert wf_engine.complete(str(tmp_path), "h", "one")["ok"]
+    assert wf_engine.complete(str(tmp_path), "h", "two")["ok"]
+    cmd = ("python3 workflow.py complete --slug h --stage one && "
+           "python3 workflow.py complete --slug h --stage two")
+    rows = audit_mod._workflow_cli_state_rows(str(tmp_path), cmd)
+    assert rows == [
+        {"slug": "h", "stage": "one", "next": "two", "status": "active"},
+        {"slug": "h", "stage": "two", "next": None, "status": "completed"},
+    ], rows
+
+
+def test_merge_cli_notice_result_keeps_rows_for_every_run_and_chain():
+    rows = [
+        {"slug": "alpha", "stage": "one", "next": "middle",
+         "status": "active"},
+        {"slug": "beta", "stage": "one", "next": None, "status": "completed"},
+    ]
+    reconcile = {"advanced": [
+        {"slug": "alpha", "stage": "middle", "next": None,
+         "status": "completed"},
+    ]}
+    merged = audit_mod._merge_cli_notice_result(reconcile, rows)
+    slugs = [(r["slug"], r["stage"]) for r in merged["advanced"]]
+    assert slugs == [("alpha", "one"), ("alpha", "middle"),
+                     ("beta", "one")], slugs

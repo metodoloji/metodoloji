@@ -38,17 +38,18 @@ _BROKEN = False
 
 _AUDIT_CLI_NEW = '''        notice_result = reconcile_result
         if mutation_verb:
-            cli_payload = _workflow_cli_payload(tool_output, command_text)
-            if (cli_payload.get("ok") is False
-                    or (cli_payload.get("ok") is None
-                        and exit_code not in (0, None))):
-                # A refused CLI mutation did not advance; keep the human
-                # channel quiet instead of re-announcing the unchanged run.
+            if (not cli_ok and cli_refused) or (
+                    not cli_ok and not cli_refused
+                    and exit_code not in (0, None)):
+                # No successful CLI mutation: a refusal did not advance, so
+                # keep the human channel quiet instead of re-announcing the
+                # unchanged run. A compound command with an earlier successful
+                # complete still announces it (E-544); hidden output with a
+                # non-zero exit status makes no completion claim (E-543).
                 return result
-            cli_row = (_workflow_cli_transition(tool_output, command_text)
-                       or (cli_fallback_row if exit_code == 0 else {}))
+            rows = cli_rows or (cli_fallback_rows if exit_code == 0 else [])
             notice_result = _merge_cli_notice_result(
-                reconcile_result, cli_row)'''
+                reconcile_result, rows)'''
 _AUDIT_CLI_OLD = '        notice_result = reconcile_result'
 
 _SEO_TOKENS = ("- ISSUE-001 broken\n"

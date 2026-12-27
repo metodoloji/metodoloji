@@ -7,7 +7,7 @@
 Probes:
   1. a real compound `status && complete` output (two JSON objects) selects the complete result and cascades the run to completed with the full chain notice
   2. a final `complete` followed by a read-only `status` object still announces the completed run (status JSON does not displace the mutation result)
-  3. a three-invocation `status && complete && complete` output selects the last mutation and uses its own `--stage` argument for the full notice
+  3. a three-invocation `status && complete && complete` output reports every mutation stage (analyze -> map -> ...) with each own `--stage` argument
   4. a refused mutation followed by a successful read `status` object does not reconcile another satisfied active run and emits no user message
   5. a successful final `complete` followed by an error-only read `status` object still selects the complete result and announces the completion
   6. noisy multi-object output still selects the mutation payload, while garbage-only output stays non-reconciling and fail-open
@@ -388,7 +388,7 @@ def _probe_three_invocations_use_last_stage(root):
     hook_proc, data = _audit(plugin, project, payload)
     state = _status(plugin, project, "seo")
     expected = ("workflow 'seo' completed "
-                "(map -> plan -> apply -> test -> completed)")
+                "(analyze -> map -> plan -> apply -> test -> completed)")
     ok = (first.returncode == 0 and second.returncode == 0
           and hook_proc.returncode == 0
           and state.get("status") == "completed"
@@ -518,7 +518,7 @@ PROBES = (
 PROBE_NAMES = (
     "a real compound `status && complete` output (two JSON objects) selects the complete result and cascades the run to completed with the full chain notice",
     "a final `complete` followed by a read-only `status` object still announces the completed run (status JSON does not displace the mutation result)",
-    "a three-invocation `status && complete && complete` output selects the last mutation and uses its own `--stage` argument for the full notice",
+    "a three-invocation `status && complete && complete` output reports every mutation stage (analyze -> map -> ...) with each own `--stage` argument",
     "a refused mutation followed by a successful read `status` object does not reconcile another satisfied active run and emits no user message",
     "a successful final `complete` followed by an error-only read `status` object still selects the complete result and announces the completion",
     "noisy multi-object output still selects the mutation payload, while garbage-only output stays non-reconciling and fail-open",

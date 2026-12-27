@@ -81,3 +81,16 @@ def test_completed_turn_line_ignores_malformed_and_active_only_results(tmp_path)
                 {"advanced": [{"slug": "s", "stage": "a", "next": "b",
                                "status": "active"}]}):
         assert notice.turn_line(str(tmp_path), result=bad) == ""
+
+
+def test_completed_turn_line_survives_an_active_sibling_run(tmp_path):
+    _create_run(tmp_path, "active-run")
+    result = {"advanced": [
+        {"slug": "finished-run", "stage": "one", "next": None,
+         "status": "completed"},
+    ]}
+    line = notice.turn_line(str(tmp_path), result=result)
+    assert "workflow 'finished-run' completed (one -> completed)" in line
+    assert "active-run" in line
+    assert "\n" not in line
+    assert len(line) <= notice.MAX_CHARS

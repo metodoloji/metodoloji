@@ -40,15 +40,18 @@ _BROKEN = False
 _RECONCILE_NEW = '''            if mutation_verb:
                 # A successful CLI mutation writes run state, so the artifact
                 # cascade can continue from its new stage (E-538). A refused
-                # mutation (ok=false) did not advance and must not reconcile.
-                # When stdout was redirected or transformed, a numeric exit
-                # code 0 stands in for the parsed ok=true result (E-543).
-                if cli_payload.get("ok") is True:
+                # mutation (ok=false) did not advance and must not reconcile,
+                # but in a compound command any successful mutation authorizes
+                # the cascade even when a later one refused (E-544). When
+                # stdout was redirected or transformed, a numeric exit code 0
+                # stands in for a parsed ok=true result (E-543).
+                if cli_ok:
                     reconcile_due = True
-                elif (cli_payload.get("ok") is not False
-                      and exit_code == 0):
+                elif cli_refused:
+                    reconcile_due = False
+                elif exit_code == 0:
                     reconcile_due = (mutation_verb != "complete"
-                                     or bool(cli_fallback_row))'''
+                                     or bool(cli_fallback_rows))'''
 _RECONCILE_OLD = '''            if mutation_verb:
                 reconcile_due = False'''
 
