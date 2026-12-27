@@ -1,0 +1,6 @@
+{"check": "resource launchers (`timeout 30`, `nice -n 10`, `stdbuf -o0`) raise guard thresholds and audit a wrapped successful `complete`", "ok": true, "detail": "resource launchers detected", "impl": "product"}
+{"check": "shell reserved words introducing a command (`then`, `do`, `!`, `{`, `if ...`) raise guard thresholds and audit a wrapped block notice", "ok": true, "detail": "reserved words detected", "impl": "product"}
+{"check": "backtick command substitution around a workflow invocation raises guard thresholds and audits a wrapped successful `complete`", "ok": true, "detail": "backticks detected", "impl": "product"}
+{"check": "resource launchers compose with shell wrappers, env prefixes, uv and sudo chains for guard thresholds", "ok": true, "detail": "launcher wrapper chains resolved", "impl": "product"}
+{"check": "hidden stdout through a timeout + shell wrapper (`exit_code` 0) resolves the inner complete and cascades the full chain", "ok": true, "detail": "rc=0 status=completed sys=\"Chain — workflow 'seo' completed (analyze -> map -> plan -> apply -> test -> completed)\"", "impl": "product"}
+{"check": "wrapped prose, single-quoted command text, missing timeout durations, grep arguments and read-only wrapped statuses stay silent and allowed in guard and audit", "ok": true, "detail": "all silent and allowed", "impl": "product"}

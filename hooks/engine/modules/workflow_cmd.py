@@ -10,8 +10,11 @@ Parse with shlex punctuation-aware, split the command into list/pipeline
 segments, accept workflow.py only when the segment's launch head resolves to it
 (direct command word, after assignment/launcher prefixes such as `sudo`/`env`
 with their options, as a python/uv script, or as the inner script of a
-`bash -c`/`sh -c` wrapper reached through those prefixes, E-542), skip global
-options before the verb, and descend into wrapper scripts. A compound command
+`bash -c`/`sh -c` wrapper reached through those prefixes, E-542), also accept
+resource launchers (`timeout`, `nice`, `stdbuf`), shell reserved words that
+introduce a command (`then`, `do`, `{`, `!`) and backtick substitutions
+(E-545), skip global options before the verb, and descend into wrapper scripts.
+A compound command
 may invoke workflow.py more than once (`status && complete`, E-539), so callers
 iterate :func:`invocations` rather than reading only the first verb; each
 invocation carries its own arguments so `--force` is scoped to the command that
@@ -30,9 +33,15 @@ MUTATION_VERBS = frozenset({
 _SHELLS = frozenset({"bash", "sh", "zsh"})
 _LAUNCH_PREFIXES = frozenset({
     "sudo", "env", "command", "exec", "time", "nohup",
+    "timeout", "nice", "stdbuf",
 })
-_PUNCTUATION = "();<>|&\n"
+_SHELL_RESERVED = frozenset({
+    "if", "then", "elif", "else", "while", "until", "do", "done",
+    "fi", "esac", "!", "{", "}",
+})
+_PUNCTUATION = "();<>|&\n`"
 _ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$")
+_DURATION_RE = re.compile(r"^\d+(?:\.\d+)?[smhd]?$")
 _WRAPPER_DEPTH = 4
 _PYTHON_VALUE_OPTS = frozenset({
     "-W", "-X", "-Q", "--check-hash-based-pycs",
@@ -52,6 +61,13 @@ _UV_GLOBAL_VALUE_OPTS = frozenset({
     "--prerelease", "--exclude-newer", "--index", "--index-url",
     "--default-index", "--find-links", "--constraints", "--overrides",
 })
+_TIMEOUT_VALUE_OPTS = frozenset({"-s", "-k"})
+_TIMEOUT_LONG_VALUE_OPTS = frozenset({"--signal", "--kill-after"})
+_TIMEOUT_FLAG_OPTS = frozenset({
+    "--preserve-status", "--foreground", "-v", "--verbose",
+})
+_STDBUF_VALUE_OPTS = frozenset({"-i", "-o", "-e"})
+_STDBUF_LONG_VALUE_OPTS = frozenset({"--input", "--output", "--error"})
 _UV_RUN_VALUE_OPTS = frozenset({
     "--with", "--with-editable", "--with-requirements", "--extra", "--group",
     "--package", "--script", "--from", "--module", "--env-file",
@@ -70,7 +86,7 @@ def _is_separator(token: str) -> bool:
 def _tokenize(command: str) -> list[str]:
     try:
         import shlex
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=_PUNCTUATION)
         lexer.whitespace_split = True
         return list(lexer)
     except Exception:
@@ -97,6 +113,17 @@ def _command_base(token: str) -> str:
 def _skip_assignments(tokens: list[str], index: int) -> int:
     while index < len(tokens) and _ASSIGNMENT_RE.match(tokens[index]):
         index += 1
+    return index
+
+
+def _skip_command_words(tokens: list[str], index: int) -> int:
+    """Skip assignments and shell reserved words introducing a command."""
+    while index < len(tokens):
+        token = tokens[index]
+        if _ASSIGNMENT_RE.match(token) or token in _SHELL_RESERVED:
+            index += 1
+            continue
+        break
     return index
 
 
@@ -258,6 +285,26 @@ def _prefix_command_index(
         return _skip_assignments(tokens, index)
     if base == "nohup":
         return _skip_assignments(tokens, start)
+    if base == "timeout":
+        index = _skip_options(
+            tokens, start, value_opts=_TIMEOUT_VALUE_OPTS,
+            long_value_opts=_TIMEOUT_LONG_VALUE_OPTS)
+        if index >= len(tokens):
+            return None
+        duration = tokens[index]
+        if not _DURATION_RE.match(duration):
+            return None
+        return _skip_assignments(tokens, index + 1)
+    if base == "nice":
+        index = _skip_options(
+            tokens, start, value_opts=frozenset({"-n"}),
+            long_value_opts=frozenset({"--adjustment"}))
+        return _skip_assignments(tokens, index)
+    if base == "stdbuf":
+        index = _skip_options(
+            tokens, start, value_opts=_STDBUF_VALUE_OPTS,
+            long_value_opts=_STDBUF_LONG_VALUE_OPTS)
+        return _skip_assignments(tokens, index)
     return None
 
 
@@ -292,7 +339,7 @@ def _resolve_uv(tokens: list[str], start: int, depth: int):
 
 def _resolve_command(tokens: list[str], index: int = 0, depth: int = 0):
     """Resolve the launch head at `tokens[index]` to workflow/wrapper/None."""
-    index = _skip_assignments(tokens, index)
+    index = _skip_command_words(tokens, index)
     if index >= len(tokens):
         return None
     word = tokens[index]

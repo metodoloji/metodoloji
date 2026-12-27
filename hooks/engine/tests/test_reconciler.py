@@ -955,3 +955,57 @@ def test_merge_cli_notice_result_keeps_rows_for_every_run_and_chain():
     slugs = [(r["slug"], r["stage"]) for r in merged["advanced"]]
     assert slugs == [("alpha", "one"), ("alpha", "middle"),
                      ("beta", "one")], slugs
+
+
+# --- shell context and resource launchers (E-545) ----------------------------
+
+def test_workflow_invocations_resolve_resource_launchers():
+    detect = audit_mod._workflow_mutation_verb
+    assert detect(
+        "timeout 30 python3 workflow.py complete --slug s --stage one --force"
+    ) == "complete"
+    assert detect(
+        "timeout -s KILL -k 5s 30s nice -n 10 python3 workflow.py block "
+        "--slug s --reason r"
+    ) == "block"
+    assert detect(
+        "stdbuf -o0 python3 workflow.py create --builtin x"
+    ) == "create"
+    assert detect(
+        "nice -10 env FOO=1 bash -c 'python3 workflow.py complete --slug s "
+        "--stage one'"
+    ) == "complete"
+    assert detect(
+        "timeout python3 workflow.py complete --slug s --stage one"
+    ) == ""
+    assert detect(
+        "timeout 30 echo python3 workflow.py complete --slug s --force"
+    ) == ""
+
+
+def test_workflow_invocations_resolve_shell_reserved_words_and_backticks():
+    detect = audit_mod._workflow_mutation_verb
+    assert detect(
+        "if true; then python3 workflow.py complete --slug s --stage one; fi"
+    ) == "complete"
+    assert detect(
+        "for s in demo; do python3 workflow.py block --slug s --reason r; done"
+    ) == "block"
+    assert detect(
+        "! python3 workflow.py create --builtin x"
+    ) == "create"
+    assert detect(
+        "{ python3 workflow.py complete --slug s --stage one --force; }"
+    ) == "complete"
+    assert detect(
+        "echo `python3 workflow.py complete --slug s --stage one`"
+    ) == "complete"
+    assert detect(
+        "out=`python3 workflow.py create --builtin x`"
+    ) == "create"
+    assert detect(
+        "echo '`python3 workflow.py complete --slug s --force`'"
+    ) == ""
+    assert detect(
+        "echo 'timeout 30 python3 workflow.py complete --slug s --force'"
+    ) == ""
