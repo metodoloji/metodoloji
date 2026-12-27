@@ -137,6 +137,9 @@ def validate(spec: dict) -> list[str]:
         problems.append("'title' must be a string")
     elif not title.strip():
         problems.append("missing 'title'")
+    artifact = spec.get("artifact")
+    if artifact is not None and not isinstance(artifact, str):
+        problems.append("'artifact' must be a string")
 
     stages = spec.get("stages")
     if not isinstance(stages, list) or not stages:

@@ -433,6 +433,57 @@ def test_create_refuses_non_string_title_before_writing(tmp_path):
     assert not (tmp_path / ".metodoloji" / "workflow").exists()
 
 
+@pytest.mark.parametrize("artifact", [5, ["docs/notes.md"], {"path": "x"},
+                                        False, 0, []])
+def test_validate_rejects_non_string_artifact(artifact):
+    """A non-string artifact was coerced by str() into a bogus tracked pointer (E-567)."""
+    s = _spec()
+    s["artifact"] = artifact
+    problems = spec_mod.validate(s)
+    assert "'artifact' must be a string" in problems, problems
+
+
+@pytest.mark.parametrize("artifact", [None, "", "  ", "docs/notes.md"])
+def test_validate_accepts_absent_null_blank_and_string_artifact(artifact):
+    s = _spec()
+    if artifact is None:
+        s["artifact"] = None
+    else:
+        s["artifact"] = artifact
+    assert spec_mod.validate(s) == []
+
+
+def test_create_refuses_non_string_artifact_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["artifact"] = ["docs/notes.md"]
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert "'artifact' must be a string" in got["problems"]
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_string_artifact_is_delivered_and_non_string_copy_is_withheld(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["artifact"] = "docs/notes.md"
+    engine.create(root, s)
+    st = engine.status(root, "demo")
+    assert st["artifact"] == "docs/notes.md"
+    assert st["artifact_note"] == ""
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    data = json.loads(copy.read_text(encoding="utf-8"))
+    data["artifact"] = 5
+    copy.write_text(json.dumps(data), encoding="utf-8")
+    st = engine.status(root, "demo")
+    assert st["artifact"] is None
+    assert "must be a string" in st["artifact_note"]
+    assert "got 5" in st["artifact_note"]
+    line = advisory.peek(root)
+    assert "tracked in" not in line
+    assert "must be a string" in line
+
+
 @pytest.mark.parametrize("when", [
     {"key": "go", "equals": 123},
     {"key": "go", "equals": True},

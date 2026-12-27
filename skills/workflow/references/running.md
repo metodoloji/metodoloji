@@ -92,7 +92,8 @@ outside one arrives as `artifact: null` with an `artifact_note` naming what the 
 the root, and the session line says the same thing instead of naming a location to track — fix the
 spec, or the run's own `artifact` stays withheld. `create` refuses such a spec outright, before
 anything is written; a run an older tree already saved keeps working, its read surfaces just
-report the outside pointer.
+report the outside pointer. The field must be a string: a hand-edited/older spec copy carrying a
+non-string `artifact` is withheld the same way and its `artifact_note` says it must be a string.
 
 A `command` completion ("this argv exited 0") cannot be re-derived by looking, so it is dated
 too (E-064): completing it records the **tracked code state** it ran in — the commit HEAD names

@@ -109,7 +109,15 @@ def declared_artifact(project_root: str, spec: dict) -> dict:
     at all: `artifact` is None and `artifact_note` names what the spec declares
     and why it was withheld, so nothing is hidden and nothing is trusted.
     """
-    declared = str((spec or {}).get("artifact") or "").strip()
+    raw = (spec or {}).get("artifact")
+    if raw is None:
+        return {"artifact": None, "artifact_note": ""}
+    if not isinstance(raw, str):
+        return {"artifact": None,
+                "artifact_note": (f"spec 'artifact' must be a string "
+                                  f"(got {raw!r}) — a run's artifact is a "
+                                  f"project-relative path")}
+    declared = raw.strip()
     if not declared:
         return {"artifact": None, "artifact_note": ""}
     root_real = paths_mod.root_of(project_root)

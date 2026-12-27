@@ -54,7 +54,7 @@ kernel then runs it mechanically. If the intent changes, the spec changes — vi
 | `id` | lowercase `[a-z0-9._-]`, starts alphanumeric. Becomes the run slug by default. |
 | `title` | required string, non-empty. A non-string value (`123`, a list, an object, `null`, a boolean) is refused with `'title' must be a string`; missing or blank keeps `missing 'title'`. |
 | `intent` | optional but strongly recommended — the paragraph a later session reads instead of guessing. |
-| `artifact` | optional; the single human-readable file the process maintains. Advisory to the user, and the usual target of `artifact` evidence. |
+| `artifact` | optional string; the single human-readable file the process maintains. Advisory to the user, and the usual target of `artifact` evidence. Missing, `null` or blank means no artifact; any other non-string value is refused with `'artifact' must be a string`. |
 | `start` | must name a stage. It cannot be a terminal stage with no evidence: that end marker would create an active run that can never be completed; a terminal stage with evidence may be a start (a one-stage workflow). |
 | `stages[].id` | unique, same character rule as `id`. |
 | `stages[].title` | required string, non-empty. A non-string value is refused with `stage '<id>': title must be a string`; missing or blank keeps `stage '<id>' has no title`. |
