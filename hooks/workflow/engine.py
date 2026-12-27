@@ -153,7 +153,14 @@ def create(project_root: str, spec: dict, *, slug: str | None = None,
                             "--slug", slug, "--force")
         return _fail(f"workflow '{slug}' already exists — reset it with "
                      f"`{reset}`", slug=slug)
-    flag_error = _validate_branch_flags(slug, spec, list((flags or {}).keys()))
+    normalized_flags: dict[str, str] = {}
+    for raw_key, raw_value in (flags or {}).items():
+        key_text = str(raw_key).strip()
+        if not key_text:
+            return _fail("branch flag key must be a non-empty name "
+                         f"(got {raw_key!r})")
+        normalized_flags[key_text] = str(raw_value).strip()
+    flag_error = _validate_branch_flags(slug, spec, list(normalized_flags))
     if flag_error:
         return flag_error
     # Per-run snapshot: two stories run the same builtin spec at once, and a
@@ -169,7 +176,7 @@ def create(project_root: str, spec: dict, *, slug: str | None = None,
         "completed": [],
         # Branch flags arrive with creation so the first transition can read
         # them without a separate write.
-        "flags": {str(k): str(v) for k, v in (flags or {}).items()},
+        "flags": normalized_flags,
         "blocked": None,
         "history": [_history_line(spec["start"], "start")],
         "created_at": _now(),
@@ -434,11 +441,15 @@ def flag(project_root: str, slug: str, key: str, value: str) -> dict:
     if not spec:
         return _fail(f"spec for '{slug}' is missing — cannot validate branch "
                      f"flag '{key}'")
-    flag_error = _validate_branch_flags(slug, spec, [key])
+    key_text = str(key).strip()
+    if not key_text:
+        return _fail("branch flag key must be a non-empty name "
+                     f"(got {key!r})")
+    flag_error = _validate_branch_flags(slug, spec, [key_text])
     if flag_error:
         return flag_error
     flags = dict(state.get("flags", {}))
-    flags[key] = str(value)
+    flags[key_text] = str(value).strip()
     state["flags"] = flags
     warnings = _save_state(project_root, slug, state)
     return {"ok": True, "slug": slug, "flags": flags,

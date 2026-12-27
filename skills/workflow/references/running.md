@@ -118,8 +118,9 @@ python3 {metodoloji-root}/hooks/scripts/workflow.py flag --slug <slug> --key reg
   --value true --project-root {project-root}
 ```
 
-The taken edge **consumes** the flag, so the next pass follows the default edge. Set a flag
-only when the condition is genuinely true; never set one to steer the run somewhere you prefer.
+The taken edge **consumes** the flag, so the next pass follows the default edge. Key and value
+are trimmed on write (a blank key is refused); set a flag only when the condition is genuinely
+true; never set one to steer the run somewhere you prefer.
 
 ## Blocked, paused and finished
 

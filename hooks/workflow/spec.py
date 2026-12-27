@@ -297,8 +297,11 @@ def _valid_when(when) -> bool:
     if not isinstance(when, dict):
         return False
     if "key" in when:
+        key = when.get("key")
         return (set(when) == {"key", "equals"}
-                and isinstance(when["key"], str)
+                and isinstance(key, str)
+                and bool(key)
+                and key == key.strip()
                 and isinstance(when["equals"], str))
     if "all" in when:
         return (set(when) == {"all"}

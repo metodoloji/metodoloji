@@ -189,6 +189,83 @@ def test_a_terminal_start_with_evidence_completes(tmp_path):
     assert done["status"] == "completed"
 
 
+@pytest.mark.parametrize("key", ["", "  ", " go", "go ", "\tgo"])
+def test_validate_rejects_a_blank_or_padded_when_key(key):
+    """A branch flag key is trimmed everywhere, so blank/padded keys never match (E-563)."""
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": "c", "when": {"key": key,
+                                                   "equals": "true"}},
+                              {"to": "done"}]
+    problems = spec_mod.validate(s)
+    assert any("stage 'b': next[0].when is malformed" in p
+               for p in problems), problems
+
+
+def test_validate_still_accepts_an_empty_equals_value():
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": "c", "when": {"key": "redo",
+                                                   "equals": ""}},
+                              {"to": "done"}]
+    assert spec_mod.validate(s) == []
+
+
+def test_flag_trims_key_and_value_so_the_condition_matches(tmp_path):
+    root = str(tmp_path)
+    engine.create(root, _spec())
+    _write(tmp_path / "log.md", "A1\n")
+    assert engine.complete(root, "demo", "a")["ok"] is True
+    got = engine.flag(root, "demo", " redo ", " true ")
+    assert got["ok"] is True
+    assert got["flags"] == {"redo": "true"}
+    assert engine.status(root, "demo")["flags"] == {"redo": "true"}
+    decision = engine.complete(root, "demo", "b", note="ok")["next"]
+    assert decision["stage"] == "c"
+    assert decision["cleared"] == ["redo"]
+
+
+def test_create_normalizes_flag_keys_and_values(tmp_path):
+    root = str(tmp_path)
+    got = engine.create(root, _spec(), flags={" redo ": " true "})
+    assert got["ok"] is True
+    assert got["state"]["flags"] == {"redo": "true"}
+
+
+@pytest.mark.parametrize("key", ["", "   ", "\t"])
+def test_flag_and_create_refuse_a_blank_flag_key(tmp_path, key):
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), flags={key: "x"})["ok"] is False
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+    engine.create(root, _spec())
+    state_path = tmp_path / ".metodoloji" / "workflow" / "demo.state.json"
+    before = state_path.read_bytes()
+    got = engine.flag(root, "demo", key, "true")
+    assert got["ok"] is False
+    assert "branch flag key must be a non-empty name" in got["error"]
+    assert state_path.read_bytes() == before
+
+
+def test_flag_blank_key_precedence_for_missing_and_completed_runs(tmp_path):
+    root = str(tmp_path)
+    missing = engine.flag(root, "nope", "  ", "true")
+    assert missing["ok"] is False and "no workflow 'nope'" in missing["error"]
+    linear = {
+        "id": "linear",
+        "title": "Linear",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    engine.create(root, linear)
+    engine.complete(root, "linear", "a", note="ok")
+    late = engine.flag(root, "linear", "  ", "true")
+    assert late["ok"] is False
+    assert "is completed" in late["error"]
+    assert "branch flag key" not in late["error"]
+
+
 @pytest.mark.parametrize("to", [["done"], {"stage": "done"}, 123, "", True])
 def test_validate_rejects_a_non_string_to_without_crashing(to):
     """An unhashable `to` crashed validate with TypeError (E-561)."""

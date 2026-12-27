@@ -87,7 +87,7 @@ the spec is wrong — give it a token nothing else emits.
 Deliberately tiny and total. Anything not matching is rejected at validation time.
 
 ```
-{"key": "<flag>", "equals": "<string>"}   flag value == string (equals must be a string)
+{"key": "<flag>", "equals": "<string>"}   flag value == string (key must be non-blank without surrounding whitespace; equals must be a string, "" is allowed)
 {"all": [<cond>, ...]}                    every condition holds
 {"any": [<cond>, ...]}                    at least one holds
 {}  or null                               always true
@@ -97,7 +97,8 @@ Each condition object takes exactly one form (no extra keys; e.g. `{"key": ..., 
 must not also carry `any`). Anything else is rejected at validation time.
 
 Flags are set with `flag --key K --value V` (e.g. the `test` stage sets `regressed=true` when
-a fix fails). **A taken conditional edge consumes its flags**, so the default edge wins next
+a fix fails). Key and value are trimmed identically by `flag` and `create --flag`; a blank key is
+refused, and a blank value clears the flag. **A taken conditional edge consumes its flags**, so the default edge wins next
 time round — that is what makes a loop-back branch fire once instead of looping forever.
 
 ## Authoring procedure
