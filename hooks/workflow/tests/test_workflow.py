@@ -167,6 +167,50 @@ def test_create_refuses_malformed_evidence_before_writing(tmp_path):
     assert not (tmp_path / ".metodoloji" / "workflow" / "specs").exists()
 
 
+@pytest.mark.parametrize("requires, needle", [
+    ("a", "requires must be a list of stage ids"),
+    (5, "requires must be a list of stage ids"),
+    ({"a": True}, "requires must be a list of stage ids"),
+    (["a", 1], "requires[1] must be a stage id string"),
+    (["a", ""], "requires[1] must be a stage id string"),
+    (["b"], "stage 'b': requires itself"),
+    (["ghost"], "requires unknown stage 'ghost'"),
+])
+def test_validate_rejects_malformed_requires(requires, needle):
+    """requires must be a list of stage ids, and never itself (E-554)."""
+    s = _spec()
+    s["stages"][1]["requires"] = requires
+    problems = " | ".join(spec_mod.validate(s))
+    assert needle in problems, problems
+
+
+def test_validate_rejects_self_requirement_on_first_stage():
+    s = _spec()
+    s["stages"][0]["requires"] = ["a"]
+    problems = spec_mod.validate(s)
+    assert any("stage 'a': requires itself" in p for p in problems), problems
+
+
+def test_validate_accepts_requires_none_and_stage_list():
+    s = _spec()
+    s["stages"][1]["requires"] = None
+    assert spec_mod.validate(s) == []
+    s["stages"][1]["requires"] = ["a"]
+    assert spec_mod.validate(s) == []
+
+
+def test_create_refuses_malformed_requires_before_writing(tmp_path):
+    s = _spec()
+    s["stages"][1]["requires"] = 5
+    root = str(tmp_path)
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("requires must be a list of stage ids" in p
+               for p in (got.get("problems") or []))
+    assert store_mod.list_slugs(root) == []
+    assert not (tmp_path / ".metodoloji" / "workflow" / "specs").exists()
+
+
 def test_validate_accepts_well_formed_command_and_artifact_evidence():
     s = _spec()
     s["stages"][0]["evidence"] = {

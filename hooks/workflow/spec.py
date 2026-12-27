@@ -215,9 +215,21 @@ def validate(spec: dict) -> list[str]:
         if not isinstance(st, dict) or st.get("id") not in id_set:
             continue
         st_id = st["id"]
-        for req in st.get("requires", []) or []:
-            if req not in id_set:
-                problems.append(f"stage '{st_id}': requires unknown stage '{req}'")
+        requires = st.get("requires", [])
+        if requires is None:
+            requires = []
+        if not isinstance(requires, list):
+            problems.append(f"stage '{st_id}': requires must be a list of stage ids")
+        else:
+            for i, req in enumerate(requires):
+                if not isinstance(req, str) or not req:
+                    problems.append(
+                        f"stage '{st_id}': requires[{i}] must be a stage id string")
+                    continue
+                if req == st_id:
+                    problems.append(f"stage '{st_id}': requires itself")
+                elif req not in id_set:
+                    problems.append(f"stage '{st_id}': requires unknown stage '{req}'")
         nxt = st.get("next", [])
         if st.get("terminal"):
             if nxt:

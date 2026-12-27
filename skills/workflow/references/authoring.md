@@ -57,7 +57,7 @@ kernel then runs it mechanically. If the intent changes, the spec changes — vi
 | `artifact` | optional; the single human-readable file the process maintains. Advisory to the user, and the usual target of `artifact` evidence. |
 | `start` | must name a stage. |
 | `stages[].id` | unique, same character rule as `id`. |
-| `stages[].requires` | stage ids that must be completed first (usually the `next` predecessor; declare it when a stage can be reached by more than one path). |
+| `stages[].requires` | list of stage ids that must be completed first (usually the `next` predecessor; declare it when a stage can be reached by more than one path). Must be a list of known stage ids and never the stage itself. |
 | `stages[].evidence` | **required on every non-terminal stage** — see below. |
 | `stages[].next` | non-empty list of edges. Edge `{"to": "<stage-id>"}` or `{"to": "end"}`. A `when` condition applies to either destination: an unmatched `end` edge is skipped like any other edge. |
 | `stages[].terminal` | `true` → the run ends here and `next` must be absent. A terminal stage with **no** evidence finishes the run the moment it is entered (an end marker); a terminal stage **with** evidence is real work and must be completed explicitly. |
@@ -109,7 +109,8 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    `{kernel} validate --spec <path>` — exit 0 means runnable. Validation rejects a malformed
    `id`, a duplicate stage id, a missing `evidence` on a non-terminal stage, a malformed
    `evidence` field (non-string artifact `path`, non-list `contains`, non-integer `min`/`rc`/
-   `timeout`, negative `retry_delay`, or non-list `argv`), an edge naming an unknown stage, a
+   `timeout`, negative `retry_delay`, or non-list `argv`), a malformed `requires` field (non-list,
+   non-string entry, self-requirement, or unknown stage), an edge naming an unknown stage, a
    terminal stage that declares `next`, an edge **shadowed** by an unconditional (always-true)
    edge before it, a malformed `when` condition (including on an `end` edge), and any stage
    **unreachable** from `start` (an unreachable stage is dead weight: the process does not do
