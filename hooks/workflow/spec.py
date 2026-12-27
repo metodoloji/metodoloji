@@ -140,6 +140,15 @@ def validate(spec: dict) -> list[str]:
     artifact = spec.get("artifact")
     if artifact is not None and not isinstance(artifact, str):
         problems.append("'artifact' must be a string")
+    intent = spec.get("intent")
+    if intent is not None and not isinstance(intent, str):
+        problems.append("'intent' must be a string")
+    version = spec.get("version")
+    if version is not None and (
+            isinstance(version, bool)
+            or not isinstance(version, int)
+            or version < 1):
+        problems.append("'version' must be a positive integer")
 
     stages = spec.get("stages")
     if not isinstance(stages, list) or not stages:
@@ -165,6 +174,23 @@ def validate(spec: dict) -> list[str]:
             problems.append(f"stage '{st_id}': title must be a string")
         elif not st_title.strip():
             problems.append(f"stage '{st_id}' has no title")
+        goal = st.get("goal")
+        if goal is not None and not isinstance(goal, str):
+            problems.append(f"stage '{st_id}': goal must be a string")
+        actions = st.get("actions")
+        if actions is not None:
+            if not isinstance(actions, list):
+                problems.append(
+                    f"stage '{st_id}': actions must be a list of strings")
+            else:
+                for i, action in enumerate(actions):
+                    if not isinstance(action, str):
+                        problems.append(
+                            f"stage '{st_id}': actions[{i}] must be a string")
+                    elif not action.strip():
+                        problems.append(
+                            f"stage '{st_id}': actions[{i}] must be a "
+                            f"non-empty string")
 
         terminal = st.get("terminal", False)
         if not isinstance(terminal, bool):

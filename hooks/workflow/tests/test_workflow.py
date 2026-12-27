@@ -484,6 +484,97 @@ def test_string_artifact_is_delivered_and_non_string_copy_is_withheld(tmp_path):
     assert "must be a string" in line
 
 
+@pytest.mark.parametrize("intent", [5, ["intent"], {"text": "x"}, False])
+def test_validate_rejects_non_string_intent(intent):
+    s = _spec()
+    s["intent"] = intent
+    assert "'intent' must be a string" in spec_mod.validate(s)
+
+
+@pytest.mark.parametrize("version", ["1", 0, -1, True, 1.5, [1]])
+def test_validate_rejects_non_positive_or_non_integer_version(version):
+    s = _spec()
+    s["version"] = version
+    assert "'version' must be a positive integer" in spec_mod.validate(s)
+
+
+@pytest.mark.parametrize("goal", [5, ["goal"], {"text": "g"}, False])
+def test_validate_rejects_non_string_stage_goal(goal):
+    s = _spec()
+    s["stages"][0]["goal"] = goal
+    assert "stage 'a': goal must be a string" in spec_mod.validate(s)
+
+
+@pytest.mark.parametrize("actions", ["do it", {"do": "it"}, 5, True])
+def test_validate_rejects_non_list_stage_actions(actions):
+    s = _spec()
+    s["stages"][0]["actions"] = actions
+    assert "stage 'a': actions must be a list of strings" in spec_mod.validate(s)
+
+
+@pytest.mark.parametrize("actions, needle", [
+    ([1], "stage 'a': actions[0] must be a string"),
+    (["ok", None], "stage 'a': actions[1] must be a string"),
+    ([""], "stage 'a': actions[0] must be a non-empty string"),
+    (["ok", "  "], "stage 'a': actions[1] must be a non-empty string"),
+])
+def test_validate_rejects_bad_action_entries(actions, needle):
+    s = _spec()
+    s["stages"][0]["actions"] = actions
+    assert needle in spec_mod.validate(s)
+
+
+def test_validate_accepts_guidance_fields_and_builtin_specs():
+    s = _spec()
+    s["version"] = 2
+    s["intent"] = "say what the workflow is for"
+    s["stages"][0]["goal"] = "what stage a achieves"
+    s["stages"][0]["actions"] = ["do the work", "record the result"]
+    assert spec_mod.validate(s) == []
+    s["stages"][0]["actions"] = []
+    assert spec_mod.validate(s) == []
+    for name in ("seo-visibility", "methodology-chain"):
+        builtin = spec_mod.load(
+            Path(__file__).resolve().parents[3] / "hooks" / "workflow"
+            / "builtin" / f"{name}.json")
+        assert spec_mod.validate(builtin) == []
+
+
+def test_create_refuses_bad_guidance_fields_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["intent"] = 5
+    s["version"] = "1"
+    s["stages"][0]["goal"] = ["g"]
+    s["stages"][0]["actions"] = ["ok", ""]
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    problems = got["problems"]
+    assert "'intent' must be a string" in problems
+    assert "'version' must be a positive integer" in problems
+    assert "stage 'a': goal must be a string" in problems
+    assert "stage 'a': actions[1] must be a non-empty string" in problems
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_stage_guidance_is_delivered_unchanged(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["version"] = 2
+    s["intent"] = "intent text"
+    s["stages"][0]["title"] = "A"
+    s["stages"][0]["goal"] = "stage goal"
+    s["stages"][0]["actions"] = ["step one", "step two"]
+    s["stages"][0]["evidence"] = {"kind": "note"}
+    engine.create(root, s)
+    st = engine.status(root, "demo")
+    assert st["stage"]["goal"] == "stage goal"
+    assert st["stage"]["actions"] == ["step one", "step two"]
+    nxt = engine.next_stage(root, "demo")
+    assert nxt["stage"]["goal"] == "stage goal"
+    assert nxt["stage"]["actions"] == ["step one", "step two"]
+
+
 @pytest.mark.parametrize("when", [
     {"key": "go", "equals": 123},
     {"key": "go", "equals": True},
