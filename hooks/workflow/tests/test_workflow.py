@@ -201,6 +201,49 @@ def test_validate_rejects_a_blank_or_padded_when_key(key):
                for p in problems), problems
 
 
+@pytest.mark.parametrize("equals", [" true", "true ", " true ",
+                                       "\ttrue", "true\n"])
+def test_validate_rejects_a_padded_when_equals(equals):
+    """Flag values are trimmed on write, so a padded equals can never match (E-564)."""
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": "c", "when": {"key": "redo",
+                                                   "equals": equals}},
+                              {"to": "done"}]
+    problems = spec_mod.validate(s)
+    assert any("stage 'b': next[0].when is malformed" in p
+               for p in problems), problems
+
+
+def test_validate_accepts_an_internal_space_in_equals():
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": "c", "when": {"key": "redo",
+                                                   "equals": "in progress"}},
+                              {"to": "done"}]
+    assert spec_mod.validate(s) == []
+
+
+def test_flag_matches_the_trimmed_internal_space_value(tmp_path):
+    root = str(tmp_path)
+    spec = {
+        "id": "spaced-value",
+        "title": "Spaced value",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done",
+                       "when": {"key": "state", "equals": "in progress"}},
+                      {"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, spec)["ok"]
+    assert engine.flag(root, "spaced-value", "state",
+                       " in progress ")["flags"] == {"state": "in progress"}
+    decision = engine.complete(root, "spaced-value", "a", note="ok")["next"]
+    assert decision["stage"] == "done"
+    assert decision["cleared"] == ["state"]
+
+
 def test_validate_still_accepts_an_empty_equals_value():
     s = _spec()
     s["stages"][1]["next"] = [{"to": "c", "when": {"key": "redo",

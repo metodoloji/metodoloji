@@ -87,7 +87,7 @@ the spec is wrong — give it a token nothing else emits.
 Deliberately tiny and total. Anything not matching is rejected at validation time.
 
 ```
-{"key": "<flag>", "equals": "<string>"}   flag value == string (key must be non-blank without surrounding whitespace; equals must be a string, "" is allowed)
+{"key": "<flag>", "equals": "<string>"}   flag value == string (key must be non-blank and equals must be a string; neither may have leading/trailing whitespace because both flags and conditions are compared trimmed; equals "" is allowed)
 {"all": [<cond>, ...]}                    every condition holds
 {"any": [<cond>, ...]}                    at least one holds
 {}  or null                               always true
