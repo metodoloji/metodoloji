@@ -471,6 +471,72 @@ def test_block_resume_and_list(tmp_path):
     assert engine.list_runs(str(tmp_path))["runs"][0]["slug"] == "demo"
 
 
+@pytest.mark.parametrize("reason", ["", "   ", "\t\n"])
+def test_block_refuses_a_blank_reason_without_mutation(tmp_path, reason):
+    """A blank block reason leaves the operator no diagnosis (E-558)."""
+    root = str(tmp_path)
+    engine.create(root, _spec())
+    state_path = tmp_path / ".metodoloji" / "workflow" / "demo.state.json"
+    events_path = tmp_path / ".metodoloji" / "workflow" / "events.jsonl"
+    before_state = state_path.read_bytes()
+    before_events = events_path.read_bytes()
+    got = engine.block(root, "demo", reason)
+    assert got["ok"] is False
+    assert "block --reason must be a non-empty explanation" in got["error"]
+    assert state_path.read_bytes() == before_state
+    assert events_path.read_bytes() == before_events
+    assert engine.status(root, "demo")["status"] == "active"
+
+
+def test_block_trims_and_stores_the_reason(tmp_path):
+    root = str(tmp_path)
+    engine.create(root, _spec())
+    got = engine.block(root, "demo", "  waiting on access  ")
+    assert got["ok"] is True
+    assert got["blocked"]["reason"] == "waiting on access"
+    assert engine.status(root, "demo")["blocked"]["reason"] == "waiting on access"
+    assert any("|block|waiting on access" in line
+               for line in engine.history(root, "demo")["history"])
+
+
+def test_block_precedence_for_completed_and_missing_runs(tmp_path):
+    root = str(tmp_path)
+    missing = engine.block(root, "nope", "   ")
+    assert missing["ok"] is False and "no workflow 'nope'" in missing["error"]
+    linear = {
+        "id": "linear",
+        "title": "Linear",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    engine.create(root, linear)
+    done = engine.complete(root, "linear", "a", note="ok")
+    assert done["status"] == "completed"
+    late = engine.block(root, "linear", "   ")
+    assert late["ok"] is False
+    assert "is completed" in late["error"]
+    assert "re-open it with" in late["error"]
+    assert "block --reason" not in late["error"]
+
+
+def test_block_on_a_blocked_run_replaces_reason_but_refuses_blank(tmp_path):
+    root = str(tmp_path)
+    engine.create(root, _spec())
+    engine.block(root, "demo", "first reason")
+    state_path = tmp_path / ".metodoloji" / "workflow" / "demo.state.json"
+    before = state_path.read_bytes()
+    blank = engine.block(root, "demo", "  ")
+    assert blank["ok"] is False
+    assert state_path.read_bytes() == before
+    replaced = engine.block(root, "demo", "second reason")
+    assert replaced["ok"] is True
+    assert replaced["blocked"]["reason"] == "second reason"
+
+
 # --- CLI ----------------------------------------------------------------------
 
 def test_cli_create_builtin_and_drive(tmp_path, capsys):

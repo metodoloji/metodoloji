@@ -590,10 +590,15 @@ def block(project_root: str, slug: str, reason: str) -> dict:
                             "--slug", slug, "--force")
         return _fail(f"workflow '{slug}' is completed — a finished run has no "
                      f"block to record; re-open it with `{reset}`")
+    reason_text = str(reason or "").strip()
+    if not reason_text:
+        return _fail("block --reason must be a non-empty explanation "
+                     f"(got {reason!r})")
     state["status"] = "blocked"
-    state["blocked"] = {"stage": state.get("current"), "reason": reason, "ts": _now()}
+    state["blocked"] = {"stage": state.get("current"), "reason": reason_text,
+                        "ts": _now()}
     state.setdefault("history", []).append(
-        _history_line(state.get("current") or "-", "block", reason))
+        _history_line(state.get("current") or "-", "block", reason_text))
     warnings = _save_state(project_root, slug, state)
     _notify_blackboard(project_root, slug, "blocked", state.get("current") or "")
     return {"ok": True, "slug": slug, "blocked": state["blocked"],

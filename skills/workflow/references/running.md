@@ -124,7 +124,9 @@ only when the condition is genuinely true; never set one to steer the run somewh
 ## Blocked, paused and finished
 
 - **Blocked by the user's world** (no access, a decision pending, an external dependency):
-  `block --slug <slug> --reason "…"` records it and stops the run being silently abandoned.
+  `block --slug <slug> --reason "…"` records it and stops the run being silently abandoned;
+  `--reason` must be a non-empty explanation (it is trimmed, and a blank reason is refused
+  without touching state or history).
   `resume` lifts it. Never work around a block.
 - **Blocked by the kernel** (`next` returns no transition matching the state): the spec has no
   edge for the flags you set. Fix the flags (clear the one you set wrongly) or, if the intent
