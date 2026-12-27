@@ -805,6 +805,85 @@ def test_start_without_requires_still_runs_and_later_requires_hold(tmp_path):
     assert engine.status(root, "requires-chain")["status"] == "completed"
 
 
+@pytest.mark.parametrize("requires_by_stage, needle", [
+    ({"b": ["c"], "c": ["b"]}, "stage 'b': requires cycle b -> c -> b"),
+    ({"b": ["c"], "c": ["d"], "d": ["b"]},
+     "stage 'b': requires cycle b -> c -> d -> b"),
+    ({"b": ["a", "c"], "c": ["b"]},
+     "stage 'b': requires cycle b -> c -> b"),
+])
+def test_validate_rejects_requires_cycles(requires_by_stage, needle):
+    """A requires cycle can never complete any member: the run deadlocks (E-570)."""
+    s = _spec()
+    s["stages"].append({"id": "d", "title": "D", "evidence": {"kind": "note"},
+                        "next": [{"to": "done"}]})
+    s["stages"][2]["next"] = [{"to": "d"}]
+    for stage_id, requires in requires_by_stage.items():
+        next(st for st in s["stages"] if st["id"] == stage_id)["requires"] = requires
+    problems = spec_mod.validate(s)
+    assert any(needle in p for p in problems), problems
+
+
+def test_validate_accepts_acyclic_requires_and_diamond():
+    s = {
+        "id": "diamond",
+        "title": "Diamond",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "requires": ["a"],
+             "evidence": {"kind": "note"}, "next": [{"to": "c"}]},
+            {"id": "c", "title": "C", "requires": ["b"],
+             "evidence": {"kind": "note"}, "next": [{"to": "d"}]},
+            {"id": "d", "title": "D", "requires": ["b", "c"],
+             "evidence": {"kind": "note"}, "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert spec_mod.validate(s) == []
+    for name in ("seo-visibility", "methodology-chain"):
+        builtin = spec_mod.load(
+            Path(__file__).resolve().parents[3] / "hooks" / "workflow"
+            / "builtin" / f"{name}.json")
+        assert spec_mod.validate(builtin) == []
+
+
+def test_create_refuses_requires_cycle_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][1]["requires"] = ["c"]
+    s["stages"][2]["requires"] = ["b"]
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("stage 'b': requires cycle b -> c -> b" in p
+               for p in got["problems"])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_acyclic_requires_chain_still_completes(tmp_path):
+    root = str(tmp_path)
+    s = {
+        "id": "requires-diamond",
+        "title": "Requires diamond",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "requires": ["a"],
+             "evidence": {"kind": "note"}, "next": [{"to": "c"}]},
+            {"id": "c", "title": "C", "requires": ["a", "b"],
+             "evidence": {"kind": "note"}, "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, s)["ok"] is True
+    for stage in ("a", "b", "c"):
+        assert engine.complete(root, "requires-diamond", stage,
+                               note="ok")["ok"] is True
+    assert engine.status(root, "requires-diamond")["status"] == "completed"
+
+
 def test_validate_accepts_requires_none_and_stage_list():
     s = _spec()
     s["stages"][1]["requires"] = None

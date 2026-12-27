@@ -270,6 +270,7 @@ def validate(spec: dict) -> list[str]:
                 f"'start' cannot be a terminal stage with no evidence — "
                 f"stage '{start}' is an end marker")
 
+    requires_map: dict[str, list[str]] = {}
     for st in stages:
         if not isinstance(st, dict) or st.get("id") not in id_set:
             continue
@@ -287,8 +288,11 @@ def validate(spec: dict) -> list[str]:
                     continue
                 if req == st_id:
                     problems.append(f"stage '{st_id}': requires itself")
-                elif req not in id_set:
+                    continue
+                if req not in id_set:
                     problems.append(f"stage '{st_id}': requires unknown stage '{req}'")
+                    continue
+                requires_map.setdefault(st_id, []).append(req)
             if (st_id == start and requires
                     and any(isinstance(r, str) and r and r != st_id
                             for r in requires)):
@@ -331,6 +335,22 @@ def validate(spec: dict) -> list[str]:
             elif _always_true(when):
                 always_index = j
 
+    # A cycle in `requires` is a deadlock: every member waits for another
+    # member to complete first, and nothing can complete it. Report each cycle
+    # once, naming the first stage in declaration order that closes it.
+    seen_cycle_nodes: set[str] = set()
+    for st_id in ids:
+        if st_id in seen_cycle_nodes:
+            continue
+        path_stack: list[str] = [st_id]
+        on_path: set[str] = {st_id}
+        cycle = _find_requires_cycle(requires_map, st_id, path_stack, on_path)
+        if cycle:
+            seen_cycle_nodes.update(cycle)
+            problems.append(
+                f"stage '{cycle[0]}': requires cycle "
+                + " -> ".join(cycle + [cycle[0]]))
+
     # Reachability: an unreachable stage is dead weight the executor can never
     # enter, so the spec does not do what it looks like it does.
     reachable = _reachable(spec, start)
@@ -338,6 +358,23 @@ def validate(spec: dict) -> list[str]:
         if st_id not in reachable:
             problems.append(f"stage '{st_id}' is unreachable from start '{start}'")
     return problems
+
+
+def _find_requires_cycle(graph: dict[str, list[str]], start: str,
+                         path: list[str], on_path: set[str]) -> list[str] | None:
+    """Return the first requires cycle reachable from ``start``, or None."""
+    for req in graph.get(start, []):
+        if req in on_path:
+            idx = path.index(req)
+            return path[idx:]
+        path.append(req)
+        on_path.add(req)
+        found = _find_requires_cycle(graph, req, path, on_path)
+        if found:
+            return found
+        on_path.discard(req)
+        path.pop()
+    return None
 
 
 def _valid_when(when) -> bool:
