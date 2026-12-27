@@ -3856,3 +3856,30 @@ def test_workflow_threshold_scans_all_invocations_and_scopes_force():
     assert guard_mod._workflow_threshold(
         "python3 -u /x/workflow.py --project-root /p complete --slug s "
         "--stage one --force")
+
+
+def test_workflow_threshold_handles_compact_commands_wrappers_and_interpreters():
+    from modules import guard as guard_mod
+    compact = ("python3 /x/workflow.py status --slug s&&"
+               "python3 /x/workflow.py complete --slug s --stage one --force")
+    assert guard_mod._workflow_threshold(compact)
+    assert guard_mod._workflow_threshold(
+        'bash -c "python3 workflow.py complete --slug s --stage one --force"')
+    assert guard_mod._workflow_threshold(
+        "sh -lc 'python3 workflow.py create --builtin seo-visibility'")
+    assert guard_mod._workflow_threshold(
+        "python.exe /x/workflow.py complete --slug s --stage one --force")
+    assert guard_mod._workflow_threshold(
+        "py -3 /x/workflow.py complete --slug s --stage one --force")
+    assert guard_mod._workflow_threshold(
+        "FOO=1 /x/workflow.py complete --slug s --stage one --force")
+
+
+def test_workflow_threshold_ignores_prose_wrapper_prose_and_lookalike_script():
+    from modules import guard as guard_mod
+    assert guard_mod._workflow_threshold(
+        'echo "python3 workflow.py complete --slug s --stage one --force"') == ""
+    assert guard_mod._workflow_threshold(
+        "bash -c 'echo workflow.py complete --slug s --stage one --force'") == ""
+    assert guard_mod._workflow_threshold(
+        "python3 /x/myworkflow.py complete --slug s --stage one --force") == ""

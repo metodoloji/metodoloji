@@ -752,3 +752,20 @@ def test_audit_detects_mutation_after_read_verb_in_compound_command():
     assert detect("python3 workflow.py status --slug s && "
                   "python3 workflow.py next --slug s") == ""
     assert detect("python3 -u /x/workflow.py complete --slug s --stage one") == "complete"
+
+
+# --- parser hardening (E-540) ------------------------------------------------
+
+def test_audit_detects_compact_wrapped_and_interpreter_mutations():
+    detect = audit_mod._workflow_mutation_verb
+    assert detect("python3 workflow.py status --slug s;"
+                  "python3 workflow.py block --slug s --reason hold") == "block"
+    assert detect('bash -c "python3 workflow.py complete --slug s '
+                  '--stage one"') == "complete"
+    assert detect("sh -lc 'python3 workflow.py --project-root /p create "
+                  "--builtin seo-visibility'") == "create"
+    assert detect("python.exe workflow.py adopt --story S-1") == "adopt"
+    assert detect("py -3 workflow.py complete --slug s --stage one") == "complete"
+    assert detect("FOO=1 workflow.py resume --slug s") == "resume"
+    assert detect("bash -c 'echo workflow.py complete'") == ""
+    assert detect("python3 /x/myworkflow.py complete --slug s") == ""
