@@ -2462,6 +2462,49 @@ def test_advisory_kernel_block_names_flag_fix_not_resume(tmp_path):
     assert "to lift it" not in line
 
 
+def test_complete_refuses_kernel_blocked_run_with_flag_fix_not_resume(tmp_path):
+    """A retried completion must not send the operator to a refusing resume (E-550)."""
+    root = str(tmp_path)
+    engine.create(root, _branch_only_spec())
+    first = engine.complete(root, "blocked-path", "a", note="done")
+    assert first["ok"] is True and first["status"] == "blocked"
+    state_path = tmp_path / ".metodoloji" / "workflow" / "blocked-path.state.json"
+    events_path = tmp_path / ".metodoloji" / "workflow" / "events.jsonl"
+    before_state = state_path.read_bytes()
+    before_events = events_path.read_bytes()
+    got = engine.complete(root, "blocked-path", "a", note="again")
+    assert got["ok"] is False
+    assert "blocked by the kernel" in got["error"]
+    assert "no 'next' edge" in got["error"]
+    assert "declared branch flags: go" in got["error"]
+    assert "resume it with" not in got["error"]
+    assert "`" not in got["error"]
+    assert state_path.read_bytes() == before_state
+    assert events_path.read_bytes() == before_events
+    blocked = engine.complete(root, "blocked-path", "a", note="force",
+                              force=True)
+    assert blocked["ok"] is False
+    assert "blocked by the kernel" in blocked["error"]
+    assert state_path.read_bytes() == before_state
+    assert engine.flag(root, "blocked-path", "go", "true")["ok"] is True
+    assert engine.resume(root, "blocked-path")["ok"] is True
+    moved = engine.complete(root, "blocked-path", "a", note="done")
+    assert moved["ok"] is True and moved["current"] == "b"
+
+
+def test_complete_still_names_runnable_resume_for_user_block(tmp_path):
+    root = str(tmp_path)
+    engine.create(root, _branch_only_spec())
+    engine.block(root, "blocked-path", "waiting on access")
+    got = engine.complete(root, "blocked-path", "a", note="done")
+    assert got["ok"] is False
+    assert "resume it with" in got["error"]
+    assert "resume --slug blocked-path" in got["error"]
+    assert "blocked by the kernel" not in got["error"]
+    assert engine.resume(root, "blocked-path")["ok"] is True
+    assert engine.complete(root, "blocked-path", "a", note="done")["ok"] is True
+
+
 def test_flag_refuses_keys_no_conditional_edge_reads(tmp_path):
     """A typo flag reported ok while steering no branch (E-548)."""
     root = str(tmp_path)

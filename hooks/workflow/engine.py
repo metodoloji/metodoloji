@@ -458,6 +458,9 @@ def complete(project_root: str, slug: str, stage_id: str, *,
         return _fail(f"workflow '{slug}' is completed — a finished run has no "
                      f"stage to advance; re-open it with `{reset}`")
     if state.get("status") != "active":
+        kernel_refusal = _kernel_block_refusal(slug, state, spec)
+        if kernel_refusal:
+            return kernel_refusal
         resume_cmd = cli_command(project_root, "resume", "--slug", slug)
         return _fail(f"workflow '{slug}' is {state.get('status')}; resume it "
                      f"with `{resume_cmd}` first")
@@ -613,6 +616,24 @@ def _kernel_block_reason(state: dict, spec: dict) -> str:
     return decision.get("reason") or "no transition matches the current state"
 
 
+def _kernel_block_refusal(slug: str, state: dict, spec: dict) -> dict | None:
+    """The shared refusal for a kernel no-transition block, or None.
+
+    Both `resume` and a retried `complete` refuse this state: reactivating it
+    changes nothing, and the remedy is the branch flag or the spec. Command-free
+    because the run refuses every verb until a transition matches again.
+    """
+    kernel_reason = _kernel_block_reason(state, spec)
+    if not kernel_reason:
+        return None
+    declared = spec_mod.declared_flag_keys(spec)
+    hint = (f" (declared branch flags: {', '.join(declared)})"
+            if declared else "")
+    return _fail(f"workflow '{slug}' is blocked by the kernel at "
+                 f"'{state.get('current')}' — {kernel_reason}; fix the "
+                 f"branch flags{hint} or the spec, then resume")
+
+
 def resume(project_root: str, slug: str) -> dict:
     """Lift a block — and nothing else.
 
@@ -638,14 +659,9 @@ def resume(project_root: str, slug: str) -> dict:
         return _fail(f"workflow '{slug}' is already active — there is no block "
                      f"to lift")
     spec = store.load_spec(project_root, slug)
-    kernel_reason = _kernel_block_reason(state, spec)
-    if kernel_reason:
-        declared = spec_mod.declared_flag_keys(spec)
-        hint = (f" (declared branch flags: {', '.join(declared)})"
-                if declared else "")
-        return _fail(f"workflow '{slug}' is blocked by the kernel at "
-                     f"'{state.get('current')}' — {kernel_reason}; fix the "
-                     f"branch flags{hint} or the spec, then resume")
+    kernel_refusal = _kernel_block_refusal(slug, state, spec)
+    if kernel_refusal:
+        return kernel_refusal
     state["status"] = "active"
     state["blocked"] = None
     state.setdefault("history", []).append(
