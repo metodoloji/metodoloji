@@ -274,11 +274,17 @@ def _valid_when(when) -> bool:
     if not isinstance(when, dict):
         return False
     if "key" in when:
-        return "equals" in when and isinstance(when["key"], str)
+        return (set(when) == {"key", "equals"}
+                and isinstance(when["key"], str)
+                and isinstance(when["equals"], str))
     if "all" in when:
-        return isinstance(when["all"], list) and all(_valid_when(c) for c in when["all"])
+        return (set(when) == {"all"}
+                and isinstance(when["all"], list)
+                and all(_valid_when(c) for c in when["all"]))
     if "any" in when:
-        return isinstance(when["any"], list) and all(_valid_when(c) for c in when["any"])
+        return (set(when) == {"any"}
+                and isinstance(when["any"], list)
+                and all(_valid_when(c) for c in when["any"]))
     return False
 
 

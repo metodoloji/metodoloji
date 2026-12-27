@@ -87,11 +87,14 @@ the spec is wrong — give it a token nothing else emits.
 Deliberately tiny and total. Anything not matching is rejected at validation time.
 
 ```
-{"key": "<flag>", "equals": "<string>"}   flag value == string
+{"key": "<flag>", "equals": "<string>"}   flag value == string (equals must be a string)
 {"all": [<cond>, ...]}                    every condition holds
 {"any": [<cond>, ...]}                    at least one holds
 {}  or null                               always true
 ```
+
+Each condition object takes exactly one form (no extra keys; e.g. `{"key": ..., "equals": ...}`
+must not also carry `any`). Anything else is rejected at validation time.
 
 Flags are set with `flag --key K --value V` (e.g. the `test` stage sets `regressed=true` when
 a fix fails). **A taken conditional edge consumes its flags**, so the default edge wins next

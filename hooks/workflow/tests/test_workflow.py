@@ -103,6 +103,36 @@ def test_validate_rejects_edges_after_always_true_conditions(when):
     assert any("next[1] is shadowed" in p for p in problems), problems
 
 
+@pytest.mark.parametrize("when", [
+    {"key": "go", "equals": 123},
+    {"key": "go", "equals": True},
+    {"key": "go", "equals": None},
+    {"key": "go", "equals": "x", "any": []},
+    {"key": "go", "equals": "x", "extra": 1},
+    {"all": [{"key": "go", "equals": "x"}], "any": []},
+    {"all": {"key": "go", "equals": "x"}},
+    {"any": "go"},
+])
+def test_validate_rejects_malformed_when_shapes(when):
+    """A condition has one exact form; silent extra keys or non-string equals (E-555)."""
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": "c", "when": when}, {"to": "done"}]
+    problems = spec_mod.validate(s)
+    assert any("stage 'b': next[0].when is malformed" in p
+               for p in problems), problems
+
+
+def test_validate_accepts_string_equals_and_composed_conditions():
+    s = _spec()
+    s["stages"][1]["next"] = [
+        {"to": "c", "when": {"key": "redo", "equals": "true"}},
+        {"to": "c", "when": {"all": [{"key": "redo", "equals": "true"},
+                                     {"any": [{"key": "force", "equals": "1"}, {}]}]}},
+        {"to": "done"},
+    ]
+    assert spec_mod.validate(s) == []
+
+
 def test_validate_rejects_malformed_when_on_an_end_edge():
     s = _spec()
     s["stages"][2]["next"] = [{"to": "end", "when": {"key": "go"}}]
