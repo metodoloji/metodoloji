@@ -387,6 +387,52 @@ def test_artifact_evidence_still_requires_the_declared_token(tmp_path):
     assert engine.complete(root, "demo", "a")["ok"] is True
 
 
+@pytest.mark.parametrize("title", [123, ["demo"], {"title": "demo"}, None, True])
+def test_validate_rejects_non_string_spec_title(title):
+    """A non-string title was silently accepted and later read as text (E-566)."""
+    s = _spec()
+    s["title"] = title
+    problems = spec_mod.validate(s)
+    assert "'title' must be a string" in problems, problems
+
+
+@pytest.mark.parametrize("title", [5, ["A"], {"title": "A"}, None, False])
+def test_validate_rejects_non_string_stage_title(title):
+    s = _spec()
+    s["stages"][0]["title"] = title
+    problems = spec_mod.validate(s)
+    assert "stage 'a': title must be a string" in problems, problems
+
+
+def test_validate_keeps_missing_and_blank_title_messages():
+    s = _spec()
+    del s["title"]
+    assert spec_mod.validate(s) == ["missing 'title'"]
+    s["title"] = "  "
+    assert spec_mod.validate(s) == ["missing 'title'"]
+    s = _spec()
+    del s["stages"][0]["title"]
+    assert spec_mod.validate(s) == ["stage 'a' has no title"]
+    s["stages"][0]["title"] = ""
+    assert spec_mod.validate(s) == ["stage 'a' has no title"]
+
+
+def test_create_refuses_non_string_title_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["title"] = 123
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert "'title' must be a string" in got["problems"]
+    s = _spec()
+    s["stages"][0]["title"] = ["A"]
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("stage 'a': title must be a string" in p
+               for p in got["problems"])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
 @pytest.mark.parametrize("when", [
     {"key": "go", "equals": 123},
     {"key": "go", "equals": True},

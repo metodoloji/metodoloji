@@ -130,7 +130,12 @@ def validate(spec: dict) -> list[str]:
     sid = spec.get("id")
     if not sid or not isinstance(sid, str) or not _ID_RE.match(sid):
         problems.append("missing or malformed 'id' (lowercase [a-z0-9._-])")
-    if not str(spec.get("title", "")).strip():
+    title = spec.get("title")
+    if "title" not in spec:
+        problems.append("missing 'title'")
+    elif not isinstance(title, str):
+        problems.append("'title' must be a string")
+    elif not title.strip():
         problems.append("missing 'title'")
 
     stages = spec.get("stages")
@@ -150,7 +155,12 @@ def validate(spec: dict) -> list[str]:
         if st_id in ids:
             problems.append(f"duplicate stage id '{st_id}'")
         ids.append(st_id)
-        if not str(st.get("title", "")).strip():
+        st_title = st.get("title")
+        if "title" not in st:
+            problems.append(f"stage '{st_id}' has no title")
+        elif not isinstance(st_title, str):
+            problems.append(f"stage '{st_id}': title must be a string")
+        elif not st_title.strip():
             problems.append(f"stage '{st_id}' has no title")
 
         terminal = st.get("terminal", False)
