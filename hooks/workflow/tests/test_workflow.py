@@ -140,6 +140,43 @@ def test_compute_next_treats_only_literal_true_as_terminal():
     assert decision == {"decision": "advance", "stage": "done", "cleared": []}
 
 
+@pytest.mark.parametrize("to", [["done"], {"stage": "done"}, 123, "", True])
+def test_validate_rejects_a_non_string_to_without_crashing(to):
+    """An unhashable `to` crashed validate with TypeError (E-561)."""
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": to}, {"to": "done"}]
+    problems = spec_mod.validate(s)
+    assert any("stage 'b': next[0].to must be a stage id or 'end'" in p
+               for p in problems), problems
+
+
+@pytest.mark.parametrize("start", [["a"], {"id": "a"}, 3, None, ""])
+def test_validate_rejects_a_non_string_start_without_crashing(start):
+    s = _spec()
+    s["start"] = start
+    problems = spec_mod.validate(s)
+    assert any("'start' must name a stage" in p for p in problems), problems
+
+
+def test_validate_rejects_an_unhashable_stage_target_before_reachability():
+    s = _spec()
+    s["stages"][0]["next"] = [{"to": ["b"]}]
+    problems = spec_mod.validate(s)
+    assert any("stage 'a': next[0].to must be a stage id" in p
+               for p in problems), problems
+    assert not any("unreachable" in p and "TypeError" in p for p in problems)
+
+
+def test_create_refuses_a_non_string_to_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": ["done"]}, {"to": "done"}]
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("to must be a stage id or 'end'" in p for p in got["problems"])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
 @pytest.mark.parametrize("when", [
     {"key": "go", "equals": 123},
     {"key": "go", "equals": True},

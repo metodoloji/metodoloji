@@ -215,7 +215,7 @@ def validate(spec: dict) -> list[str]:
 
     id_set = set(ids)
     start = spec.get("start")
-    if not start or start not in id_set:
+    if not isinstance(start, str) or not start or start not in id_set:
         problems.append(f"'start' must name a stage ({start!r} is not one)")
 
     for st in stages:
@@ -258,6 +258,10 @@ def validate(spec: dict) -> list[str]:
             if to is None:
                 problems.append(
                     f"stage '{st_id}': next[{j}] needs a 'to' (name a stage or 'end')")
+            elif not isinstance(to, str) or not to:
+                problems.append(
+                    f"stage '{st_id}': next[{j}].to must be a stage id or "
+                    f"'end' (got {to!r})")
             elif to != "end" and to not in id_set:
                 problems.append(f"stage '{st_id}': next[{j}].to names unknown stage '{to}'")
             if not when_valid:
@@ -321,12 +325,14 @@ def _reachable(spec: dict, start: str) -> set[str]:
     by_id = {st.get("id"): st for st in spec.get("stages", []) if isinstance(st, dict)}
     while stack:
         sid = stack.pop()
-        if sid in seen or sid not in by_id:
+        if not isinstance(sid, str) or sid in seen or sid not in by_id:
             continue
         seen.add(sid)
         for edge in (by_id[sid].get("next") or []):
+            if not isinstance(edge, dict):
+                continue
             to = edge.get("to")
-            if to and to != "end":
+            if isinstance(to, str) and to and to != "end":
                 stack.append(to)
     return seen
 
