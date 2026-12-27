@@ -219,15 +219,15 @@ def _probe_malformed_flag(root):
     cwd = _cwd(root, "flag call cwd")
     rc, data, _, _ = _call(cli, [
         "create", "--builtin", "seo-visibility", "--slug", "S-001",
-        "--flag", "tier=1", "--flag", "broken", "--force",
+        "--flag", "regressed=true", "--flag", "broken", "--force",
         "--project-root", str(project)])
     error = data.get("error", "")
     expected = _expected(
         WORKFLOW, project, "create", "--builtin", "seo-visibility",
-        "--flag", "tier=1", "--slug", "S-001", "--force",
+        "--flag", "regressed=true", "--slug", "S-001", "--force",
         "--flag", "<KEY=VALUE>")
     commands = _commands(error)
-    fixed = commands[0].replace("<KEY=VALUE>", "tier=2") if len(commands) == 1 else ""
+    fixed = commands[0].replace("<KEY=VALUE>", "regressed=false") if len(commands) == 1 else ""
     other = _cwd(root, "flag run cwd")
     proc = _run(fixed, other) if fixed else None
     created = {}
@@ -239,7 +239,7 @@ def _probe_malformed_flag(root):
     bad_ok = (proc is not None and proc.returncode == 0
               and created.get("ok") is True
               and created.get("slug") == "S-001"
-              and created.get("state", {}).get("flags", {}).get("tier") == "2"
+              and created.get("state", {}).get("flags", {}).get("regressed") == "false"
               and not list(other.iterdir()))
     ok = (rc == 1 and "--flag must be KEY=VALUE" in error
           and expected in error and commands == [expected]

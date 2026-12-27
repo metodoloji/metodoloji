@@ -1123,9 +1123,17 @@ def test_store_state_survives_special_slug_chars(tmp_path):
 def test_engine_flag_persists_and_surfaces_in_status(tmp_path):
     root = str(tmp_path)
     engine.create(root, _spec())
-    engine.flag(root, "demo", "regressed", "true")
+    engine.flag(root, "demo", "redo", "true")
     st = engine.status(root, "demo")
-    assert st["flags"].get("regressed") == "true"
+    assert st["flags"].get("redo") == "true"
+
+
+def test_declared_flag_keys_collects_nested_conditions():
+    spec = _spec()
+    spec["stages"][0]["next"][0]["when"] = {
+        "all": [{"key": "alpha", "equals": "1"},
+                {"any": [{"key": "beta", "equals": "true"}]}]}
+    assert spec_mod.declared_flag_keys(spec) == ["alpha", "beta", "redo"]
 
 
 def test_engine_status_returns_artifact_and_stage_count(tmp_path):
@@ -2393,6 +2401,48 @@ def test_resume_on_an_active_run_is_refused_without_mutation(tmp_path):
     assert state_path.read_bytes() == before_state
     assert events_path.read_bytes() == before_events
     assert engine.status(root, "demo")["status"] == "active"
+
+
+def test_flag_refuses_keys_no_conditional_edge_reads(tmp_path):
+    """A typo flag reported ok while steering no branch (E-548)."""
+    root = str(tmp_path)
+    engine.create(root, _spec())
+    state_path = tmp_path / ".metodoloji" / "workflow" / "demo.state.json"
+    events_path = tmp_path / ".metodoloji" / "workflow" / "events.jsonl"
+    before_state = state_path.read_bytes()
+    before_events = events_path.read_bytes()
+    got = engine.flag(root, "demo", "regressed", "true")
+    assert got["ok"] is False
+    assert "regressed" in got["error"] and "redo" in got["error"]
+    assert state_path.read_bytes() == before_state
+    assert events_path.read_bytes() == before_events
+    assert engine.status(root, "demo")["flags"] == {}
+
+
+def test_create_refuses_undeclared_flags_before_writing(tmp_path):
+    root = str(tmp_path)
+    got = engine.create(root, _spec(), slug="demo",
+                        flags={"regressed": "true"})
+    assert got["ok"] is False
+    assert "regressed" in got["error"] and "redo" in got["error"]
+    assert store_mod.list_slugs(root) == []
+    assert not (tmp_path / ".metodoloji" / "workflow" / "specs").exists()
+
+
+def test_flag_refuses_any_key_when_spec_has_no_branch_flags(tmp_path):
+    spec = {
+        "id": "linear", "title": "linear", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    root = str(tmp_path)
+    assert engine.create(root, spec)["ok"]
+    got = engine.flag(root, "linear", "anything", "true")
+    assert got["ok"] is False and "no branch flags" in got["error"]
+    assert "read by no transition" in got["error"]
 
 
 def test_story_run_identity_is_canonical_in_state_and_events(tmp_path):

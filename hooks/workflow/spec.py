@@ -280,6 +280,21 @@ def condition_keys(when) -> list[str]:
     return out
 
 
+def declared_flag_keys(spec: dict) -> list[str]:
+    """Every branch flag a spec's conditional edges can read, sorted."""
+    out: list[str] = []
+    for stage in (spec or {}).get("stages", []) or []:
+        if not isinstance(stage, dict):
+            continue
+        for edge in stage.get("next", []) or []:
+            if not isinstance(edge, dict):
+                continue
+            for key in condition_keys(edge.get("when")):
+                if key not in out:
+                    out.append(key)
+    return sorted(out)
+
+
 def compute_next(spec: dict, *, current: str, completed: set[str],
                  ctx: dict) -> dict:
     """Deterministically decide where the run goes after ``current``.

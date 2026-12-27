@@ -150,6 +150,9 @@ def create(project_root: str, spec: dict, *, slug: str | None = None,
                             "--slug", slug, "--force")
         return _fail(f"workflow '{slug}' already exists — reset it with "
                      f"`{reset}`", slug=slug)
+    flag_error = _validate_branch_flags(slug, spec, list((flags or {}).keys()))
+    if flag_error:
+        return flag_error
     # Per-run snapshot: two stories run the same builtin spec at once, and a
     # spec edited mid-run must not rewrite the other run's definition.
     spec_file = store.save_spec(project_root, spec, allow_overwrite=force,
@@ -388,6 +391,26 @@ def history(project_root: str, slug: str, limit: int = 50) -> dict:
 
 # --- mutation -----------------------------------------------------------------
 
+def _validate_branch_flags(slug: str, spec: dict, keys: list[str]) -> dict | None:
+    """Refuse a flag key no conditional edge reads — it would steer nothing."""
+    declared = spec_mod.declared_flag_keys(spec)
+    undeclared: list[str] = []
+    for key in keys:
+        text = str(key)
+        if text not in declared and text not in undeclared:
+            undeclared.append(text)
+    if not undeclared:
+        return None
+    names = ", ".join(repr(key) for key in undeclared)
+    noun = "flag" if len(undeclared) == 1 else "flags"
+    if declared:
+        available = ", ".join(declared)
+        return _fail(f"workflow '{slug}' has no conditional edge reading {noun} "
+                     f"{names} — declared branch flags: {available}")
+    return _fail(f"workflow '{slug}' declares no branch flags — {noun} {names} "
+                 f"would be read by no transition")
+
+
 def flag(project_root: str, slug: str, key: str, value: str) -> dict:
     """Set a branch flag a conditional edge reads (e.g. regressed=true).
 
@@ -402,6 +425,13 @@ def flag(project_root: str, slug: str, key: str, value: str) -> dict:
         return _fail(f"workflow '{slug}' is completed — '{key}' would be read by "
                      f"no transition; set a branch flag before the stage that "
                      f"reads it")
+    spec = store.load_spec(project_root, slug)
+    if not spec:
+        return _fail(f"spec for '{slug}' is missing — cannot validate branch "
+                     f"flag '{key}'")
+    flag_error = _validate_branch_flags(slug, spec, [key])
+    if flag_error:
+        return flag_error
     flags = dict(state.get("flags", {}))
     flags[key] = str(value)
     state["flags"] = flags
