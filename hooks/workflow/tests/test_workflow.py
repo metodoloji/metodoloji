@@ -79,6 +79,62 @@ def test_validate_rejects_unreachable_stage():
     assert any("unreachable" in p for p in spec_mod.validate(s))
 
 
+def test_validate_rejects_edge_after_an_unconditional_edge():
+    """A default edge before a branch makes that branch dead weight (E-551)."""
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": "done"},
+                              {"to": "c", "when": {"key": "redo",
+                                                   "equals": "true"}}]
+    problems = spec_mod.validate(s)
+    assert any("stage 'b': next[1] is shadowed" in p
+               and "next[0]" in p for p in problems), problems
+
+
+@pytest.mark.parametrize("when", [{}, {"all": []},
+                                  {"all": [{"all": []}]},
+                                  {"any": [{"key": "x", "equals": "1"},
+                                           {}]}])
+def test_validate_rejects_edges_after_always_true_conditions(when):
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": "done", "when": when},
+                              {"to": "c", "when": {"key": "redo",
+                                                   "equals": "true"}}]
+    problems = spec_mod.validate(s)
+    assert any("next[1] is shadowed" in p for p in problems), problems
+
+
+def test_validate_rejects_malformed_when_on_an_end_edge():
+    s = _spec()
+    s["stages"][2]["next"] = [{"to": "end", "when": {"key": "go"}}]
+    problems = spec_mod.validate(s)
+    assert any("stage 'c': next[0].when is malformed" in p
+               for p in problems), problems
+
+
+def test_validate_accepts_multiple_conditionals_before_a_default():
+    s = _spec()
+    s["stages"][1]["next"] = [
+        {"to": "c", "when": {"key": "redo", "equals": "true"}},
+        {"to": "c", "when": {"all": [{"key": "redo", "equals": "true"},
+                                     {"key": "force", "equals": "true"}]}},
+        {"to": "done"},
+    ]
+    assert spec_mod.validate(s) == []
+
+
+def test_create_refuses_shadowed_edges_before_writing(tmp_path):
+    s = _spec()
+    s["stages"][1]["next"] = [{"to": "done"},
+                              {"to": "c", "when": {"key": "redo",
+                                                   "equals": "true"}}]
+    root = str(tmp_path)
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("shadowed" in p for p in (got.get("problems") or []))
+    assert store_mod.list_slugs(root) == []
+    assert not (tmp_path / ".metodoloji" / "workflow" / "specs").exists()
+
+
 def test_compute_next_advances_and_ends():
     s = _spec()
     assert spec_mod.compute_next(s, current="a", completed={"a"}, ctx={}) == {

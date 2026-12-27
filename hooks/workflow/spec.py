@@ -200,18 +200,26 @@ def validate(spec: dict) -> list[str]:
         if not isinstance(nxt, list) or not nxt:
             problems.append(f"non-terminal stage '{st_id}' has no 'next' edge")
             continue
+        always_index: int | None = None
         for j, edge in enumerate(nxt):
             if not isinstance(edge, dict):
                 problems.append(f"stage '{st_id}': next[{j}] is not an object")
                 continue
-            to = edge.get("to")
-            if to in (None, "end"):
-                continue
-            if to not in id_set:
-                problems.append(f"stage '{st_id}': next[{j}].to names unknown stage '{to}'")
             when = edge.get("when")
-            if when and not _valid_when(when):
+            when_valid = (when is None or _valid_when(when))
+            if not when_valid:
                 problems.append(f"stage '{st_id}': next[{j}].when is malformed")
+            to = edge.get("to")
+            if to not in (None, "end") and to not in id_set:
+                problems.append(f"stage '{st_id}': next[{j}].to names unknown stage '{to}'")
+            if not when_valid:
+                continue
+            if always_index is not None:
+                problems.append(
+                    f"stage '{st_id}': next[{j}] is shadowed by the "
+                    f"unconditional edge next[{always_index}] before it")
+            elif _always_true(when):
+                always_index = j
 
     # Reachability: an unreachable stage is dead weight the executor can never
     # enter, so the spec does not do what it looks like it does.
@@ -233,6 +241,23 @@ def _valid_when(when) -> bool:
         return isinstance(when["all"], list) and all(_valid_when(c) for c in when["all"])
     if "any" in when:
         return isinstance(when["any"], list) and all(_valid_when(c) for c in when["any"])
+    return False
+
+
+def _always_true(when) -> bool:
+    """True when a ``when`` condition matches every flag context."""
+    if when in (None, {}):
+        return True
+    if not isinstance(when, dict):
+        return False
+    if "key" in when:
+        return False
+    if "all" in when:
+        return (isinstance(when["all"], list)
+                and all(_always_true(c) for c in when["all"]))
+    if "any" in when:
+        return (isinstance(when["any"], list)
+                and any(_always_true(c) for c in when["any"]))
     return False
 
 

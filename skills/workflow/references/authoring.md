@@ -108,9 +108,10 @@ time round — that is what makes a loop-back branch fire once instead of loopin
 4. **Validate before creating:**
    `{kernel} validate --spec <path>` — exit 0 means runnable. Validation rejects a malformed
    `id`, a duplicate stage id, a missing `evidence` on a non-terminal stage, an edge naming an
-   unknown stage, a terminal stage that declares `next`, and any stage **unreachable** from
-   `start` (an unreachable stage is dead weight: the process does not do what it appears to).
-   Fix every problem it names before continuing.
+   unknown stage, a terminal stage that declares `next`, an edge **shadowed** by an
+   unconditional (always-true) edge before it, a malformed `when` condition (including on an
+   `end` edge), and any stage **unreachable** from `start` (an unreachable stage is dead weight:
+   the process does not do what it appears to). Fix every problem it names before continuing.
 5. **Create the run:**
    `{kernel} create --spec <path> [--slug <slug>] --project-root {project-root}` (or
    `--builtin seo-visibility`). `create` refuses to clobber an existing run unless `--force`
