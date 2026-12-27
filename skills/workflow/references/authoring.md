@@ -59,7 +59,7 @@ kernel then runs it mechanically. If the intent changes, the spec changes — vi
 | `stages[].id` | unique, same character rule as `id`. |
 | `stages[].requires` | stage ids that must be completed first (usually the `next` predecessor; declare it when a stage can be reached by more than one path). |
 | `stages[].evidence` | **required on every non-terminal stage** — see below. |
-| `stages[].next` | non-empty list of edges. Edge `{"to": "<stage-id>"}` or `{"to": "end"}`. |
+| `stages[].next` | non-empty list of edges. Edge `{"to": "<stage-id>"}` or `{"to": "end"}`. A `when` condition applies to either destination: an unmatched `end` edge is skipped like any other edge. |
 | `stages[].terminal` | `true` → the run ends here and `next` must be absent. A terminal stage with **no** evidence finishes the run the moment it is entered (an end marker); a terminal stage **with** evidence is real work and must be completed explicitly. |
 
 Order of `next` edges is significant: the **first** edge whose condition holds wins. Always

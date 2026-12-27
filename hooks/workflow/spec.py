@@ -336,12 +336,12 @@ def compute_next(spec: dict, *, current: str, completed: set[str],
         return {"decision": "end"}
     edges = stage.get("next") or []
     for edge in edges:
-        to = edge.get("to")
-        if to in (None, "end"):
-            return {"decision": "end"}
         when = edge.get("when")
         if not evaluate_when(when, ctx):
             continue
+        to = edge.get("to")
+        if to in (None, "end"):
+            return {"decision": "end"}
         return {"decision": "advance", "stage": to,
                 "cleared": condition_keys(when)}
     return {"decision": "blocked",

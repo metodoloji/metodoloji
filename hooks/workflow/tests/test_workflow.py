@@ -135,6 +135,71 @@ def test_create_refuses_shadowed_edges_before_writing(tmp_path):
     assert not (tmp_path / ".metodoloji" / "workflow" / "specs").exists()
 
 
+def _end_branch_spec() -> dict:
+    return {
+        "id": "end-branch",
+        "title": "Conditional end branch",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [
+                 {"to": "end", "when": {"key": "stop", "equals": "true"}},
+                 {"to": "b"},
+             ]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "end"}]},
+        ],
+    }
+
+
+def test_compute_next_skips_an_unmatched_conditional_end_edge():
+    got = spec_mod.compute_next(
+        _end_branch_spec(), current="a", completed=set(), ctx={})
+    assert got == {"decision": "advance", "stage": "b", "cleared": []}
+
+
+def test_compute_next_takes_a_matched_conditional_end_edge():
+    got = spec_mod.compute_next(
+        _end_branch_spec(), current="a", completed=set(),
+        ctx={"stop": "true"})
+    assert got == {"decision": "end"}
+
+
+def test_compute_next_evaluates_composed_conditional_end_edge():
+    spec = _end_branch_spec()
+    spec["stages"][0]["next"][0]["when"] = {
+        "all": [{"key": "stop", "equals": "true"},
+                {"key": "approved", "equals": "true"}]}
+    skipped = spec_mod.compute_next(
+        spec, current="a", completed=set(),
+        ctx={"stop": "true", "approved": ""})
+    assert skipped.get("decision") == "advance"
+    assert skipped.get("stage") == "b"
+    ended = spec_mod.compute_next(
+        spec, current="a", completed=set(),
+        ctx={"stop": "true", "approved": "true"})
+    assert ended == {"decision": "end"}
+
+
+def test_complete_honours_conditional_end_edge(tmp_path):
+    root = str(tmp_path)
+    assert engine.create(root, _end_branch_spec(), slug="run-a")["ok"] is True
+    moved = engine.complete(root, "run-a", "a", note="done")
+    assert moved["ok"] is True
+    assert moved["status"] == "active" and moved["current"] == "b"
+    finished = engine.complete(root, "run-a", "b", note="done")
+    assert finished["ok"] is True and finished["status"] == "completed"
+
+    assert engine.flag(root, "run-a", "stop", "true")["ok"] is False
+    assert engine.create(root, _end_branch_spec(), slug="run-b",
+                         force=False)["ok"] is True
+    assert engine.flag(root, "run-b", "stop", "true")["ok"] is True
+    ended = engine.complete(root, "run-b", "a", note="done")
+    assert ended["ok"] is True
+    assert ended["status"] == "completed" and ended["current"] is None
+    assert ended["next"] == {"decision": "end"}
+
+
 def test_compute_next_advances_and_ends():
     s = _spec()
     assert spec_mod.compute_next(s, current="a", completed={"a"}, ctx={}) == {
