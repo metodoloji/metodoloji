@@ -162,19 +162,45 @@ def validate(spec: dict) -> list[str]:
                 if kind not in EVIDENCE_KINDS:
                     problems.append(
                         f"stage '{st_id}': evidence.kind must be one of {EVIDENCE_KINDS}")
-                if kind == "artifact" and not str(ev.get("path", "")).strip():
-                    problems.append(f"stage '{st_id}': artifact evidence needs 'path'")
                 if kind == "artifact":
-                    try:
-                        min_val = int(ev.get("min", 1))
-                        if min_val < 1:
-                            problems.append(
-                                f"stage '{st_id}': evidence.min must be >= 1 (got {min_val})")
-                    except (TypeError, ValueError):
+                    path = ev.get("path")
+                    if not isinstance(path, str) or not path.strip():
+                        problems.append(f"stage '{st_id}': artifact evidence needs 'path'")
+                    contains = ev.get("contains")
+                    if contains is not None and not (
+                            isinstance(contains, list)
+                            and all(isinstance(t, str) for t in contains)):
+                        problems.append(
+                            f"stage '{st_id}': evidence.contains must be a list of strings")
+                    min_val = ev.get("min", 1)
+                    if isinstance(min_val, bool) or not isinstance(min_val, int):
                         problems.append(
                             f"stage '{st_id}': evidence.min must be an integer")
-                if kind == "command" and not ev.get("argv"):
-                    problems.append(f"stage '{st_id}': command evidence needs 'argv' (list)")
+                    elif min_val < 1:
+                        problems.append(
+                            f"stage '{st_id}': evidence.min must be >= 1 (got {min_val})")
+                if kind == "command":
+                    argv = ev.get("argv")
+                    if not (isinstance(argv, list) and argv
+                            and all(isinstance(a, str) and a for a in argv)):
+                        problems.append(
+                            f"stage '{st_id}': evidence.argv must be a non-empty list of strings")
+                    if "rc" in ev and (isinstance(ev["rc"], bool)
+                                       or not isinstance(ev["rc"], int)):
+                        problems.append(
+                            f"stage '{st_id}': evidence.rc must be an integer")
+                    if "timeout" in ev and (
+                            isinstance(ev["timeout"], bool)
+                            or not isinstance(ev["timeout"], int)
+                            or ev["timeout"] < 1):
+                        problems.append(
+                            f"stage '{st_id}': evidence.timeout must be a positive integer")
+                    if "retry_delay" in ev and (
+                            isinstance(ev["retry_delay"], bool)
+                            or not isinstance(ev["retry_delay"], (int, float))
+                            or ev["retry_delay"] < 0):
+                        problems.append(
+                            f"stage '{st_id}': evidence.retry_delay must be a non-negative number")
         elif not st.get("terminal"):
             # Evidence is how a stage is proven done; a non-terminal stage with
             # none would let `complete` advance on nothing — reject it.

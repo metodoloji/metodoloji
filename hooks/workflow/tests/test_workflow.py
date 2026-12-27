@@ -122,6 +122,61 @@ def test_validate_accepts_multiple_conditionals_before_a_default():
     assert spec_mod.validate(s) == []
 
 
+@pytest.mark.parametrize("evidence, needle", [
+    ({"kind": "artifact", "path": "log.md", "contains": "TOKEN"},
+     "evidence.contains must be a list of strings"),
+    ({"kind": "artifact", "path": "log.md", "contains": ["OK", 1]},
+     "evidence.contains must be a list of strings"),
+    ({"kind": "artifact", "path": 7}, "artifact evidence needs 'path'"),
+    ({"kind": "artifact", "path": "log.md", "min": "2"},
+     "evidence.min must be an integer"),
+    ({"kind": "artifact", "path": "log.md", "min": True},
+     "evidence.min must be an integer"),
+    ({"kind": "command", "argv": "echo hi"},
+     "evidence.argv must be a non-empty list of strings"),
+    ({"kind": "command", "argv": ["echo", ""]},
+     "evidence.argv must be a non-empty list of strings"),
+    ({"kind": "command", "argv": ["true"], "rc": "abc"},
+     "evidence.rc must be an integer"),
+    ({"kind": "command", "argv": ["true"], "timeout": 0},
+     "evidence.timeout must be a positive integer"),
+    ({"kind": "command", "argv": ["true"], "timeout": "slow"},
+     "evidence.timeout must be a positive integer"),
+    ({"kind": "command", "argv": ["true"], "retry_delay": -1},
+     "evidence.retry_delay must be a non-negative number"),
+    ({"kind": "command", "argv": ["true"], "retry_delay": "fast"},
+     "evidence.retry_delay must be a non-negative number"),
+])
+def test_validate_rejects_malformed_evidence_fields(evidence, needle):
+    """Malformed evidence shapes must refuse at validation, not crash complete (E-553)."""
+    s = _spec()
+    s["stages"][0]["evidence"] = evidence
+    problems = " | ".join(spec_mod.validate(s))
+    assert needle in problems, problems
+
+
+def test_create_refuses_malformed_evidence_before_writing(tmp_path):
+    s = _spec()
+    s["stages"][0]["evidence"] = {"kind": "command", "argv": ["true"], "rc": "abc"}
+    root = str(tmp_path)
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("evidence.rc must be an integer" in p
+               for p in (got.get("problems") or []))
+    assert store_mod.list_slugs(root) == []
+    assert not (tmp_path / ".metodoloji" / "workflow" / "specs").exists()
+
+
+def test_validate_accepts_well_formed_command_and_artifact_evidence():
+    s = _spec()
+    s["stages"][0]["evidence"] = {
+        "kind": "artifact", "path": "log.md", "contains": ["A1"], "min": 1}
+    s["stages"][1]["evidence"] = {
+        "kind": "command", "argv": ["true"], "rc": 0, "timeout": 30,
+        "retry_delay": 0.5}
+    assert spec_mod.validate(s) == []
+
+
 def test_create_refuses_shadowed_edges_before_writing(tmp_path):
     s = _spec()
     s["stages"][1]["next"] = [{"to": "done"},
