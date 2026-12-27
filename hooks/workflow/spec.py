@@ -167,6 +167,11 @@ def validate(spec: dict) -> list[str]:
         if st_id in ids:
             problems.append(f"duplicate stage id '{st_id}'")
         ids.append(st_id)
+        if st_id == "end":
+            problems.append(
+                "stage 'end': id 'end' is reserved — 'end' is the edge "
+                "sentinel that finishes a run; rename the stage")
+            continue
         st_title = st.get("title")
         if "title" not in st:
             problems.append(f"stage '{st_id}' has no title")
@@ -355,7 +360,7 @@ def validate(spec: dict) -> list[str]:
     # enter, so the spec does not do what it looks like it does.
     reachable = _reachable(spec, start)
     for st_id in ids:
-        if st_id not in reachable:
+        if st_id != "end" and st_id not in reachable:
             problems.append(f"stage '{st_id}' is unreachable from start '{start}'")
     return problems
 

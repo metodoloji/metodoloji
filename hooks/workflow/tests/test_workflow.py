@@ -884,6 +884,72 @@ def test_acyclic_requires_chain_still_completes(tmp_path):
     assert engine.status(root, "requires-diamond")["status"] == "completed"
 
 
+@pytest.mark.parametrize("stage_id", ["end"])
+def test_validate_rejects_reserved_end_stage_id(stage_id):
+    """`to: "end"` is the finish sentinel, so a stage named 'end' is ambiguous (E-571)."""
+    s = _spec()
+    s["stages"][0]["id"] = stage_id
+    s["start"] = stage_id
+    problems = spec_mod.validate(s)
+    assert any("stage 'end': id 'end' is reserved" in p for p in problems), problems
+    assert not any("unreachable" in p for p in problems), problems
+
+
+def test_validate_rejects_reserved_end_stage_as_target():
+    s = {
+        "id": "demo",
+        "title": "Reserved target demo",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "end"}]},
+            {"id": "end", "title": "End", "evidence": {"kind": "note"},
+             "next": [{"to": "a"}]},
+        ],
+    }
+    problems = spec_mod.validate(s)
+    assert any("stage 'end': id 'end' is reserved" in p for p in problems), problems
+    assert not any("unreachable" in p for p in problems), problems
+
+
+def test_validate_accepts_stage_ids_that_merely_contain_end():
+    s = _spec()
+    s["stages"][1]["id"] = "ending"
+    s["stages"][1]["next"] = [{"to": "c"}]
+    s["stages"][0]["next"] = [{"to": "ending"}]
+    s["stages"][2]["requires"] = ["ending"]
+    assert spec_mod.validate(s) == []
+    for name in ("seo-visibility", "methodology-chain"):
+        builtin = spec_mod.load(
+            Path(__file__).resolve().parents[3] / "hooks" / "workflow"
+            / "builtin" / f"{name}.json")
+        assert spec_mod.validate(builtin) == []
+
+
+def test_create_refuses_reserved_end_stage_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][0]["id"] = "end"
+    s["start"] = "end"
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("stage 'end': id 'end' is reserved" in p
+               for p in got["problems"])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_renamed_final_stage_still_completes(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    (tmp_path / "log.md").write_text("A1\n", encoding="utf-8")
+    assert engine.create(root, s)["ok"] is True
+    for stage in ("a", "b"):
+        assert engine.complete(root, "demo", stage, note="ok")["ok"] is True
+    assert engine.status(root, "demo")["status"] == "completed"
+
+
 def test_validate_accepts_requires_none_and_stage_list():
     s = _spec()
     s["stages"][1]["requires"] = None

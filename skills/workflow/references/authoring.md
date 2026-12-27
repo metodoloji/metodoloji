@@ -57,7 +57,7 @@ kernel then runs it mechanically. If the intent changes, the spec changes — vi
 | `intent` | optional string but strongly recommended — the paragraph a later session reads instead of guessing. A non-string value is refused with `'intent' must be a string`. |
 | `artifact` | optional string; the single human-readable file the process maintains. Advisory to the user, and the usual target of `artifact` evidence. Missing, `null` or blank means no artifact; any other non-string value is refused with `'artifact' must be a string`. |
 | `start` | must name a stage. It cannot be a terminal stage with no evidence: that end marker would create an active run that can never be completed; a terminal stage with evidence may be a start (a one-stage workflow). |
-| `stages[].id` | unique, same character rule as `id`. |
+| `stages[].id` | unique, same character rule as `id`. `end` is reserved: an edge with `"to": "end"` finishes the run, so a stage named `end` would be unreachable or silently end the run instead of being entered; rename it (`done`, `finish`, ...). |
 | `stages[].title` | required string, non-empty. A non-string value is refused with `stage '<id>': title must be a string`; missing or blank keeps `stage '<id>' has no title`. |
 | `stages[].goal` | optional string describing what the stage achieves; a non-string value is refused with `stage '<id>': goal must be a string`. |
 | `stages[].actions` | optional list of non-empty strings: the concrete steps the executor takes. A non-list is refused with `stage '<id>': actions must be a list of strings`; a non-string entry with `actions[i] must be a string` and a blank entry with `actions[i] must be a non-empty string`. |
