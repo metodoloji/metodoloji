@@ -289,6 +289,12 @@ def validate(spec: dict) -> list[str]:
                     problems.append(f"stage '{st_id}': requires itself")
                 elif req not in id_set:
                     problems.append(f"stage '{st_id}': requires unknown stage '{req}'")
+            if (st_id == start and requires
+                    and any(isinstance(r, str) and r and r != st_id
+                            for r in requires)):
+                problems.append(
+                    f"stage '{st_id}': 'start' stage cannot require other "
+                    f"stages — nothing is completed before it")
         nxt = st.get("next", [])
         if bool(st.get("terminal")):
             if nxt:

@@ -752,6 +752,59 @@ def test_validate_rejects_self_requirement_on_first_stage():
     assert any("stage 'a': requires itself" in p for p in problems), problems
 
 
+@pytest.mark.parametrize("requires", [["b"], ["b", "c"],
+                                        ["b", "b"], ["ghost"]])
+def test_validate_rejects_requires_on_the_start_stage(requires):
+    """A start stage requiring work that can never precede it wedged the run (E-569)."""
+    s = _spec()
+    s["stages"][0]["requires"] = requires
+    problems = spec_mod.validate(s)
+    assert any("stage 'a': 'start' stage cannot require other stages" in p
+               for p in problems), problems
+
+
+def test_validate_accepts_absent_and_empty_requires_on_start():
+    s = _spec()
+    assert spec_mod.validate(s) == []
+    s["stages"][0]["requires"] = []
+    assert spec_mod.validate(s) == []
+    s["stages"][0]["requires"] = None
+    assert spec_mod.validate(s) == []
+
+
+def test_create_refuses_start_requires_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][0]["requires"] = ["b"]
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("'start' stage cannot require other stages" in p
+               for p in got["problems"])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_start_without_requires_still_runs_and_later_requires_hold(tmp_path):
+    root = str(tmp_path)
+    s = {
+        "id": "requires-chain",
+        "title": "Requires chain",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "requires": ["a"],
+             "evidence": {"kind": "note"}, "next": [{"to": "c"}]},
+            {"id": "c", "title": "C", "requires": ["b"],
+             "evidence": {"kind": "note"}, "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, s)["ok"] is True
+    for stage in ("a", "b", "c"):
+        assert engine.complete(root, "requires-chain", stage, note="ok")["ok"] is True
+    assert engine.status(root, "requires-chain")["status"] == "completed"
+
+
 def test_validate_accepts_requires_none_and_stage_list():
     s = _spec()
     s["stages"][1]["requires"] = None
