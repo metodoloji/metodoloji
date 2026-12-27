@@ -47,6 +47,7 @@ and a branch can never loop forever on a stale value.
 from __future__ import annotations
 
 import json
+import math
 import pathlib
 import re
 import sys
@@ -250,12 +251,16 @@ def validate(spec: dict) -> list[str]:
                             or ev["timeout"] < 1):
                         problems.append(
                             f"stage '{st_id}': evidence.timeout must be a positive integer")
-                    if "retry_delay" in ev and (
-                            isinstance(ev["retry_delay"], bool)
-                            or not isinstance(ev["retry_delay"], (int, float))
-                            or ev["retry_delay"] < 0):
-                        problems.append(
-                            f"stage '{st_id}': evidence.retry_delay must be a non-negative number")
+                    if "retry_delay" in ev:
+                        delay = ev["retry_delay"]
+                        if (isinstance(delay, bool)
+                                or not isinstance(delay, (int, float))
+                                or delay < 0
+                                or (isinstance(delay, float)
+                                    and not math.isfinite(delay))):
+                            problems.append(
+                                f"stage '{st_id}': evidence.retry_delay must be a non-negative "
+                                f"number and finite (got {delay!r})")
         elif not terminal:
             # Evidence is how a stage is proven done; a non-terminal stage with
             # none would let `complete` advance on nothing — reject it.

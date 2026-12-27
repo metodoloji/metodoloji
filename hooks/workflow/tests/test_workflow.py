@@ -716,6 +716,63 @@ def test_validate_rejects_malformed_evidence_fields(evidence, needle):
     assert needle in problems, problems
 
 
+@pytest.mark.parametrize("delay", [float("nan"), float("inf"),
+                                   float("-inf"), 1e999])
+def test_validate_rejects_non_finite_retry_delay(delay):
+    """NaN/Infinity retry_delay passed validation then crashed complete's sleep (E-572)."""
+    s = _spec()
+    s["stages"][0]["evidence"] = {"kind": "command", "argv": ["true"],
+                                  "retry_delay": delay}
+    problems = " | ".join(spec_mod.validate(s))
+    assert "evidence.retry_delay must be a non-negative number and finite" in problems, problems
+
+
+@pytest.mark.parametrize("delay", [0, 0.5, 2])
+def test_validate_accepts_finite_retry_delay(delay):
+    s = _spec()
+    s["stages"][0]["evidence"] = {"kind": "command", "argv": ["true"],
+                                  "retry_delay": delay}
+    assert spec_mod.validate(s) == []
+    for name in ("seo-visibility", "methodology-chain"):
+        builtin = spec_mod.load(
+            Path(__file__).resolve().parents[3] / "hooks" / "workflow"
+            / "builtin" / f"{name}.json")
+        assert spec_mod.validate(builtin) == []
+
+
+def test_create_refuses_non_finite_retry_delay_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][0]["evidence"] = {"kind": "command", "argv": ["true"],
+                                  "retry_delay": float("nan")}
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("evidence.retry_delay must be a non-negative number and finite" in p
+               for p in got.get("problems") or [])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_finite_retry_delay_command_still_completes(tmp_path):
+    root = str(tmp_path)
+    s = {
+        "id": "finite-delay",
+        "title": "Finite delay",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A",
+             "evidence": {"kind": "command",
+                          "argv": [sys.executable, "-c", "print('ok')"],
+                          "retry_delay": 0.5},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, s)["ok"] is True
+    out = engine.complete(root, "finite-delay", "a")
+    assert out["ok"] is True, out
+    assert engine.status(root, "finite-delay")["status"] == "completed"
+
+
 def test_create_refuses_malformed_evidence_before_writing(tmp_path):
     s = _spec()
     s["stages"][0]["evidence"] = {"kind": "command", "argv": ["true"], "rc": "abc"}
