@@ -85,9 +85,18 @@ def _describe(slug: str, state: dict, spec: dict, project_root: str) -> str:
     parts = [f"WORKFLOW '{slug}' is {status}"]
     if status == "blocked":
         reason = (state.get("blocked") or {}).get("reason") or "unspecified"
-        parts.append(f"stopped at '{current}': {_clip(reason)} — "
-                     f"`{engine_mod.cli_command(project_root, 'resume', '--slug', slug)}` "
-                     f"to lift it")
+        kernel_reason = engine_mod._kernel_block_reason(state, spec)
+        if kernel_reason:
+            declared = spec_mod.declared_flag_keys(spec)
+            hint = (f" (declared branch flags: {', '.join(declared)})"
+                    if declared else "")
+            parts.append(f"stopped at '{current}': no transition matches the "
+                         f"current state — fix the branch flags{hint} or the "
+                         f"spec before resuming")
+        else:
+            parts.append(f"stopped at '{current}': {_clip(reason)} — "
+                         f"`{engine_mod.cli_command(project_root, 'resume', '--slug', slug)}` "
+                         f"to lift it")
     elif stage:
         parts.append(f"stage {len(completed) + 1}/{total} '{current}' "
                      f"({_clip(stage.get('title', ''))})")

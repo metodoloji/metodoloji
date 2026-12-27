@@ -592,6 +592,27 @@ def block(project_root: str, slug: str, reason: str) -> dict:
             **_warnings_field(warnings)}
 
 
+def _kernel_block_reason(state: dict, spec: dict) -> str:
+    """Why the kernel itself blocked the run, or "" when it did not.
+
+    A user-directed `block` stops before the current stage is completed, so
+    `resume` can always lift it. A completion with no matching edge instead
+    leaves the current stage in `completed` and the run blocked — reactivating
+    that state changes nothing (the next completion blocks again). Derive the
+    distinction from spec, completed stages and flags, never a stored marker.
+    """
+    current = state.get("current")
+    completed = state.get("completed") or []
+    if not current or current not in completed or not spec:
+        return ""
+    decision = spec_mod.compute_next(
+        spec, current=current, completed=set(completed),
+        ctx=state.get("flags", {}))
+    if decision.get("decision") != "blocked":
+        return ""
+    return decision.get("reason") or "no transition matches the current state"
+
+
 def resume(project_root: str, slug: str) -> dict:
     """Lift a block — and nothing else.
 
@@ -616,6 +637,15 @@ def resume(project_root: str, slug: str) -> dict:
     if state.get("status") == "active":
         return _fail(f"workflow '{slug}' is already active — there is no block "
                      f"to lift")
+    spec = store.load_spec(project_root, slug)
+    kernel_reason = _kernel_block_reason(state, spec)
+    if kernel_reason:
+        declared = spec_mod.declared_flag_keys(spec)
+        hint = (f" (declared branch flags: {', '.join(declared)})"
+                if declared else "")
+        return _fail(f"workflow '{slug}' is blocked by the kernel at "
+                     f"'{state.get('current')}' — {kernel_reason}; fix the "
+                     f"branch flags{hint} or the spec, then resume")
     state["status"] = "active"
     state["blocked"] = None
     state.setdefault("history", []).append(

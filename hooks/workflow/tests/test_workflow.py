@@ -2403,6 +2403,65 @@ def test_resume_on_an_active_run_is_refused_without_mutation(tmp_path):
     assert engine.status(root, "demo")["status"] == "active"
 
 
+def _branch_only_spec() -> dict:
+    return {
+        "id": "blocked-path", "title": "Blocked", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"key": "go", "equals": "true"}}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+
+
+def test_resume_refuses_kernel_blocked_run_without_mutation(tmp_path):
+    """Resuming a no-transition block would reactivate a wedged run (E-549)."""
+    root = str(tmp_path)
+    engine.create(root, _branch_only_spec())
+    got = engine.complete(root, "blocked-path", "a", note="done")
+    assert got["ok"] is True and got["status"] == "blocked"
+    state_path = tmp_path / ".metodoloji" / "workflow" / "blocked-path.state.json"
+    events_path = tmp_path / ".metodoloji" / "workflow" / "events.jsonl"
+    before_state = state_path.read_bytes()
+    before_events = events_path.read_bytes()
+    refused = engine.resume(root, "blocked-path")
+    assert refused["ok"] is False
+    assert "blocked by the kernel" in refused["error"]
+    assert "no 'next' edge" in refused["error"]
+    assert "declared branch flags: go" in refused["error"]
+    assert state_path.read_bytes() == before_state
+    assert events_path.read_bytes() == before_events
+    assert engine.status(root, "blocked-path")["status"] == "blocked"
+    # Fixing the branch flag makes the transition match; then resume lifts the block.
+    assert engine.flag(root, "blocked-path", "go", "true")["ok"] is True
+    lifted = engine.resume(root, "blocked-path")
+    assert lifted["ok"] is True and lifted["status"] == "active"
+    moved = engine.complete(root, "blocked-path", "a", note="done")
+    assert moved["ok"] is True and moved["current"] == "b"
+
+
+def test_resume_lifts_user_block_before_stage_completion(tmp_path):
+    """A user block at the start stage is not a kernel no-transition block."""
+    root = str(tmp_path)
+    engine.create(root, _branch_only_spec())
+    assert engine.block(root, "blocked-path", "waiting on access")["ok"] is True
+    got = engine.resume(root, "blocked-path")
+    assert got["ok"] is True and got["status"] == "active"
+    assert got["current"] == "a"
+
+
+def test_advisory_kernel_block_names_flag_fix_not_resume(tmp_path):
+    root = str(tmp_path)
+    engine.create(root, _branch_only_spec())
+    engine.complete(root, "blocked-path", "a", note="done")
+    line = advisory.peek(root)
+    assert "no transition matches" in line
+    assert "declared branch flags: go" in line
+    assert "to lift it" not in line
+
+
 def test_flag_refuses_keys_no_conditional_edge_reads(tmp_path):
     """A typo flag reported ok while steering no branch (E-548)."""
     root = str(tmp_path)
