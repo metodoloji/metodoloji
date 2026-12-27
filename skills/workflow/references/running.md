@@ -21,7 +21,7 @@ python3 {metodoloji-root}/hooks/scripts/workflow.py complete --slug <slug> \
 ```
 
 - `status` gives the full position (completed stages, flags, blocker, total stages).
-- `history` shows the transition trail (`enter` / `complete` / `block` / `resume` / `done`).
+- `history` shows the transition trail (`enter` / `complete` / `block` / `resume` / `done`); `--limit N` must be a positive integer and returns the last N events.
 - `list` shows every run **with its derived evidence verdict** (E-058) — pick the run to continue by whether its foundation still holds, not by its status string; a single run may omit `--slug` on `status`/`next`/`resume`/`history`.
 - Every command prints JSON and exits **0** on success, **1** on a refusal.
 

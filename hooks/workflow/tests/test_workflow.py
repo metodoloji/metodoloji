@@ -1410,6 +1410,30 @@ def test_engine_history_rejects_missing_slug(tmp_path):
     assert res["ok"] is False
 
 
+@pytest.mark.parametrize("limit", [0, -1, -5, True, "2", 0.5])
+def test_engine_history_rejects_non_positive_limit(tmp_path, limit):
+    """A non-positive history limit must refuse, not slice from the end (E-556)."""
+    root = str(tmp_path)
+    engine.create(root, _spec())
+    res = engine.history(root, "demo", limit=limit)
+    assert res["ok"] is False
+    assert "history --limit must be a positive integer" in res["error"]
+
+
+def test_engine_history_returns_last_n_and_rejects_missing_before_limit(tmp_path):
+    root = str(tmp_path)
+    engine.create(root, _spec())
+    _write(tmp_path / "log.md", "A1\n")
+    engine.complete(root, "demo", "a")
+    full = engine.history(root, "demo", limit=50)["history"]
+    assert len(full) >= 2
+    assert engine.history(root, "demo", limit=1)["history"] == full[-1:]
+    assert engine.history(root, "demo", limit=2)["history"] == full[-2:]
+    missing = engine.history(root, "nope", limit=0)
+    assert missing["ok"] is False
+    assert "no workflow 'nope'" in missing["error"]
+
+
 def test_engine_force_complete_skips_evidence(tmp_path):
     root = str(tmp_path)
     engine.create(root, _spec())

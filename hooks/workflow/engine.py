@@ -386,6 +386,8 @@ def history(project_root: str, slug: str, limit: int = 50) -> dict:
     state = store.read_state(project_root, slug)
     if not state:
         return _missing_or_corrupt(project_root, slug)
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        return _fail(f"history --limit must be a positive integer (got {limit!r})")
     return {"ok": True, "slug": slug, "history": state.get("history", [])[-limit:]}
 
 
