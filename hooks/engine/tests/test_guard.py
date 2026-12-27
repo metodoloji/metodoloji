@@ -3883,3 +3883,16 @@ def test_workflow_threshold_ignores_prose_wrapper_prose_and_lookalike_script():
         "bash -c 'echo workflow.py complete --slug s --stage one --force'") == ""
     assert guard_mod._workflow_threshold(
         "python3 /x/myworkflow.py complete --slug s --stage one --force") == ""
+
+
+def test_workflow_threshold_resolves_the_launch_head_not_arguments():
+    from modules import guard as guard_mod
+    warn = guard_mod._workflow_threshold
+    assert warn("echo python3 workflow.py complete --force") == ""
+    assert warn("echo sudo python3 workflow.py block --slug s") == ""
+    assert warn("command -v python3 workflow.py complete --force") == ""
+    assert warn("python3 --version workflow.py complete --force") == ""
+    assert warn("sudo bash -c 'python3 workflow.py block --slug s'")
+    assert warn(
+        "env FOO=1 sh -lc 'python3 workflow.py complete --force'")
+    assert warn("sudo -u root python3 workflow.py complete --force")

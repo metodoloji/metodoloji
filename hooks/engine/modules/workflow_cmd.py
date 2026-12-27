@@ -7,14 +7,16 @@ valid global-option spelling (`workflow.py --project-root DIR complete ...`)
 and matches prose like `echo workflow.py complete`.
 
 Parse with shlex punctuation-aware, split the command into list/pipeline
-segments, accept workflow.py only in command position (start of a segment,
-after an interpreter, or after an environment-assignment prefix), skip global
-options before the verb, and descend into `bash -c`/`sh -c` wrapper scripts.
-A compound command may invoke workflow.py more than once (`status && complete`,
-E-539), so callers iterate :func:`invocations` rather than reading only the
-first verb; each invocation carries its own arguments so `--force` is scoped to
-the command that actually holds it. Dependency-free and fail-open so both
-hooks can import it cheaply.
+segments, accept workflow.py only when the segment's launch head resolves to it
+(direct command word, after assignment/launcher prefixes such as `sudo`/`env`
+with their options, as a python/uv script, or as the inner script of a
+`bash -c`/`sh -c` wrapper reached through those prefixes, E-542), skip global
+options before the verb, and descend into wrapper scripts. A compound command
+may invoke workflow.py more than once (`status && complete`, E-539), so callers
+iterate :func:`invocations` rather than reading only the first verb; each
+invocation carries its own arguments so `--force` is scoped to the command that
+actually holds it. Dependency-free and fail-open so both hooks can import it
+cheaply.
 """
 
 from __future__ import annotations
@@ -25,16 +27,40 @@ MUTATION_VERBS = frozenset({
     "complete", "block", "resume", "flag", "create", "adopt",
 })
 
-_INTERPRETERS = frozenset({
-    "python", "python3", "uv", "env", "bash", "sh", "zsh", "py",
-})
 _SHELLS = frozenset({"bash", "sh", "zsh"})
-_COMMAND_PREFIXES = frozenset({
-    "&&", "||", ";", "|", "&", "(", "nohup", "time", "sudo", "command", "exec",
+_LAUNCH_PREFIXES = frozenset({
+    "sudo", "env", "command", "exec", "time", "nohup",
 })
 _PUNCTUATION = "();<>|&\n"
 _ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$")
 _WRAPPER_DEPTH = 4
+_PYTHON_VALUE_OPTS = frozenset({
+    "-W", "-X", "-Q", "--check-hash-based-pycs",
+})
+_SUDO_VALUE_OPTS = frozenset({
+    "-a", "-c", "-C", "-D", "-g", "-p", "-r", "-t", "-T", "-u", "-U",
+})
+_SUDO_LONG_VALUE_OPTS = frozenset({
+    "--user", "--group", "--host", "--prompt", "--chdir", "--role", "--type",
+    "--command-timeout", "--other-user", "--close-from",
+})
+_ENV_VALUE_OPTS = frozenset({"-u", "-C", "-S"})
+_ENV_LONG_VALUE_OPTS = frozenset({"--unset", "--chdir", "--split-string"})
+_UV_GLOBAL_VALUE_OPTS = frozenset({
+    "--directory", "--project", "--config-file", "--cache-dir", "--python",
+    "--python-preference", "--color", "--link-mode", "--resolution",
+    "--prerelease", "--exclude-newer", "--index", "--index-url",
+    "--default-index", "--find-links", "--constraints", "--overrides",
+})
+_UV_RUN_VALUE_OPTS = frozenset({
+    "--with", "--with-editable", "--with-requirements", "--extra", "--group",
+    "--package", "--script", "--from", "--module", "--env-file",
+    "--refresh-package", "--only-group", "--python", "--directory",
+    "--project", "--config-file", "--cache-dir", "--index", "--index-url",
+    "--default-index", "--find-links", "--constraints", "--overrides",
+    "--resolution", "--prerelease", "--exclude-newer", "--link-mode",
+    "--color", "--python-preference",
+})
 
 
 def _is_separator(token: str) -> bool:
@@ -64,23 +90,236 @@ def _is_workflow_script(token: str) -> bool:
     return token.replace("\\", "/").rsplit("/", 1)[-1] == "workflow.py"
 
 
-def _command_position(tokens: list[str], index: int) -> bool:
-    """True when `tokens[index]` is in command position, not a quoted arg."""
-    back = index - 1
-    # `python3 -u workflow.py ...`: options sit between the interpreter and the
-    # script, so look past dash-prefixed tokens before naming the interpreter.
-    while back >= 0 and tokens[back].startswith("-") and not _is_separator(tokens[back]):
-        back -= 1
-    # `FOO=1 /path/workflow.py ...`: assignment prefixes precede the command.
-    while back >= 0 and _ASSIGNMENT_RE.match(tokens[back]):
-        back -= 1
-    if back < 0:
-        return True
-    prev = tokens[back].replace("\\", "/")
-    if prev in _COMMAND_PREFIXES:
-        return True
-    base = prev.rsplit("/", 1)[-1]
-    return base in _INTERPRETERS or _is_python_exe(base)
+def _command_base(token: str) -> str:
+    return token.replace("\\", "/").rsplit("/", 1)[-1].lower()
+
+
+def _skip_assignments(tokens: list[str], index: int) -> int:
+    while index < len(tokens) and _ASSIGNMENT_RE.match(tokens[index]):
+        index += 1
+    return index
+
+
+def _skip_options(
+    tokens: list[str],
+    index: int,
+    *,
+    value_opts: frozenset[str] = frozenset(),
+    long_value_opts: frozenset[str] = frozenset(),
+) -> int:
+    """Skip dash options starting at `index`; returns the next token index."""
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "--":
+            return index + 1
+        if not token.startswith("-") or token == "-":
+            break
+        if token in value_opts or token in long_value_opts:
+            index += 2
+        else:
+            index += 1
+    return index
+
+
+def _shell_target(tokens: list[str], start: int):
+    """Shell wrapper target after a shell command word.
+
+    Returns ("command", inner_script) for `-c`/`-lc`, ("script", index) for a
+    shell script file argument, or None when the shell has no target.
+    """
+    index = start
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "--":
+            index += 1
+            if index < len(tokens):
+                return ("script", index)
+            return None
+        if token.startswith("-") and token != "-":
+            if token.startswith("--"):
+                if token in ("--rcfile", "--init-file"):
+                    index += 2
+                    continue
+                if token.startswith(("--rcfile=", "--init-file=")):
+                    index += 1
+                    continue
+                index += 1
+                continue
+            flags = token[1:]
+            if flags in ("o", "O"):
+                index += 2
+                continue
+            if "c" in flags:
+                if index + 1 < len(tokens):
+                    return ("command", tokens[index + 1])
+                return None
+            index += 1
+            continue
+        return ("script", index)
+    return None
+
+
+def _python_script_index(tokens: list[str], start: int) -> int | None:
+    """Index of the script a python launcher runs, or None for -c/-m/help."""
+    index = start
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "--":
+            index += 1
+            break
+        if token == "-" or not token.startswith("-"):
+            break
+        if token in ("-V", "--version", "-h", "--help"):
+            return None
+        if token.startswith("--"):
+            if token == "--check-hash-based-pycs":
+                index += 2
+            else:
+                index += 1
+            continue
+        flags = token[1:]
+        if "c" in flags or "m" in flags:
+            return None
+        if token in _PYTHON_VALUE_OPTS:
+            index += 2
+            continue
+        index += 1
+    return index if index < len(tokens) else None
+
+
+def _prefix_command_index(
+    tokens: list[str], base: str, start: int
+) -> int | None:
+    """Index of the command word a launcher prefix introduces, or None."""
+    if base == "sudo":
+        index = _skip_options(
+            tokens, start, value_opts=_SUDO_VALUE_OPTS,
+            long_value_opts=_SUDO_LONG_VALUE_OPTS)
+        return _skip_assignments(tokens, index)
+    if base == "env":
+        index = start
+        while index < len(tokens):
+            token = tokens[index]
+            if token == "--":
+                index += 1
+                break
+            if token in _ENV_VALUE_OPTS or token in _ENV_LONG_VALUE_OPTS:
+                index += 2
+                continue
+            if token.startswith("-") and token != "-":
+                index += 1
+                continue
+            break
+        return _skip_assignments(tokens, index)
+    if base == "command":
+        index = start
+        while index < len(tokens):
+            token = tokens[index]
+            if token == "--":
+                index += 1
+                break
+            if token.startswith("-") and token != "-":
+                if not token.startswith("--") and (
+                        "v" in token[1:] or "V" in token[1:]):
+                    return None
+                index += 1
+                continue
+            break
+        return _skip_assignments(tokens, index)
+    if base == "exec":
+        index = start
+        while index < len(tokens):
+            token = tokens[index]
+            if token == "--":
+                index += 1
+                break
+            if token == "-a":
+                index += 2
+                continue
+            if token.startswith("-") and token != "-":
+                index += 1
+                continue
+            break
+        return _skip_assignments(tokens, index)
+    if base == "time":
+        index = start
+        while index < len(tokens):
+            token = tokens[index]
+            if token == "--":
+                index += 1
+                break
+            if token in ("-f", "-o"):
+                index += 2
+                continue
+            if token.startswith("-") and token != "-":
+                index += 1
+                continue
+            break
+        return _skip_assignments(tokens, index)
+    if base == "nohup":
+        return _skip_assignments(tokens, start)
+    return None
+
+
+def _workflow_resolution(tokens: list[str], script_index: int | None):
+    if script_index is None or script_index >= len(tokens):
+        return None
+    if not _is_workflow_script(tokens[script_index]):
+        return None
+    verb_idx = _verb_index(tokens, script_index + 1)
+    if verb_idx is None:
+        return None
+    return {
+        "kind": "workflow",
+        "verb": tokens[verb_idx],
+        "args": tokens[verb_idx + 1:],
+    }
+
+
+def _resolve_uv(tokens: list[str], start: int, depth: int):
+    index = _skip_options(
+        tokens, start, long_value_opts=_UV_GLOBAL_VALUE_OPTS)
+    if index >= len(tokens):
+        return None
+    if tokens[index] == "run":
+        run_index = _skip_options(
+            tokens, index + 1, long_value_opts=_UV_RUN_VALUE_OPTS)
+        if run_index < len(tokens) and tokens[run_index] == "--":
+            run_index += 1
+        return _resolve_command(tokens, run_index, depth)
+    return _resolve_command(tokens, index, depth)
+
+
+def _resolve_command(tokens: list[str], index: int = 0, depth: int = 0):
+    """Resolve the launch head at `tokens[index]` to workflow/wrapper/None."""
+    index = _skip_assignments(tokens, index)
+    if index >= len(tokens):
+        return None
+    word = tokens[index]
+    if _is_workflow_script(word):
+        return _workflow_resolution(tokens, index)
+    base = _command_base(word)
+    if base in _SHELLS:
+        target = _shell_target(tokens, index + 1)
+        if target is None:
+            return None
+        kind, value = target
+        if kind == "command":
+            if depth < _WRAPPER_DEPTH:
+                return {"kind": "wrapper", "script": value}
+            return None
+        return _workflow_resolution(tokens, value)
+    if base == "py" or _is_python_exe(base):
+        script_index = _python_script_index(tokens, index + 1)
+        return _workflow_resolution(tokens, script_index)
+    if base == "uv":
+        return _resolve_uv(tokens, index + 1, depth)
+    if base in _LAUNCH_PREFIXES:
+        next_index = _prefix_command_index(tokens, base, index + 1)
+        if next_index is None:
+            return None
+        return _resolve_command(tokens, next_index, depth)
+    return None
 
 
 def _segments(tokens: list[str]) -> list[list[str]]:
@@ -123,48 +362,30 @@ def verb_after(tokens: list[str], start: int) -> str:
 
 
 def _wrapper_script(segment: list[str]) -> str | None:
-    """Inner script of a `bash -c SCRIPT` / `sh -lc SCRIPT` wrapper segment."""
+    """Inner script of a command-position shell wrapper (`[sudo] bash -c SCRIPT`)."""
     if not segment:
         return None
-    head = segment[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
-    if head not in _SHELLS or head not in _INTERPRETERS:
-        return None
-    index = 1
-    while index < len(segment):
-        token = segment[index]
-        if token == "--":
-            return None
-        if token.startswith("-") and "c" in token[1:] and not token.startswith("--"):
-            if index + 1 < len(segment):
-                return segment[index + 1]
-            return None
-        if token.startswith("-"):
-            index += 1
-            continue
-        break
+    resolved = _resolve_command(segment, 0, 0)
+    if resolved and resolved.get("kind") == "wrapper":
+        return resolved.get("script")
     return None
 
 
 def _invocations_text(command: str, depth: int) -> list[dict]:
     found: list[dict] = []
     for segment in _segments(_tokenize(command)):
-        inner = _wrapper_script(segment)
-        if inner is not None and depth < _WRAPPER_DEPTH:
-            found.extend(_invocations_text(inner, depth + 1))
+        resolved = _resolve_command(segment, 0, depth)
+        if not resolved:
             continue
-        for index, token in enumerate(segment):
-            if not _is_workflow_script(token):
-                continue
-            if not _command_position(segment, index):
-                continue
-            verb_idx = _verb_index(segment, index + 1)
-            if verb_idx is None:
-                continue
+        if resolved.get("kind") == "wrapper":
+            found.extend(_invocations_text(
+                str(resolved.get("script") or ""), depth + 1))
+            continue
+        if resolved.get("kind") == "workflow":
             found.append({
-                "verb": segment[verb_idx],
-                "args": segment[verb_idx + 1:],
+                "verb": resolved["verb"],
+                "args": resolved["args"],
             })
-            break
     return found
 
 

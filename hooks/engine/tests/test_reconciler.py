@@ -803,3 +803,39 @@ def test_workflow_cli_payload_selects_mutation_result_from_compound_output():
         "python3 workflow.py complete --slug s --stage one")
     assert row == {"slug": "s", "stage": "one", "next": None,
                    "status": "completed"}
+
+
+# --- launch-head command position (E-542) ------------------------------------
+
+def test_cli_parser_resolves_launch_head_not_arguments():
+    detect = audit_mod._workflow_mutation_verb
+    assert detect(
+        "echo python3 workflow.py complete --slug s --stage one") == ""
+    assert detect(
+        "printf '%s' python3 -u workflow.py block --slug s") == ""
+    assert detect(
+        "echo FOO=1 python3 workflow.py create --builtin x") == ""
+    assert detect(
+        "echo sudo python3 workflow.py create --builtin x") == ""
+    assert detect(
+        "bash -c 'echo python3 workflow.py complete --slug s'") == ""
+    assert detect("command -v python3 workflow.py complete --force") == ""
+    assert detect("python3 --version workflow.py complete --force") == ""
+    assert detect("python3 -c 'print(1)' workflow.py complete") == ""
+    assert detect(
+        "sudo python3 workflow.py complete --slug s --stage one"
+    ) == "complete"
+    assert detect(
+        "sudo -u root python3 workflow.py complete --slug s --stage one"
+    ) == "complete"
+    assert detect(
+        "env FOO=1 python3 workflow.py create --builtin x") == "create"
+    assert detect(
+        "uv run python workflow.py complete --slug s --stage one"
+    ) == "complete"
+    assert detect(
+        "sudo bash -c 'python3 workflow.py block --slug s --reason r'"
+    ) == "block"
+    assert detect(
+        "env FOO=1 sh -lc 'python3 workflow.py complete --slug s --force'"
+    ) == "complete"
