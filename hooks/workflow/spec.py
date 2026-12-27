@@ -179,6 +179,10 @@ def validate(spec: dict) -> list[str]:
                             and all(isinstance(t, str) for t in contains)):
                         problems.append(
                             f"stage '{st_id}': evidence.contains must be a list of strings")
+                    elif contains is not None and any(t == "" for t in contains):
+                        problems.append(
+                            f"stage '{st_id}': evidence.contains entries must be "
+                            f"non-empty strings (an empty token matches any file)")
                     min_val = ev.get("min", 1)
                     if isinstance(min_val, bool) or not isinstance(min_val, int):
                         problems.append(

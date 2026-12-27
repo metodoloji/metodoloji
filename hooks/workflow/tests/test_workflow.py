@@ -346,6 +346,47 @@ def test_create_refuses_a_non_string_to_before_writing(tmp_path):
     assert not (tmp_path / ".metodoloji" / "workflow").exists()
 
 
+@pytest.mark.parametrize("contains", [[""], ["", "OK"], ["A1", ""]])
+def test_validate_rejects_an_empty_contains_token(contains):
+    """An empty contains token matched every existing artifact (E-565)."""
+    s = _spec()
+    s["stages"][0]["evidence"]["contains"] = contains
+    problems = spec_mod.validate(s)
+    assert any("evidence.contains entries must be non-empty strings" in p
+               for p in problems), problems
+
+
+def test_validate_accepts_non_empty_and_whitespace_contains_tokens():
+    s = _spec()
+    s["stages"][0]["evidence"]["contains"] = ["A1", " ", "ISSUE-"]
+    assert spec_mod.validate(s) == []
+    s["stages"][0]["evidence"]["contains"] = []
+    assert spec_mod.validate(s) == []
+
+
+def test_create_refuses_an_empty_contains_token_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][0]["evidence"]["contains"] = [""]
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("non-empty strings" in p for p in got["problems"])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_artifact_evidence_still_requires_the_declared_token(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][0]["evidence"]["contains"] = ["A1"]
+    engine.create(root, s)
+    _write(tmp_path / "log.md", "nothing here\n")
+    missing = engine.complete(root, "demo", "a")
+    assert missing["ok"] is False
+    assert "has no candidate matching" in missing["error"]
+    _write(tmp_path / "log.md", "A1\n")
+    assert engine.complete(root, "demo", "a")["ok"] is True
+
+
 @pytest.mark.parametrize("when", [
     {"key": "go", "equals": 123},
     {"key": "go", "equals": True},

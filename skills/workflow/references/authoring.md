@@ -58,7 +58,7 @@ kernel then runs it mechanically. If the intent changes, the spec changes — vi
 | `start` | must name a stage. It cannot be a terminal stage with no evidence: that end marker would create an active run that can never be completed; a terminal stage with evidence may be a start (a one-stage workflow). |
 | `stages[].id` | unique, same character rule as `id`. |
 | `stages[].requires` | list of stage ids that must be completed first (usually the `next` predecessor; declare it when a stage can be reached by more than one path). Must be a list of known stage ids and never the stage itself. |
-| `stages[].evidence` | **required on every non-terminal stage** — see below. |
+| `stages[].evidence` | **required on every non-terminal stage** — see below. `artifact` `contains` entries must be non-empty strings (an empty token would match any file). |
 | `stages[].next` | non-empty list of edges. Edge `{"to": "<stage-id>"}` or `{"to": "end"}`; `to` is required and must be a string — an edge without one or with a non-string target is refused, never treated as an implicit end or a crash. A `when` condition applies to either destination: an unmatched `end` edge is skipped like any other edge. |
 | `stages[].terminal` | must be a JSON boolean (`true` or `false`); a string like `"false"` is refused, never read as truthy. `true` → the run ends here and `next` must be absent. A terminal stage with **no** evidence finishes the run the moment it is entered (an end marker); a terminal stage **with** evidence is real work and must be completed explicitly. |
 
