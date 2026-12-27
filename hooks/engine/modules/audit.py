@@ -278,6 +278,48 @@ def command_output_text(tool_output) -> str:
     return "\n".join(_collect_output(tool_output))
 
 
+_EXIT_CODE_FIELDS = frozenset({
+    "exit_code", "exitcode", "return_code", "returncode", "exit",
+})
+
+
+def _exit_code_values(value, depth: int = 0) -> list[int]:
+    if depth >= _MAX_OUTPUT_DEPTH:
+        return []
+    if isinstance(value, dict):
+        found: list[int] = []
+        for key, item in value.items():
+            if str(key).lower() in _EXIT_CODE_FIELDS and not isinstance(item, bool):
+                if isinstance(item, int):
+                    found.append(item)
+                elif isinstance(item, str) and re.fullmatch(r"-?\d+", item.strip()):
+                    found.append(int(item.strip()))
+            found.extend(_exit_code_values(item, depth + 1))
+        return found
+    if isinstance(value, (list, tuple)):
+        found = []
+        for item in value:
+            found.extend(_exit_code_values(item, depth + 1))
+        return found
+    return []
+
+
+def command_exit_code(tool_output) -> int | None:
+    """Numeric exit code carried by a harness envelope, or None (fail-open).
+
+    Only explicit exit-status fields count; a harness label such as
+    `returnCodeInterpretation` is not a code. Conflicting values return None so
+    a mixed envelope never authorizes a fallback (E-543).
+    """
+    try:
+        values = _exit_code_values(tool_output)
+    except Exception:
+        return None
+    if not values or len(set(values)) != 1:
+        return None
+    return values[0]
+
+
 # The one view of an output that BOTH the classifier and the trail use (E-182).
 # Every signature is anchored to a line start, so a repr (escaped `\n`) has no
 # anchor and a head-only cut loses a tail traceback: either one left a stored
@@ -653,6 +695,58 @@ def _workflow_stage_arg(command: str) -> str:
     match = re.search(r"--stage(?:=|\s+)(['\"]?)([^\s'\"]+)\1",
                       str(command or ""))
     return match.group(2) if match else ""
+
+
+def _workflow_option_value(args: list[str], name: str) -> str:
+    value = ""
+    for index, arg in enumerate(args):
+        if arg == name and index + 1 < len(args):
+            value = args[index + 1]
+        elif arg.startswith(name + "="):
+            value = arg.split("=", 1)[1]
+    return str(value or "").strip()
+
+
+def _workflow_cli_state_row(root: str, command: str) -> dict:
+    """Transition row derived from state when CLI stdout was hidden (E-543).
+
+    A redirected or pipeline-transformed command still exits 0 when the
+    mutation succeeded. Read the last `complete` invocation's slug/stage from
+    the command and the resulting run position from the store. Fail-open: any
+    missing piece yields {}.
+    """
+    try:
+        from .workflow_cmd import invocations
+        runs = invocations(command)
+    except Exception:
+        return {}
+    for run in reversed(runs):
+        if run.get("verb") != "complete":
+            continue
+        args = [str(arg) for arg in (run.get("args") or [])]
+        slug = _workflow_option_value(args, "--slug")
+        stage = _workflow_option_value(args, "--stage")
+        if not slug or not stage:
+            return {}
+        try:
+            plugin_root = str(pathlib.Path(__file__).resolve().parents[3])
+            if plugin_root not in sys.path:
+                sys.path.insert(0, plugin_root)
+            from hooks.workflow import store
+            state = store.read_state(str(root), slug)
+        except Exception:
+            return {}
+        if not isinstance(state, dict) or not state:
+            return {}
+        if stage not in (state.get("completed") or []):
+            return {}
+        return {
+            "slug": slug,
+            "stage": stage,
+            "next": state.get("current"),
+            "status": str(state.get("status") or ""),
+        }
+    return {}
 
 
 def _workflow_cli_transition(tool_output, command: str = "") -> dict:
@@ -1135,6 +1229,7 @@ def audit(json_in: dict) -> dict:
     # no command outcome, on either OS, ever reached the trail.
     tool_output = (json_in.get("tool_response")
                    or json_in.get("tool_output") or {})
+    exit_code = command_exit_code(tool_output)
 
     # A FAILED command is signal even when the command itself only reads: the
     # fast exit below must not swallow the one outcome the trail exists to
@@ -1172,11 +1267,16 @@ def audit(json_in: dict) -> dict:
     # Reconcile workflow runs when a story/chain record OR an active run's
     # current artifact was written. Inspect every path in multi-path writes.
     reconcile_result: dict[str, Any] = {}
+    cli_fallback_row: dict[str, Any] = {}
     if failure is None:
         command_text = str(tool_input.get("command") or "")
         mutation_verb = _workflow_mutation_verb(command_text)
         cli_payload = (_workflow_cli_payload(tool_output, command_text)
                        if mutation_verb else {})
+        if mutation_verb and exit_code == 0:
+            # Capture the position the CLI itself reached before reconciliation
+            # cascades the run further (E-543).
+            cli_fallback_row = _workflow_cli_state_row(root, command_text)
         try:
             from . import reconciler as _reconciler
             reconcile_due = False
@@ -1184,7 +1284,14 @@ def audit(json_in: dict) -> dict:
                 # A successful CLI mutation writes run state, so the artifact
                 # cascade can continue from its new stage (E-538). A refused
                 # mutation (ok=false) did not advance and must not reconcile.
-                reconcile_due = cli_payload.get("ok") is True
+                # When stdout was redirected or transformed, a numeric exit
+                # code 0 stands in for the parsed ok=true result (E-543).
+                if cli_payload.get("ok") is True:
+                    reconcile_due = True
+                elif (cli_payload.get("ok") is not False
+                      and exit_code == 0):
+                    reconcile_due = (mutation_verb != "complete"
+                                     or bool(cli_fallback_row))
             else:
                 reconcile_targets: list[str] = []
                 if tool_name in ("file_editor", "notebook_editor"):
@@ -1284,11 +1391,14 @@ def audit(json_in: dict) -> dict:
         notice_result = reconcile_result
         if mutation_verb:
             cli_payload = _workflow_cli_payload(tool_output, command_text)
-            if cli_payload.get("ok") is False:
+            if (cli_payload.get("ok") is False
+                    or (cli_payload.get("ok") is None
+                        and exit_code not in (0, None))):
                 # A refused CLI mutation did not advance; keep the human
                 # channel quiet instead of re-announcing the unchanged run.
                 return result
-            cli_row = _workflow_cli_transition(tool_output, command_text)
+            cli_row = (_workflow_cli_transition(tool_output, command_text)
+                       or (cli_fallback_row if exit_code == 0 else {}))
             notice_result = _merge_cli_notice_result(
                 reconcile_result, cli_row)
         user_message = _workflow_notice(root, "turn", notice_result)

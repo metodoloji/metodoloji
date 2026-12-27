@@ -839,3 +839,40 @@ def test_cli_parser_resolves_launch_head_not_arguments():
     assert detect(
         "env FOO=1 sh -lc 'python3 workflow.py complete --slug s --force'"
     ) == "complete"
+
+
+# --- hidden CLI output (E-543) ------------------------------------------------
+
+def test_command_exit_code_reads_numeric_status_shapes():
+    read = audit_mod.command_exit_code
+    assert read({"output": {"exit": 0, "output": ""}}) == 0
+    assert read({"exit_code": "1", "stdout": ""}) == 1
+    assert read({"result": {"returncode": 2}}) == 2
+    assert read({"returnCodeInterpretation": "No matches found"}) is None
+    assert read({"exit_code": 0, "output": {"exit": 1}}) is None
+    assert read({"exit_code": True}) is None
+    assert read("plain text") is None
+    assert read({}) is None
+
+
+def test_workflow_cli_state_row_requires_the_stage_to_be_completed(tmp_path):
+    spec = {
+        "id": "hidden-row",
+        "title": "Hidden row",
+        "start": "one",
+        "stages": [
+            {"id": "one", "title": "One",
+             "evidence": {"kind": "artifact", "path": "go.md",
+                          "contains": ["GO"], "min": 1},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert wf_engine.create(str(tmp_path), spec, slug="hidden")["ok"]
+    cmd = "python3 workflow.py complete --slug hidden --stage one"
+    assert audit_mod._workflow_cli_state_row(str(tmp_path), cmd) == {}
+    (tmp_path / "go.md").write_text("GO\n", encoding="utf-8")
+    assert wf_engine.complete(str(tmp_path), "hidden", "one")["ok"]
+    row = audit_mod._workflow_cli_state_row(str(tmp_path), cmd)
+    assert row == {"slug": "hidden", "stage": "one", "next": None,
+                   "status": "completed"}, row

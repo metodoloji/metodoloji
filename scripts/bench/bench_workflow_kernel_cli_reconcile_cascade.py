@@ -41,7 +41,14 @@ _RECONCILE_NEW = '''            if mutation_verb:
                 # A successful CLI mutation writes run state, so the artifact
                 # cascade can continue from its new stage (E-538). A refused
                 # mutation (ok=false) did not advance and must not reconcile.
-                reconcile_due = cli_payload.get("ok") is True'''
+                # When stdout was redirected or transformed, a numeric exit
+                # code 0 stands in for the parsed ok=true result (E-543).
+                if cli_payload.get("ok") is True:
+                    reconcile_due = True
+                elif (cli_payload.get("ok") is not False
+                      and exit_code == 0):
+                    reconcile_due = (mutation_verb != "complete"
+                                     or bool(cli_fallback_row))'''
 _RECONCILE_OLD = '''            if mutation_verb:
                 reconcile_due = False'''
 
