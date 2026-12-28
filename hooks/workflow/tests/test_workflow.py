@@ -3591,6 +3591,84 @@ def test_cli_surfaces_emit_no_traceback_for_a_malformed_spec(tmp_path, capsys):
             assert rc == 1 and data["ok"] is False, (argv, data)
 
 
+@pytest.mark.parametrize("when", [
+    {"all": 5}, {"any": 5}, {"all": "x"},
+    {"key": ["x"], "equals": "y"},
+    {"key": {"a": 1}, "equals": "y"},
+    {"all": [{"all": 5}]},
+    {"any": [{"key": ["x"], "equals": "y"}]},
+    {"key": "go"}, {"key": "go", "equals": "yes", "extra": 1},
+    "x", [1],
+])
+def test_load_spec_malformed_when_condition_is_unresolvable(tmp_path, when):
+    """A saved spec with a malformed branch condition degrades, never crashes (E-589)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [{"id": "a", "title": "A", "evidence": {"kind": "note"},
+                    "next": [{"to": "end", "when": when}]}],
+    }
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x") == {}
+
+
+@pytest.mark.parametrize("when", [
+    {"all": 5}, {"any": 5},
+    {"key": ["x"], "equals": "y"},
+    {"all": [{"all": 5}]},
+])
+def test_surfaces_survive_a_malformed_when_snapshot(tmp_path, when):
+    """next/complete/flag used to traceback on a malformed saved `when` (E-589)."""
+    root = str(tmp_path)
+    spec = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done", "when": {"key": "go", "equals": "yes"}},
+                      {"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, spec, slug="demo")["ok"] is True
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    poisoned = json.loads(json.dumps(spec))
+    poisoned["stages"][0]["next"][0]["when"] = when
+    copy.write_text(json.dumps(poisoned), encoding="utf-8")
+    st = engine.status(root, "demo")
+    assert st["ok"] is True and st["stage"] is None and st["total_stages"] == 0
+    nxt = engine.next_stage(root, "demo")
+    assert nxt["ok"] is True and nxt["after"]["decision"] == "blocked"
+    assert engine.list_runs(root)["ok"] is True
+    assert engine.history(root, "demo")["ok"] is True
+    comp = engine.complete(root, "demo", "a", force=True)
+    assert comp["ok"] is False and "spec for 'demo' is missing" in comp["error"]
+    flg = engine.flag(root, "demo", "go", "yes")
+    assert flg["ok"] is False and "spec for 'demo' is missing" in flg["error"]
+    assert engine.block(root, "demo", "waiting")["ok"] is True
+    assert engine.resume(root, "demo")["status"] == "active"
+    assert "WORKFLOW 'demo' is active" in advisory.peek(root)
+
+
+def test_valid_when_condition_still_loads_after_the_condition_guard(tmp_path):
+    root = str(tmp_path)
+    spec = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done", "when": {
+                 "all": [{"key": "go", "equals": "yes"}]}},
+                 {"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, spec, slug="demo", flags={"go": "yes"})["ok"] is True
+    assert store_mod.load_spec(root, "demo")["id"] == "demo"
+    done = engine.complete(root, "demo", "a", note="ok")
+    assert done["ok"] is True and done["status"] == "completed"
+
+
 def test_valid_spec_still_loads_and_completes_after_the_shape_guard(tmp_path):
     root = str(tmp_path)
     spec = _spec()

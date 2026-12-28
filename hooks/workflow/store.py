@@ -510,6 +510,13 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
                     return None
                 if any(not isinstance(edge, dict) for edge in nxt):
                     return None
+                # E-589: E-587 checked only that an edge is an object, so a
+                # malformed `when` (`{"all": 5}`, a list key) still reached
+                # evaluate_when/condition_keys and crashed next/complete/flag.
+                for edge in nxt:
+                    when = edge.get("when")
+                    if when is not None and not spec_mod._valid_when(when):
+                        return None
             requires = stage.get("requires")
             if requires is not None and not isinstance(requires, list):
                 return None
