@@ -1225,6 +1225,123 @@ def test_requires_precedence_chain_and_branch_runs_complete(tmp_path):
     assert out["ok"] is True and out["status"] == "completed"
 
 
+@pytest.mark.parametrize("requires", [["done"], ["a", "done"], ["done", "done"]])
+def test_validate_rejects_requires_on_a_terminal_stage(requires):
+    """Completing a terminal stage ends the run, so it can never be met by requires (E-576)."""
+    s = _spec()
+    s["stages"][1]["requires"] = requires
+    problems = spec_mod.validate(s)
+    assert any(
+        "stage 'b': requires 'done' but 'done' is terminal — completing it "
+        "ends the run, so it can never be completed first" in p
+        for p in problems), problems
+
+
+def test_validate_rejects_requires_on_a_terminal_stage_with_evidence():
+    s = {
+        "id": "terminal-requires",
+        "title": "Terminal requires",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"key": "go", "equals": "yes"}},
+                      {"to": "done"}]},
+            {"id": "b", "title": "B", "requires": ["done"],
+             "evidence": {"kind": "note"}, "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "evidence": {"kind": "note"},
+             "terminal": True},
+        ],
+    }
+    problems = spec_mod.validate(s)
+    assert any("stage 'b': requires 'done' but 'done' is terminal" in p
+               for p in problems), problems
+
+
+def test_validate_accepts_terminal_stage_requiring_another_stage():
+    s = _spec()
+    s["stages"][3]["evidence"] = {"kind": "note"}
+    s["stages"][3]["requires"] = ["b"]
+    assert spec_mod.validate(s) == []
+    branch = {
+        "id": "branch-terminal-requires",
+        "title": "Branch terminal requires",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"key": "go", "equals": "yes"}},
+                      {"to": "done"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "requires": ["a"],
+             "evidence": {"kind": "note"}, "terminal": True},
+        ],
+    }
+    assert spec_mod.validate(branch) == []
+    for name in ("seo-visibility", "methodology-chain"):
+        builtin = spec_mod.load(
+            Path(__file__).resolve().parents[3] / "hooks" / "workflow"
+            / "builtin" / f"{name}.json")
+        assert spec_mod.validate(builtin) == []
+
+
+def test_create_refuses_terminal_requires_target_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = {
+        "id": "terminal-target",
+        "title": "Terminal target",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"key": "go", "equals": "yes"}},
+                      {"to": "done"}]},
+            {"id": "b", "title": "B", "requires": ["done"],
+             "evidence": {"kind": "note"}, "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("requires 'done' but 'done' is terminal" in p
+               for p in got.get("problems") or [])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_non_terminal_requires_chain_runs_while_terminal_target_is_refused(tmp_path):
+    root = str(tmp_path)
+    chain = {
+        "id": "chain-run",
+        "title": "Chain run",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "requires": ["a"],
+             "evidence": {"kind": "note"}, "next": [{"to": "c"}]},
+            {"id": "c", "title": "C", "requires": ["b"],
+             "evidence": {"kind": "note"}, "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, chain)["ok"] is True
+    for stage in ("a", "b", "c"):
+        assert engine.complete(root, "chain-run", stage, note="ok")["ok"] is True
+    assert engine.status(root, "chain-run")["status"] == "completed"
+    bad = {
+        "id": "terminal-target-run",
+        "title": "Terminal target run",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"key": "go", "equals": "yes"}},
+                      {"to": "done"}]},
+            {"id": "b", "title": "B", "requires": ["done"],
+             "evidence": {"kind": "note"}, "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, bad)["ok"] is False
+
+
 def test_validate_accepts_requires_none_and_stage_list():
     s = _spec()
     s["stages"][1]["requires"] = None

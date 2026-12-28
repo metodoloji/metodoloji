@@ -284,6 +284,10 @@ def validate(spec: dict) -> list[str]:
                 f"'start' cannot be a terminal stage with no evidence — "
                 f"stage '{start}' is an end marker")
 
+    stages_by_id: dict[str, dict] = {}
+    for st in stages:
+        if isinstance(st, dict) and isinstance(st.get("id"), str):
+            stages_by_id.setdefault(st["id"], st)
     requires_map: dict[str, list[str]] = {}
     for st in stages:
         if not isinstance(st, dict) or st.get("id") not in id_set:
@@ -305,6 +309,14 @@ def validate(spec: dict) -> list[str]:
                     continue
                 if req not in id_set:
                     problems.append(f"stage '{st_id}': requires unknown stage '{req}'")
+                    continue
+                target_stage = stages_by_id.get(req)
+                if (target_stage is not None
+                        and target_stage.get("terminal") is True):
+                    problems.append(
+                        f"stage '{st_id}': requires '{req}' but '{req}' is "
+                        f"terminal — completing it ends the run, so it can "
+                        f"never be completed first")
                     continue
                 requires_map.setdefault(st_id, []).append(req)
             if (st_id == start and requires
