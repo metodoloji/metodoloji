@@ -2787,6 +2787,98 @@ def test_cli_status_on_non_object_state_exits_one_naming_corrupt(tmp_path, capsy
     assert "bad.state.json" in out["error"]
 
 
+@pytest.mark.parametrize("field, malformed", [
+    ("completed", 5), ("completed", "a"), ("completed", [1]),
+    ("flags", "x"), ("flags", []),
+    ("history", None), ("history", "x"), ("history", [1]),
+    ("evidence", "x"), ("evidence", []), ("evidence", {"a": "x"}),
+    ("current", 5), ("status", 5), ("blocked", "x"),
+    ("spec_file", 5), ("slug", 5),
+])
+def test_malformed_state_fields_are_corrupt_not_crashes(tmp_path, field, malformed):
+    """A state object with wrong field types is corrupt, never a traceback (E-588)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="bad")["ok"] is True
+    path = Path(store_mod.state_path(root, "bad"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data[field] = malformed
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    assert engine.state_is_corrupt(root, "bad") is True
+    assert store_mod.read_state(root, "bad") == {}
+    runs = {r["slug"]: r for r in engine.list_runs(root)["runs"]}
+    assert runs["bad"].get("corrupt") is True
+    for out in (engine.status(root, "bad"),
+                engine.next_stage(root, "bad"),
+                engine.history(root, "bad"),
+                engine.flag(root, "bad", "k", "v"),
+                engine.block(root, "bad", "why"),
+                engine.resume(root, "bad"),
+                engine.complete(root, "bad", "a")):
+        assert out["ok"] is False, out
+        assert "corrupt" in out["error"], out
+        assert "bad.state.json" in out["error"], out
+        assert "no workflow" not in out["error"], out
+    assert path.read_bytes() == before
+
+
+def test_create_refuses_malformed_state_even_with_force(tmp_path):
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="alpha")["ok"] is True
+    path = Path(store_mod.state_path(root, "alpha"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = 5
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    spec_snapshot = Path(store_mod.paths(root)["specs"]) / "alpha.json"
+    before_spec = spec_snapshot.read_bytes()
+    for force in (False, True):
+        out = engine.create(root, _spec(), slug="alpha", force=force)
+        assert out["ok"] is False, out
+        assert "corrupt" in out["error"], out
+        assert "alpha.state.json" in out["error"], out
+        assert path.read_bytes() == before
+        assert spec_snapshot.read_bytes() == before_spec
+
+
+def test_cli_status_on_malformed_state_field_exits_one_naming_corrupt(tmp_path, capsys):
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="bad")["ok"] is True
+    path = Path(store_mod.state_path(root, "bad"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["flags"] = "x"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    rc = wf_cli.main(["--project-root", root, "status", "--slug", "bad"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 1
+    assert out["ok"] is False and "corrupt" in out["error"]
+    assert "bad.state.json" in out["error"]
+
+
+def test_store_write_state_refuses_malformed_state_and_keeps_partial_states_valid(tmp_path):
+    root = str(tmp_path)
+    store_mod.write_state(root, "partial", {"slug": "partial"})
+    assert store_mod.read_state(root, "partial")["slug"] == "partial"
+    store_mod.write_state(root, "partial", {"slug": "partial", "current": None,
+                                            "blocked": None},
+                          allow_overwrite=True)
+    assert store_mod.read_state(root, "partial")["current"] is None
+    assert engine.state_is_corrupt(root, "partial") is False
+    with pytest.raises(store_mod.WorkflowStoreError):
+        store_mod.write_state(root, "partial", {"slug": "partial",
+                                                "history": None},
+                              allow_overwrite=True)
+    path = Path(store_mod.state_path(root, "partial"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = 5
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(store_mod.WorkflowStoreError) as excinfo:
+        store_mod.write_state(root, "partial", {"slug": "partial"})
+    assert "corrupt" in str(excinfo.value)
+    assert path.read_bytes() == before
+
+
 def test_store_write_state_creates_files(tmp_path):
     root = str(tmp_path)
     slug = "demo"

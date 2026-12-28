@@ -270,6 +270,52 @@ def _append_event(project_root: str, event: dict) -> str | None:
 
 # --- public API ---------------------------------------------------------------
 
+def state_shape_error(data) -> str:
+    """Return a description when a parsed state object has malformed fields.
+
+    E-588: E-585 made a non-object state corrupt, but a valid state OBJECT with
+    wrong field types (`completed: 5`, `flags: "x"`, `history: null`,
+    `evidence: "x"`, `current: 5`, non-object witnesses) reached the engine and
+    crashed list/status/next/complete/flag/block/resume/history/advisory with
+    TypeError/AttributeError/ValueError. Missing fields stay valid (partial
+    states are written by tests and older trees); only a present field of the
+    wrong shape makes the state corrupt.
+    """
+    if not isinstance(data, dict):
+        return "state is not an object"
+    if "completed" in data and not (
+            isinstance(data["completed"], list)
+            and all(isinstance(v, str) for v in data["completed"])):
+        return "'completed' must be a list of stage ids"
+    if "flags" in data and not isinstance(data["flags"], dict):
+        return "'flags' must be an object"
+    if "history" in data and not (
+            isinstance(data["history"], list)
+            and all(isinstance(v, str) for v in data["history"])):
+        return "'history' must be a list of strings"
+    if "evidence" in data:
+        evidence = data["evidence"]
+        if not isinstance(evidence, dict):
+            return "'evidence' must be an object"
+        for stage_id, witness in evidence.items():
+            if not isinstance(witness, dict):
+                return (f"evidence witness for {stage_id!r} must be an object")
+    current = data.get("current")
+    if current is not None and not isinstance(current, str):
+        return "'current' must be a string or null"
+    if "status" in data and not isinstance(data["status"], str):
+        return "'status' must be a string"
+    blocked = data.get("blocked")
+    if blocked is not None and not isinstance(blocked, dict):
+        return "'blocked' must be an object or null"
+    spec_file = data.get("spec_file")
+    if spec_file is not None and not isinstance(spec_file, str):
+        return "'spec_file' must be a string"
+    if "slug" in data and not isinstance(data["slug"], str):
+        return "'slug' must be a string"
+    return ""
+
+
 def read_state(project_root: str, slug: str) -> dict:
     """The run's state, or {} when missing/corrupt (fail-open).
 
@@ -283,7 +329,7 @@ def read_state(project_root: str, slug: str) -> dict:
             data = json.load(fh)
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return {}
-    return data if isinstance(data, dict) else {}
+    return data if isinstance(data, dict) and not state_shape_error(data) else {}
 
 
 def read_state_for_update(project_root: str, slug: str) -> dict:
@@ -300,7 +346,7 @@ def read_state_for_update(project_root: str, slug: str) -> dict:
         data = json.loads(raw.decode("utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return {}
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or state_shape_error(data):
         return {}
     data["_store_revision"] = hashlib.sha256(raw).hexdigest()
     return data
@@ -325,6 +371,12 @@ def write_state(project_root: str, slug: str, state: dict, *,
                 raise WorkflowStoreError(
                     f"workflow state is not an object; refusing to overwrite {target}"
                 )
+            shape_problem = state_shape_error(current)
+            if shape_problem:
+                raise WorkflowStoreError(
+                    f"workflow state is corrupt ({shape_problem}); refusing to "
+                    f"overwrite {target}"
+                )
             if expected_revision is None:
                 if not allow_overwrite:
                     raise WorkflowConflictError(
@@ -340,6 +392,12 @@ def write_state(project_root: str, slug: str, state: dict, *,
             )
         state = dict(state)
         state.pop("_store_revision", None)
+        shape_problem = state_shape_error(state)
+        if shape_problem:
+            raise WorkflowStoreError(
+                f"workflow state to write is corrupt ({shape_problem}); refusing "
+                f"to persist {target}"
+            )
         canonical_slug = canonical_run_slug(str(slug))
         # E-252 folded story identity for filenames; the state payload and the
         # audit log kept the caller's typed spelling (`S-001` vs `S-1`), so one

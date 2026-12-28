@@ -238,7 +238,9 @@ def state_is_corrupt(project_root: str, slug: str) -> bool:
     # E-585: valid JSON that is not an object is corrupt too — read_state already
     # degrades it to {} and write_state refuses to overwrite it, so calling it
     # missing let create crash on the store guard (and status claim "no workflow").
-    return not isinstance(data, dict)
+    # E-588: a state object with malformed field types is corrupt for the same
+    # reason — read_state degrades it to {} and surfaces would crash on its fields.
+    return bool(store.state_shape_error(data))
 
 
 def _spec_snapshot(project_root: str, state: dict, slug: str) -> str:
@@ -304,7 +306,8 @@ def _missing_or_corrupt(project_root: str, slug: str) -> dict:
         fname = store.state_path(project_root, slug).replace("\\", "/").rsplit("/", 1)[-1]
         rel = f".metodoloji/workflow/{fname}"
         return {"ok": False,
-                "error": (f"workflow '{slug}' state file is corrupt (unreadable JSON): "
+                "error": (f"workflow '{slug}' state file is corrupt "
+                          f"(unreadable or malformed JSON): "
                           f"{rel} — repair or remove it; do NOT re-create over it")}
     # A bare "no workflow" left a real session guessing: the run it tried to
     # advance was never opened, and nothing named the supported way to open one.

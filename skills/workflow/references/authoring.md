@@ -137,8 +137,10 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    `--builtin seo-visibility`). `--slug` must contain at least one letter or digit (it names
    the state files, so a nameless slug is refused before anything is written). `create` refuses
    to clobber an existing run unless `--force` is given — a reset is a confession, report it to the user.
-   A state file that is unreadable or holds valid JSON that is not an object is corrupt: every read
-   and mutation refuses naming the file, and `create` never overwrites it, even with `--force`.
+   A state file that is unreadable, holds valid JSON that is not an object, or has a state object
+   with malformed field shapes (`completed`, `flags`, `history`, `evidence`, `current`, `status`,
+   `blocked`, `spec_file`, `slug`) is corrupt: every read and mutation refuses naming the file, and
+   `create` never overwrites it, even with `--force`.
    A saved spec that is unreadable, is valid JSON that is not an object, or has malformed structural
    fields (stages, evidence, next, requires) is unresolvable: `load_spec` falls back to the other
    source or `{}`, so surfaces report a missing spec instead of crashing with a traceback.
