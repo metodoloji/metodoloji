@@ -575,6 +575,42 @@ def test_stage_guidance_is_delivered_unchanged(tmp_path):
     assert nxt["stage"]["actions"] == ["step one", "step two"]
 
 
+def test_validate_accepts_the_contains_token_bound_and_rejects_beyond(tmp_path):
+    """A contains list past the matcher bound would silently drop tokens (E-578)."""
+    tokens = [f"TOKEN{i:02d}" for i in range(spec_mod.MAX_CONTAINS)]
+    s = _spec()
+    s["stages"][0]["evidence"]["contains"] = tokens
+    assert spec_mod.validate(s) == []
+    too_many = tokens + ["OVERFLOW"]
+    s["stages"][0]["evidence"]["contains"] = too_many
+    problems = spec_mod.validate(s)
+    assert any("evidence.contains has 33 tokens" in p
+               and "at most 32 are enforced" in p for p in problems)
+    root = str(tmp_path)
+    created = engine.create(root, s)
+    assert created["ok"] is False
+    assert any("evidence.contains has 33 tokens" in p
+               for p in (created.get("problems") or []))
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+    assert evidence_mod.MAX_CONTAINS == spec_mod.MAX_CONTAINS
+
+
+def test_complete_enforces_every_declared_token_at_the_bound(tmp_path):
+    root = str(tmp_path)
+    tokens = [f"TOKEN{i:02d}" for i in range(spec_mod.MAX_CONTAINS)]
+    s = _spec()
+    s["stages"][0]["evidence"]["contains"] = tokens
+    s["stages"][0]["evidence"]["min"] = spec_mod.MAX_CONTAINS
+    assert engine.create(root, s)["ok"] is True
+    _write(tmp_path / "log.md", " ".join(tokens[:-1]) + "\n")
+    missing_last = engine.complete(root, "demo", "a")
+    assert missing_last["ok"] is False
+    assert "has no candidate matching" in missing_last["evidence"]
+    _write(tmp_path / "log.md", " ".join(tokens) + "\n")
+    done = engine.complete(root, "demo", "a")
+    assert done["ok"] is True and done["current"] == "b"
+
+
 @pytest.mark.parametrize("when", [
     {"key": "go", "equals": 123},
     {"key": "go", "equals": True},

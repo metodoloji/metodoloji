@@ -107,7 +107,10 @@ class _Unset:
 
 
 _UNSET = _Unset()
-MAX_CONTAINS = 32  # bounded: a predicate is a token list, never a document
+# bounded: a predicate is a token list, never a document. The bound is owned
+# by spec validation (E-578) so a declared list can never exceed what the
+# matcher enforces.
+MAX_CONTAINS = spec_mod.MAX_CONTAINS
 
 # The read budget of the RE-DERIVATION path (E-058). The completion path is
 # unbounded on purpose: it reads the artifact the operator just produced, once,

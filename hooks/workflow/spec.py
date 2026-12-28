@@ -54,6 +54,10 @@ import sys
 
 EVIDENCE_KINDS = ("artifact", "command", "note")
 CLEARED_FLAG_VALUE = ""
+# The evidence plane enforces at most this many `contains` tokens per stage
+# (E-578): the matcher truncates to the bound, so a longer declared list would
+# silently stop enforcing its trailing tokens. Validation refuses it instead.
+MAX_CONTAINS = 32
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
@@ -228,6 +232,11 @@ def validate(spec: dict) -> list[str]:
                         problems.append(
                             f"stage '{st_id}': evidence.contains entries must be "
                             f"non-empty strings (an empty token matches any file)")
+                    elif contains is not None and len(contains) > MAX_CONTAINS:
+                        problems.append(
+                            f"stage '{st_id}': evidence.contains has "
+                            f"{len(contains)} tokens — at most {MAX_CONTAINS} are "
+                            f"enforced (a longer list would silently drop the rest)")
                     min_val = ev.get("min", 1)
                     if isinstance(min_val, bool) or not isinstance(min_val, int):
                         problems.append(
