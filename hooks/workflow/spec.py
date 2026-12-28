@@ -535,6 +535,40 @@ def condition_keys(when) -> list[str]:
     return out
 
 
+def matched_condition_keys(when, ctx: dict) -> list[str]:
+    """Flag names of the clauses that actually matched ``when`` under ``ctx``.
+
+    Only the flags that held are consumed (E-581): an ``any`` branch that matched
+    one clause must not clear a flag named only by an unmatched sibling clause,
+    or a flag set for a later stage would vanish when an unrelated alternative
+    fired. Keys are returned in declaration order without duplicates.
+    """
+    if not isinstance(when, dict) or when in (None, {}):
+        return []
+    if "key" in when:
+        return [str(when["key"])] if evaluate_when(when, ctx) else []
+    if "all" in when:
+        clauses = when.get("all") or []
+        if not all(evaluate_when(c, ctx) for c in clauses):
+            return []
+        out: list[str] = []
+        for clause in clauses:
+            for key in matched_condition_keys(clause, ctx):
+                if key not in out:
+                    out.append(key)
+        return out
+    if "any" in when:
+        out = []
+        for clause in when.get("any") or []:
+            if not evaluate_when(clause, ctx):
+                continue
+            for key in matched_condition_keys(clause, ctx):
+                if key not in out:
+                    out.append(key)
+        return out
+    return []
+
+
 def declared_flag_keys(spec: dict) -> list[str]:
     """Every branch flag a spec's conditional edges can read, sorted."""
     out: list[str] = []
@@ -605,6 +639,6 @@ def compute_next(spec: dict, *, current: str, completed: set[str],
             # an explicit `"to": "end"` finishes the run (E-559).
             continue
         return {"decision": "advance", "stage": to,
-                "cleared": condition_keys(when)}
+                "cleared": matched_condition_keys(when, ctx)}
     return {"decision": "blocked",
             "reason": f"no 'next' edge from '{current}' matched the current state"}

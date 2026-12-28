@@ -2822,6 +2822,97 @@ def test_condition_keys_extracts_from_nested(tmp_path):
     assert "c" in keys
 
 
+def test_matched_condition_keys_consumes_only_clauses_that_held():
+    """An any-clause must not clear a flag named only by an unmatched sibling (E-581)."""
+    when = {"any": [{"key": "go", "equals": "true"},
+                    {"key": "hold", "equals": "true"}]}
+    assert spec_mod.matched_condition_keys(when, {"go": "true"}) == ["go"]
+    assert spec_mod.matched_condition_keys(when, {"go": "true",
+                                                  "hold": "true"}) == [
+        "go", "hold"]
+    nested = {"all": [{"key": "tier", "equals": "2"},
+                      {"any": [{"key": "state", "equals": "redo"},
+                               {"key": "force", "equals": "true"}]}]}
+    assert spec_mod.matched_condition_keys(nested, {"tier": "2",
+                                                    "force": "true"}) == [
+        "tier", "force"]
+    assert spec_mod.matched_condition_keys(nested, {"tier": "2"}) == []
+    assert spec_mod.matched_condition_keys({}, {}) == []
+
+
+def test_any_branch_keeps_flags_from_unmatched_clauses(tmp_path):
+    root = str(tmp_path)
+    spec = {
+        "id": "any-consume",
+        "title": "Any consume",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [
+                 {"to": "b", "when": {"any": [
+                     {"key": "go", "equals": "true"},
+                     {"key": "hold", "equals": "yes"}]}},
+                 {"to": "done"},
+             ]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [
+                 {"to": "c", "when": {"key": "hold", "equals": "true"}},
+                 {"to": "done"},
+             ]},
+            {"id": "c", "title": "C", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    created = engine.create(root, spec, slug="any",
+                            flags={"go": "true", "hold": "true"})
+    assert created["ok"] is True
+    moved = engine.complete(root, "any", "a", note="a")
+    assert moved["ok"] is True and moved["current"] == "b"
+    assert moved["next"]["cleared"] == ["go"]
+    status = engine.status(root, "any")
+    assert status["flags"] == {"go": "", "hold": "true"}
+    branch = engine.complete(root, "any", "b", note="b")
+    assert branch["ok"] is True and branch["current"] == "c"
+    assert branch["next"]["cleared"] == ["hold"]
+
+
+def test_all_branch_clears_every_holding_clause_and_default_clears_none(tmp_path):
+    root = str(tmp_path)
+    spec = {
+        "id": "all-consume",
+        "title": "All consume",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [
+                 {"to": "b", "when": {"all": [
+                     {"key": "tier", "equals": "2"},
+                     {"key": "state", "equals": "ready"}]}},
+                 {"to": "done"},
+             ]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, spec, slug="all",
+                         flags={"tier": "2", "state": "ready"})["ok"] is True
+    moved = engine.complete(root, "all", "a", note="a")
+    assert moved["ok"] is True and moved["current"] == "b"
+    assert moved["next"]["cleared"] == ["tier", "state"]
+    assert engine.status(root, "all")["flags"] == {"tier": "",
+                                                    "state": ""}
+    assert engine.create(root, spec, slug="plain",
+                         flags={"tier": "", "state": "ready"})["ok"] is True
+    fallback = engine.complete(root, "plain", "a", note="a")
+    assert fallback["ok"] is True and fallback["status"] == "completed"
+    assert fallback["next"] == {"decision": "advance", "stage": "done",
+                                "cleared": []}
+    assert engine.status(root, "plain")["flags"] == {"tier": "",
+                                                     "state": "ready"}
+
+
 def test_compute_next_with_end_destination():
     spec = {
         "id": "end-edge",

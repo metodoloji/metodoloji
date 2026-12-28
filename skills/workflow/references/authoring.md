@@ -104,7 +104,7 @@ Flags are set with `flag --key K --value V` (e.g. the `test` stage sets `regress
 a fix fails). Key and value are trimmed identically by `flag` and `create --flag`; a blank key is
 refused, and a blank value clears the flag. A key no conditional edge reads is refused, and so is
 a non-blank value no condition for that key compares against (`equals`) — conditions are exact
-string comparisons, so such a value would steer nothing; the refusal names the declared values. **A taken conditional edge consumes its flags**, so the default edge wins next
+string comparisons, so such a value would steer nothing; the refusal names the declared values. **A taken conditional edge consumes the flags whose clauses actually held** (positive clauses only — an `any` branch never clears a flag from an unmatched sibling clause), so the default edge wins next
 time round — that is what makes a loop-back branch fire once instead of looping forever.
 
 ## Authoring procedure
