@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import tempfile
@@ -398,6 +399,65 @@ def save_spec(project_root: str, spec: dict, *,
     return dest
 
 
+def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
+    """Return the expanded spec when ``raw`` has a workflow shape, else None.
+
+    E-587: unreadable JSON already degraded to the unresolvable-spec path
+    (`{}`), but valid JSON that is not an object — or an object whose
+    stages/evidence/next/requires have the wrong shape — reached
+    ``spec.expand`` and crashed every read and mutation surface with
+    AttributeError or TypeError. Such a spec is unresolvable, exactly like an
+    undecodable file: None lets ``load_spec`` try its next candidate and end at
+    `{}` (the existing "spec missing" path from E-062), never a traceback.
+    """
+    if not isinstance(raw, dict):
+        return None
+    stages = raw.get("stages")
+    if stages is not None:
+        if not isinstance(stages, list):
+            return None
+        for stage in stages:
+            if not isinstance(stage, dict):
+                return None
+            evidence = stage.get("evidence")
+            if evidence is not None:
+                if not isinstance(evidence, dict):
+                    return None
+                contains = evidence.get("contains")
+                if contains is not None and not (
+                        isinstance(contains, list)
+                        and all(isinstance(t, str) for t in contains)):
+                    return None
+                argv = evidence.get("argv")
+                if argv is not None and not (
+                        isinstance(argv, list)
+                        and all(isinstance(a, str) for a in argv)):
+                    return None
+                for key in ("min", "rc", "timeout"):
+                    if key in evidence and (
+                            isinstance(evidence[key], bool)
+                            or not isinstance(evidence[key], int)):
+                        return None
+                if "retry_delay" in evidence:
+                    delay = evidence["retry_delay"]
+                    if (isinstance(delay, bool)
+                            or not isinstance(delay, (int, float))
+                            or delay < 0
+                            or (isinstance(delay, float)
+                                and not math.isfinite(delay))):
+                        return None
+            nxt = stage.get("next")
+            if nxt is not None:
+                if not isinstance(nxt, list):
+                    return None
+                if any(not isinstance(edge, dict) for edge in nxt):
+                    return None
+            requires = stage.get("requires")
+            if requires is not None and not isinstance(requires, list):
+                return None
+    return spec_mod.expand(raw, project_root=project_root, slug=slug)
+
+
 def load_spec(project_root: str, slug: str) -> dict:
     """Read the run's spec — from the project's own copy, and only from inside it.
 
@@ -412,7 +472,8 @@ def load_spec(project_root: str, slug: str) -> dict:
 
     Fail-open stays fail-open: an unresolvable spec is `{}`, which the callers
     already report as "no spec" — the refusal names the missing spec, and nothing
-    outside the project is ever read.
+    outside the project is ever read. A non-object or malformed JSON spec is
+    unresolvable too (E-587), never a crash.
     """
     base = paths(project_root)["specs"]
     root_real = root_of(project_root)
@@ -421,19 +482,24 @@ def load_spec(project_root: str, slug: str) -> dict:
             continue
         try:
             with open(candidate, encoding="utf-8") as fh:
-                return spec_mod.expand(json.load(fh), project_root=project_root,
-                                       slug=slug)
+                raw = json.load(fh)
         except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             continue
+        expanded = _expand_usable_spec(raw, project_root, slug)
+        if expanded is not None:
+            return expanded
     state = read_state(project_root, slug)
     spec_file = state.get("spec_file")
     if spec_file and not outside(root_real, str(spec_file)):
         try:
             with open(spec_file, encoding="utf-8") as fh:
-                return spec_mod.expand(json.load(fh), project_root=project_root,
-                                       slug=slug)
+                raw = json.load(fh)
         except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-            pass
+            raw = None
+        if raw is not None:
+            expanded = _expand_usable_spec(raw, project_root, slug)
+            if expanded is not None:
+                return expanded
     return {}
 
 

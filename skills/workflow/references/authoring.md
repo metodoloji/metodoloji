@@ -139,6 +139,9 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    to clobber an existing run unless `--force` is given — a reset is a confession, report it to the user.
    A state file that is unreadable or holds valid JSON that is not an object is corrupt: every read
    and mutation refuses naming the file, and `create` never overwrites it, even with `--force`.
+   A saved spec that is unreadable, is valid JSON that is not an object, or has malformed structural
+   fields (stages, evidence, next, requires) is unresolvable: `load_spec` falls back to the other
+   source or `{}`, so surfaces report a missing spec instead of crashing with a traceback.
    When the work is a story and there is no run yet, `{kernel} adopt --story <S-id>` opens the
    `methodology-chain` run from the story record instead: it uses the story id as the slug and
    reads the record's `Rigor Tier` into the branch flag, so the chain does not demand planning

@@ -3416,6 +3416,100 @@ def test_load_spec_binary_file_falls_back_to_empty(tmp_path):
     assert store_mod.load_spec(root, "x") == {}
 
 
+@pytest.mark.parametrize("payload", [
+    "[]", "null", '"text"', "42", "true",
+    '{"stages": "x"}', '{"stages": [1]}', '{"stages": 5}',
+    '{"stages": [{"id": "a", "evidence": "x"}]}',
+    '{"stages": [{"id": "a", "next": "x"}]}',
+    '{"stages": [{"id": "a", "next": [1]}]}',
+    '{"stages": [{"id": "a", "requires": "b"}]}',
+    '{"stages": [{"id": "a", "evidence": {"kind": "artifact", "contains": 5}}]}',
+    '{"stages": [{"id": "a", "evidence": {"kind": "command", "argv": "true"}}]}',
+    '{"stages": [{"id": "a", "evidence": {"kind": "command", "argv": ["true"], "rc": "x"}}]}',
+])
+def test_load_spec_non_object_or_malformed_json_is_unresolvable(tmp_path, payload):
+    """Valid JSON that is not a workflow-shaped object is unresolvable, not a crash (E-587)."""
+    specs = Path(store_mod.paths(str(tmp_path))["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    (specs / "x.json").write_text(payload, encoding="utf-8")
+    assert store_mod.load_spec(str(tmp_path), "x") == {}
+
+
+def test_load_spec_falls_back_past_a_malformed_snapshot(tmp_path):
+    root = str(tmp_path)
+    spec = _spec()
+    engine.create(root, spec, slug="demo")
+    state_path = Path(store_mod.state_path(root, "demo"))
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    fallback = Path(root) / "fallback.json"
+    fallback.write_text(json.dumps(spec), encoding="utf-8")
+    state["spec_file"] = str(fallback)
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    copy.write_text("[]", encoding="utf-8")
+    assert store_mod.load_spec(root, "demo")["id"] == "demo"
+    fallback.write_text('{"stages": [1]}', encoding="utf-8")
+    assert store_mod.load_spec(root, "demo") == {}
+
+
+@pytest.mark.parametrize("payload", ["[]", "null", '"text"', "42", "true",
+                                     '{"stages": [1]}',
+                                     '{"stages": [{"id": "a", "evidence": "x"}]}'])
+def test_surfaces_survive_a_malformed_spec_snapshot(tmp_path, payload):
+    """Every read/mutation surface degrades to the missing-spec path, never a traceback (E-587)."""
+    root = str(tmp_path)
+    spec = _spec()
+    assert engine.create(root, spec, slug="demo")["ok"] is True
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    copy.write_text(payload, encoding="utf-8")
+    st = engine.status(root, "demo")
+    assert st["ok"] is True and st["stage"] is None and st["total_stages"] == 0
+    nxt = engine.next_stage(root, "demo")
+    assert nxt["ok"] is True and nxt["after"]["decision"] == "blocked"
+    listing = engine.list_runs(root)
+    assert listing["ok"] is True
+    assert {r["slug"] for r in listing["runs"]} == {"demo"}
+    comp = engine.complete(root, "demo", "a", force=True)
+    assert comp["ok"] is False and "spec for 'demo' is missing" in comp["error"]
+    flg = engine.flag(root, "demo", "k", "v")
+    assert flg["ok"] is False and "spec for 'demo' is missing" in flg["error"]
+    hist = engine.history(root, "demo")
+    assert hist["ok"] is True and hist["history"]
+    assert engine.block(root, "demo", "waiting")["ok"] is True
+    assert engine.resume(root, "demo")["ok"] is True
+    line = advisory.peek(root)
+    assert "WORKFLOW 'demo' is active" in line
+
+
+def test_cli_surfaces_emit_no_traceback_for_a_malformed_spec(tmp_path, capsys):
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="demo")["ok"] is True
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    copy.write_text("[]", encoding="utf-8")
+    for argv in (["status", "--slug", "demo"], ["next", "--slug", "demo"],
+                 ["list"], ["complete", "--slug", "demo", "--stage", "a"],
+                 ["flag", "--slug", "demo", "--key", "k", "--value", "v"]):
+        rc = wf_cli.main(["--project-root", root, *argv])
+        captured = capsys.readouterr()
+        data = json.loads(captured.out)
+        assert "Traceback" not in captured.err, (argv, captured.err)
+        if argv[0] in ("status", "next", "list"):
+            assert rc == 0 and data["ok"] is True, (argv, data)
+        else:
+            assert rc == 1 and data["ok"] is False, (argv, data)
+
+
+def test_valid_spec_still_loads_and_completes_after_the_shape_guard(tmp_path):
+    root = str(tmp_path)
+    spec = _spec()
+    assert engine.create(root, spec, slug="demo")["ok"] is True
+    _write(tmp_path / "log.md", "A1\n")
+    assert engine.complete(root, "demo", "a")["ok"] is True
+    st = engine.status(root, "demo")
+    assert st["stage"]["title"] == "B"
+    assert st["evidence"]["a"]["verdict"] == "CURRENT"
+
+
 def test_read_events_binary_log_returns_empty(tmp_path):
     root = str(tmp_path)
     _seed_binary(store_mod.paths(root)["events"])
