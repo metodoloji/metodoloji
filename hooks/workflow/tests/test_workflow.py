@@ -773,6 +773,61 @@ def test_finite_retry_delay_command_still_completes(tmp_path):
     assert engine.status(root, "finite-delay")["status"] == "completed"
 
 
+@pytest.mark.parametrize("argv", [["  "], ["\t"], ["   ", "arg"]])
+def test_validate_rejects_blank_argv_program(argv):
+    """A whitespace-only argv[0] is not a program and fails every complete (E-573)."""
+    s = _spec()
+    s["stages"][0]["evidence"] = {"kind": "command", "argv": argv}
+    problems = " | ".join(spec_mod.validate(s))
+    assert "evidence.argv[0] must name the command to run" in problems, problems
+
+
+@pytest.mark.parametrize("argv", [["echo", "  "], ["true"], ["echo", "a b"]])
+def test_validate_accepts_blank_arguments_after_the_program(argv):
+    """Only the program name is trimmed; later argv entries may legitimately be whitespace (E-573)."""
+    s = _spec()
+    s["stages"][0]["evidence"] = {"kind": "command", "argv": argv}
+    assert spec_mod.validate(s) == []
+    for name in ("seo-visibility", "methodology-chain"):
+        builtin = spec_mod.load(
+            Path(__file__).resolve().parents[3] / "hooks" / "workflow"
+            / "builtin" / f"{name}.json")
+        assert spec_mod.validate(builtin) == []
+
+
+def test_create_refuses_blank_argv_program_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][0]["evidence"] = {"kind": "command", "argv": ["  "]}
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("evidence.argv[0] must name the command to run" in p
+               for p in got.get("problems") or [])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_whitespace_argument_command_still_completes(tmp_path):
+    root = str(tmp_path)
+    s = {
+        "id": "blank-arg",
+        "title": "Blank arg",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A",
+             "evidence": {"kind": "command",
+                          "argv": [sys.executable, "-c",
+                                   "import sys; sys.exit(0 if sys.argv[1] == '  ' else 1)",
+                                   "  "]},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, s)["ok"] is True
+    out = engine.complete(root, "blank-arg", "a")
+    assert out["ok"] is True, out
+    assert engine.status(root, "blank-arg")["status"] == "completed"
+
+
 def test_create_refuses_malformed_evidence_before_writing(tmp_path):
     s = _spec()
     s["stages"][0]["evidence"] = {"kind": "command", "argv": ["true"], "rc": "abc"}

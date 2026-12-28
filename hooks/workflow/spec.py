@@ -241,6 +241,10 @@ def validate(spec: dict) -> list[str]:
                             and all(isinstance(a, str) and a for a in argv)):
                         problems.append(
                             f"stage '{st_id}': evidence.argv must be a non-empty list of strings")
+                    elif not argv[0].strip():
+                        problems.append(
+                            f"stage '{st_id}': evidence.argv[0] must name the "
+                            f"command to run (got {argv[0]!r})")
                     if "rc" in ev and (isinstance(ev["rc"], bool)
                                        or not isinstance(ev["rc"], int)):
                         problems.append(
