@@ -123,7 +123,9 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    use `note` when the output is a judgement.
 3. **Every stage gets a `next`**, and conditional edges get a default sibling.
 4. **Validate before creating:**
-   `{kernel} validate --spec <path>` — exit 0 means runnable. Validation rejects a malformed
+   `{kernel} validate --spec <path>` — exit 0 means runnable. A spec file that is unreadable,
+   binary, not UTF-8 or not valid JSON is refused as JSON naming the file (never a traceback).
+   Validation rejects a malformed
    `id`, a duplicate stage id, a missing `evidence` on a non-terminal stage, a malformed
    `evidence` field (non-string artifact `path`, non-list `contains`, non-integer `min`/`rc`/
    `timeout`, negative or non-finite `retry_delay`, blank `argv[0]`, an embedded NUL byte in any `argv` entry, or non-list `argv`), a malformed `requires` field (non-list,

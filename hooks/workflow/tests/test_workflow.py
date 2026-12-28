@@ -3508,6 +3508,49 @@ def test_load_spec_binary_file_falls_back_to_empty(tmp_path):
     assert store_mod.load_spec(root, "x") == {}
 
 
+@pytest.mark.parametrize("raw", [
+    b"\xff\xfe\x00\x00", b"\x80\x81", b"\xc3\x28", b"\xfe",
+])
+def test_spec_load_binary_file_raises_spec_error_not_unicode_error(tmp_path, raw):
+    """A binary/non-UTF-8 authored spec is a SpecError, not a traceback (E-590)."""
+    path = tmp_path / "binary.json"
+    path.write_bytes(raw)
+    with pytest.raises(spec_mod.SpecError) as excinfo:
+        spec_mod.load(path)
+    message = str(excinfo.value)
+    assert str(path) in message and "not valid UTF-8 JSON" in message
+
+
+def test_cli_validate_and_create_refuse_binary_spec_with_json(tmp_path, capsys):
+    root = str(tmp_path)
+    bad = tmp_path / "binary.json"
+    bad.write_bytes(b"\xff\xfe\x00\x00")
+    rc = wf_cli.main(["--project-root", root, "validate", "--spec", str(bad)])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 1 and out["ok"] is False
+    assert str(bad) in out["error"] and "not valid UTF-8 JSON" in out["error"]
+    rc = wf_cli.main(["--project-root", root, "create", "--spec", str(bad),
+                      "--slug", "demo"])
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert rc == 1 and out["ok"] is False
+    assert str(bad) in out["error"] and "not valid UTF-8 JSON" in out["error"]
+    assert "Traceback" not in captured.err
+    assert not (tmp_path / ".metodoloji").exists()
+
+
+def test_spec_load_keeps_invalid_json_and_missing_file_messages_distinct(tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    with pytest.raises(spec_mod.SpecError) as excinfo:
+        spec_mod.load(bad)
+    assert "not valid JSON" in str(excinfo.value)
+    assert "UTF-8" not in str(excinfo.value)
+    with pytest.raises(spec_mod.SpecError) as excinfo:
+        spec_mod.load(tmp_path / "missing.json")
+    assert "cannot read spec" in str(excinfo.value)
+
+
 @pytest.mark.parametrize("payload", [
     "[]", "null", '"text"', "42", "true",
     '{"stages": "x"}', '{"stages": [1]}', '{"stages": 5}',

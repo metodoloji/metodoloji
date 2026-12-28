@@ -73,6 +73,11 @@ def load(path: str | pathlib.Path) -> dict:
         data = json.loads(p.read_text(encoding="utf-8"))
     except OSError as exc:
         raise SpecError(f"cannot read spec {p}: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        # E-590: a binary or non-UTF-8 authored spec file raised a raw
+        # UnicodeDecodeError and tracebacked out of validate/create instead of
+        # producing the JSON SpecError refusal every other unreadable spec gets.
+        raise SpecError(f"spec {p} is not valid UTF-8 JSON: {exc}") from exc
     except json.JSONDecodeError as exc:
         raise SpecError(f"spec {p} is not valid JSON: {exc}") from exc
     problems = validate(data)
