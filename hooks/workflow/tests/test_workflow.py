@@ -3057,6 +3057,46 @@ def test_store_load_spec_returns_empty_when_all_sources_gone(tmp_path):
     assert store_mod.load_spec(str(tmp_path), "demo") == {}
 
 
+@pytest.mark.parametrize("line", ["[]", "null", '"text"', "42", "true"])
+def test_store_read_events_skips_non_object_json_lines(tmp_path, line):
+    """Valid JSON that is not an event object is skipped, never a crash (E-591)."""
+    root = str(tmp_path)
+    store_mod.write_state(root, "demo", {"slug": "demo", "status": "active"})
+    events = Path(store_mod.paths(root)["events"])
+    events.write_text(events.read_text(encoding="utf-8") + line + "\n",
+                      encoding="utf-8")
+    rows = store_mod.read_events(root)
+    assert rows and all(isinstance(row, dict) for row in rows)
+    filtered = store_mod.read_events(root, slug="demo")
+    assert filtered and all(row.get("slug") == "demo" for row in filtered)
+    assert store_mod.read_events(root, slug="other") == []
+
+
+def test_store_read_events_mixed_corrupt_lines_keep_real_events(tmp_path):
+    root = str(tmp_path)
+    store_mod.write_state(root, "S-001", {"slug": "S-001", "status": "active"})
+    store_mod.write_state(root, "other", {"slug": "other", "status": "active"})
+    events = Path(store_mod.paths(root)["events"])
+    original = events.read_text(encoding="utf-8")
+    events.write_text("[]\n{not json\nnull\n\n42\n" + original + '"text"\n',
+                      encoding="utf-8")
+    rows = store_mod.read_events(root)
+    assert [r["slug"] for r in rows] == ["S-1", "other"]
+    assert [r["slug"] for r in store_mod.read_events(root, slug="S-001")] == ["S-1"]
+    assert [r["slug"] for r in store_mod.read_events(root, slug="S-1")] == ["S-1"]
+    assert len(store_mod.read_events(root, limit=1)) == 1
+
+
+def test_store_read_events_only_non_object_lines_returns_empty(tmp_path):
+    root = str(tmp_path)
+    base = Path(store_mod.paths(root)["base"])
+    base.mkdir(parents=True, exist_ok=True)
+    events = Path(store_mod.paths(root)["events"])
+    events.write_text("[]\nnull\n\"x\"\n", encoding="utf-8")
+    assert store_mod.read_events(root) == []
+    assert store_mod.read_events(root, slug="demo") == []
+
+
 def test_store_read_events_respects_limit(tmp_path):
     root = str(tmp_path)
     for i in range(5):

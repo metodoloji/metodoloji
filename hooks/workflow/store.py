@@ -575,12 +575,20 @@ def read_events(project_root: str, slug: str | None = None, limit: int = 100) ->
     except (OSError, UnicodeDecodeError):
         return []
     out: list[dict] = []
-    for line in lines[-max(1, limit):]:
+    for line in lines:
         try:
             ev = json.loads(line)
         except json.JSONDecodeError:
             continue
+        # E-591: an event log line holding valid JSON that is not an object
+        # (`[]`, `null`, `"text"`, `42`, `true`) reached `ev.get` for slug
+        # filters and crashed with AttributeError; without a filter it leaked a
+        # non-dict into the list[dict] result. Skip it like a malformed line,
+        # and bound `limit` over the surviving events so trailing junk cannot
+        # hide a real event.
+        if not isinstance(ev, dict):
+            continue
         if slug and canonical_run_slug(str(ev.get("slug", ""))) != canonical_run_slug(str(slug)):
             continue
         out.append(ev)
-    return out
+    return out[-max(1, limit):]

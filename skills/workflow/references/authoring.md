@@ -147,6 +147,9 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    fields (stages, evidence, next, requires, or an edge's `when` condition) is unresolvable:
    `load_spec` falls back to the other source or `{}`, so surfaces report a missing spec instead of
    crashing with a traceback.
+   In `events.jsonl`, a line that is unreadable, not valid JSON, or valid JSON that is not an object
+   is skipped by `read_events`; slug-filtered reads never crash, and the `limit` applies to the
+   surviving event objects.
    When the work is a story and there is no run yet, `{kernel} adopt --story <S-id>` opens the
    `methodology-chain` run from the story record instead: it uses the story id as the slug and
    reads the record's `Rigor Tier` into the branch flag, so the chain does not demand planning
