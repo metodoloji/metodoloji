@@ -168,7 +168,7 @@ def create(project_root: str, spec: dict, *, slug: str | None = None,
             return _fail("branch flag key must be a non-empty name "
                          f"(got {raw_key!r})")
         normalized_flags[key_text] = str(raw_value).strip()
-    flag_error = _validate_branch_flags(slug, spec, list(normalized_flags))
+    flag_error = _validate_branch_flags(slug, spec, normalized_flags)
     if flag_error:
         return flag_error
     # Per-run snapshot: two stories run the same builtin spec at once, and a
@@ -411,24 +411,43 @@ def history(project_root: str, slug: str, limit: int = 50) -> dict:
 
 # --- mutation -----------------------------------------------------------------
 
-def _validate_branch_flags(slug: str, spec: dict, keys: list[str]) -> dict | None:
-    """Refuse a flag key no conditional edge reads — it would steer nothing."""
+def _validate_branch_flags(slug: str, spec: dict,
+                           flags: dict[str, str]) -> dict | None:
+    """Refuse a flag key or value no conditional edge can match.
+
+    A key no conditional edge reads steers nothing (E-548), and so does a value
+    no condition for that key compares against: the condition is an exact
+    string comparison, so `--flag tier=7` on a spec declaring tiers 1-3 reports
+    success while matching no edge. A blank value is still accepted because it
+    clears the flag.
+    """
     declared = spec_mod.declared_flag_keys(spec)
     undeclared: list[str] = []
-    for key in keys:
+    for key in flags:
         text = str(key)
         if text not in declared and text not in undeclared:
             undeclared.append(text)
-    if not undeclared:
-        return None
-    names = ", ".join(repr(key) for key in undeclared)
-    noun = "flag" if len(undeclared) == 1 else "flags"
-    if declared:
-        available = ", ".join(declared)
-        return _fail(f"workflow '{slug}' has no conditional edge reading {noun} "
-                     f"{names} — declared branch flags: {available}")
-    return _fail(f"workflow '{slug}' declares no branch flags — {noun} {names} "
-                 f"would be read by no transition")
+    if undeclared:
+        names = ", ".join(repr(key) for key in undeclared)
+        noun = "flag" if len(undeclared) == 1 else "flags"
+        if declared:
+            available = ", ".join(declared)
+            return _fail(f"workflow '{slug}' has no conditional edge reading {noun} "
+                         f"{names} — declared branch flags: {available}")
+        return _fail(f"workflow '{slug}' declares no branch flags — {noun} {names} "
+                     f"would be read by no transition")
+    values = spec_mod.declared_flag_values(spec)
+    for key, raw_value in flags.items():
+        value = str(raw_value)
+        if value == "":
+            continue
+        allowed = values.get(str(key), [])
+        if value not in allowed:
+            choices = ", ".join(repr(v) for v in allowed)
+            return _fail(
+                f"workflow '{slug}' has no conditional edge matching flag "
+                f"'{key}' value {value!r} — declared values: {choices}")
+    return None
 
 
 def flag(project_root: str, slug: str, key: str, value: str) -> dict:
@@ -453,11 +472,12 @@ def flag(project_root: str, slug: str, key: str, value: str) -> dict:
     if not key_text:
         return _fail("branch flag key must be a non-empty name "
                      f"(got {key!r})")
-    flag_error = _validate_branch_flags(slug, spec, [key_text])
+    value_text = str(value).strip()
+    flag_error = _validate_branch_flags(slug, spec, {key_text: value_text})
     if flag_error:
         return flag_error
     flags = dict(state.get("flags", {}))
-    flags[key_text] = str(value).strip()
+    flags[key_text] = value_text
     state["flags"] = flags
     warnings = _save_state(project_root, slug, state)
     return {"ok": True, "slug": slug, "flags": flags,

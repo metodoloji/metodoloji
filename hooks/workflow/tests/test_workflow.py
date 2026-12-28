@@ -4031,6 +4031,75 @@ def test_flag_refuses_any_key_when_spec_has_no_branch_flags(tmp_path):
     assert "read by no transition" in got["error"]
 
 
+def test_flag_and_create_refuse_values_no_condition_matches(tmp_path):
+    """A value no condition compares against steers nothing (E-577)."""
+    root = str(tmp_path)
+    got = engine.create(root, _spec(), slug="demo",
+                        flags={"redo": "yes"})
+    assert got["ok"] is False
+    assert ("workflow 'demo' has no conditional edge matching flag 'redo' "
+            "value 'yes' — declared values: 'true'") in got["error"]
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+    assert engine.create(root, _spec(), slug="demo",
+                         flags={"redo": " true "})["ok"] is True
+    state_path = tmp_path / ".metodoloji" / "workflow" / "demo.state.json"
+    events_path = tmp_path / ".metodoloji" / "workflow" / "events.jsonl"
+    before_state = state_path.read_bytes()
+    before_events = events_path.read_bytes()
+    refused = engine.flag(root, "demo", " redo ", " truee ")
+    assert refused["ok"] is False
+    assert "has no conditional edge matching flag 'redo' value 'truee'" in refused["error"]
+    assert state_path.read_bytes() == before_state
+    assert events_path.read_bytes() == before_events
+    assert engine.status(root, "demo")["flags"] == {"redo": "true"}
+    cleared = engine.flag(root, "demo", "redo", "")
+    assert cleared["ok"] is True and cleared["flags"] == {"redo": ""}
+
+
+def test_flag_values_from_nested_conditions_and_empty_equals(tmp_path):
+    spec = {
+        "id": "nested-values",
+        "title": "Nested values",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done",
+                       "when": {"all": [
+                           {"key": "tier", "equals": "2"},
+                           {"any": [
+                               {"key": "state", "equals": "in progress"},
+                               {"key": "state", "equals": ""}]}]}},
+                      {"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    root = str(tmp_path)
+    values = spec_mod.declared_flag_values(spec)
+    assert values == {"tier": ["2"], "state": ["", "in progress"]}
+    assert engine.create(root, spec, flags={"tier": "1"})["ok"] is False
+    created = engine.create(root, spec, flags={"tier": "2",
+                                               "state": "in progress"})
+    assert created["ok"] is True
+    cleared = engine.flag(root, "nested-values", "state", "")
+    assert cleared["ok"] is True
+    assert cleared["flags"] == {"tier": "2", "state": ""}
+
+
+def test_flag_value_refusal_precedence_for_missing_and_completed_runs(tmp_path):
+    root = str(tmp_path)
+    missing = engine.flag(root, "nope", "redo", "yes")
+    assert missing["ok"] is False and "no workflow 'nope'" in missing["error"]
+    assert engine.create(root, _spec(), slug="demo",
+                         flags={"redo": "true"})["ok"] is True
+    _write(tmp_path / "log.md", "A1\n")
+    assert engine.complete(root, "demo", "a")["ok"] is True
+    assert engine.complete(root, "demo", "b", note="ok")["status"] == "active"
+    assert engine.complete(root, "demo", "c", note="ok")["status"] == "completed"
+    late = engine.flag(root, "demo", "redo", "yes")
+    assert late["ok"] is False and "is completed" in late["error"]
+    assert "no conditional edge matching" not in late["error"]
+
+
 def test_story_run_identity_is_canonical_in_state_and_events(tmp_path):
     """One story run keeps one identity across typed spellings."""
     root = str(tmp_path)

@@ -227,7 +227,7 @@ def _probe_malformed_flag(root):
         "--flag", "regressed=true", "--slug", "S-001", "--force",
         "--flag", "<KEY=VALUE>")
     commands = _commands(error)
-    fixed = commands[0].replace("<KEY=VALUE>", "regressed=false") if len(commands) == 1 else ""
+    fixed = commands[0].replace("<KEY=VALUE>", "regressed=true") if len(commands) == 1 else ""
     other = _cwd(root, "flag run cwd")
     proc = _run(fixed, other) if fixed else None
     created = {}
@@ -239,7 +239,7 @@ def _probe_malformed_flag(root):
     bad_ok = (proc is not None and proc.returncode == 0
               and created.get("ok") is True
               and created.get("slug") == "S-001"
-              and created.get("state", {}).get("flags", {}).get("regressed") == "false"
+              and created.get("state", {}).get("flags", {}).get("regressed") == "true"
               and not list(other.iterdir()))
     ok = (rc == 1 and "--flag must be KEY=VALUE" in error
           and expected in error and commands == [expected]

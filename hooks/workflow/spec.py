@@ -533,6 +533,34 @@ def declared_flag_keys(spec: dict) -> list[str]:
     return sorted(out)
 
 
+def _collect_flag_values(when, out: dict[str, set[str]]) -> None:
+    if not isinstance(when, dict):
+        return
+    if "key" in when:
+        key = when.get("key")
+        equals = when.get("equals")
+        if isinstance(key, str) and key:
+            out.setdefault(key, set()).add(
+                equals if isinstance(equals, str) else str(equals))
+        return
+    for sub in ("all", "any"):
+        for clause in when.get(sub, []) or []:
+            _collect_flag_values(clause, out)
+
+
+def declared_flag_values(spec: dict) -> dict[str, list[str]]:
+    """Every value each branch flag condition compares against, sorted."""
+    out: dict[str, set[str]] = {}
+    for stage in (spec or {}).get("stages", []) or []:
+        if not isinstance(stage, dict):
+            continue
+        for edge in stage.get("next", []) or []:
+            if not isinstance(edge, dict):
+                continue
+            _collect_flag_values(edge.get("when"), out)
+    return {key: sorted(values) for key, values in out.items()}
+
+
 def compute_next(spec: dict, *, current: str, completed: set[str],
                  ctx: dict) -> dict:
     """Deterministically decide where the run goes after ``current``.
