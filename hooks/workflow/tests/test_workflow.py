@@ -575,6 +575,58 @@ def test_stage_guidance_is_delivered_unchanged(tmp_path):
     assert nxt["stage"]["actions"] == ["step one", "step two"]
 
 
+@pytest.mark.parametrize("contains, repeats", [
+    (["DONE", "DONE"], ["DONE"]),
+    (["A", "B", "A", "B", "A"], ["A", "B"]),
+    (["OK", " ", "OK"], ["OK"]),
+])
+def test_validate_rejects_duplicate_contains_tokens(contains, repeats):
+    """A repeated token counted once per occurrence inflated min (E-583)."""
+    s = _spec()
+    s["stages"][0]["evidence"]["contains"] = contains
+    problems = spec_mod.validate(s)
+    for token in repeats:
+        assert any(
+            f"stage 'a': evidence.contains repeats token {token!r}" in p
+            and "each token counts once" in p
+            for p in problems), problems
+    assert sum("repeats token" in p for p in problems) == len(repeats)
+
+
+def test_duplicate_contains_token_refused_before_writing_and_distinct_counts(tmp_path):
+    root = str(tmp_path)
+    spec = {
+        "id": "dup-token",
+        "title": "dup token",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A",
+             "evidence": {"kind": "artifact", "path": "log.md",
+                          "contains": ["DONE", "DONE"], "min": 2},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    got = engine.create(root, spec)
+    assert got["ok"] is False
+    assert "repeats token 'DONE'" in str(got.get("problems"))
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+    distinct = dict(spec, id="distinct-token")
+    distinct["stages"] = [dict(spec["stages"][0])]
+    distinct["stages"][0]["evidence"] = {"kind": "artifact", "path": "log.md",
+                                         "contains": ["ALPHA", "BETA"],
+                                         "min": 2}
+    distinct["stages"].append({"id": "done", "title": "Done",
+                               "terminal": True})
+    assert engine.create(root, distinct)["ok"] is True
+    (tmp_path / "log.md").write_text("ALPHA\n", encoding="utf-8")
+    short = engine.complete(root, "distinct-token", "a")
+    assert short["ok"] is False
+    (tmp_path / "log.md").write_text("ALPHA\nBETA\n", encoding="utf-8")
+    done = engine.complete(root, "distinct-token", "a")
+    assert done["ok"] is True and done["status"] == "completed"
+
+
 def test_validate_accepts_the_contains_token_bound_and_rejects_beyond(tmp_path):
     """A contains list past the matcher bound would silently drop tokens (E-578)."""
     tokens = [f"TOKEN{i:02d}" for i in range(spec_mod.MAX_CONTAINS)]

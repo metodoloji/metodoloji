@@ -237,6 +237,17 @@ def validate(spec: dict) -> list[str]:
                             f"stage '{st_id}': evidence.contains has "
                             f"{len(contains)} tokens — at most {MAX_CONTAINS} are "
                             f"enforced (a longer list would silently drop the rest)")
+                    elif contains is not None:
+                        seen_tokens: set[str] = set()
+                        reported_tokens: set[str] = set()
+                        for token in contains:
+                            if token in seen_tokens and token not in reported_tokens:
+                                reported_tokens.add(token)
+                                problems.append(
+                                    f"stage '{st_id}': evidence.contains repeats "
+                                    f"token {token!r} — each token counts once "
+                                    f"toward min; remove the duplicate")
+                            seen_tokens.add(token)
                     min_val = ev.get("min", 1)
                     if isinstance(min_val, bool) or not isinstance(min_val, int):
                         problems.append(
