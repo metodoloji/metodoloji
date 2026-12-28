@@ -1062,6 +1062,77 @@ def test_renamed_final_stage_still_completes(tmp_path):
     assert engine.status(root, "demo")["status"] == "completed"
 
 
+@pytest.mark.parametrize("requires", [["b"], ["a", "b"], ["b", "b"]])
+def test_validate_rejects_requires_on_terminal_end_marker(requires):
+    """An end marker auto-completes on entry, so its requires would be bypassed (E-574)."""
+    s = _spec()
+    s["stages"][3]["requires"] = requires
+    problems = " | ".join(spec_mod.validate(s))
+    assert "terminal end marker cannot require other stages" in problems, problems
+
+
+def test_validate_accepts_requires_on_terminal_stage_with_evidence():
+    """A terminal stage WITH evidence is real work: complete checks its requires (E-574)."""
+    s = _spec()
+    s["stages"][3]["evidence"] = {"kind": "note"}
+    s["stages"][3]["requires"] = ["b"]
+    assert spec_mod.validate(s) == []
+    for name in ("seo-visibility", "methodology-chain"):
+        builtin = spec_mod.load(
+            Path(__file__).resolve().parents[3] / "hooks" / "workflow"
+            / "builtin" / f"{name}.json")
+        assert spec_mod.validate(builtin) == []
+
+
+def test_create_refuses_end_marker_requires_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][3]["requires"] = ["b"]
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("terminal end marker cannot require other stages" in p
+               for p in got.get("problems") or [])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_plain_end_marker_still_completes_and_required_terminal_holds(tmp_path):
+    root = str(tmp_path)
+    s = {
+        "id": "end-marker",
+        "title": "End marker",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"key": "go", "equals": "yes"}},
+                      {"to": "done"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, s)["ok"] is True
+    out = engine.complete(root, "end-marker", "a", note="ok")
+    assert out["ok"] is True and out["status"] == "completed"
+    s2 = {
+        "id": "required-terminal",
+        "title": "Required terminal",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "requires": ["b"],
+             "evidence": {"kind": "note"}, "terminal": True},
+        ],
+    }
+    assert engine.create(root, s2)["ok"] is True
+    assert engine.complete(root, "required-terminal", "a", note="ok")["ok"] is True
+    assert engine.complete(root, "required-terminal", "b", note="ok")["ok"] is True
+    done = engine.complete(root, "required-terminal", "done", note="ok")
+    assert done["ok"] is True and done["status"] == "completed"
+
+
 def test_validate_accepts_requires_none_and_stage_list():
     s = _spec()
     s["stages"][1]["requires"] = None

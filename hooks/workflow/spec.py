@@ -313,6 +313,14 @@ def validate(spec: dict) -> list[str]:
                 problems.append(
                     f"stage '{st_id}': 'start' stage cannot require other "
                     f"stages — nothing is completed before it")
+            if (st.get("terminal") is True and not st.get("evidence")
+                    and requires
+                    and any(isinstance(r, str) and r and r != st_id
+                            for r in requires)):
+                problems.append(
+                    f"stage '{st_id}': terminal end marker cannot require "
+                    f"other stages — entering it finishes the run without "
+                    f"checking requires")
         nxt = st.get("next", [])
         if bool(st.get("terminal")):
             if nxt:
