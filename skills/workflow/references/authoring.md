@@ -77,7 +77,7 @@ complete until the kernel sees it.
 
 | `kind` | Fields | The kernel checks |
 | --- | --- | --- |
-| `artifact` | `path` (project-relative), `contains` (list of literal tokens, optional), `min` (default 1) | the file exists; the total count of `contains` tokens is `>= min`. With no `contains`, existence is enough. |
+| `artifact` | `path` (project-relative), `contains` (list of literal tokens, optional), `min` (default 1) | the file exists; the total count of `contains` tokens is `>= min`. With no `contains`, existence is enough — so `min` above 1 requires a non-empty `contains` and is refused otherwise instead of being silently ignored. |
 | `command` | `argv` (list; `argv[0]` must be a non-blank program name — later entries may be any string except an embedded NUL byte, including whitespace), `rc` (default 0, optional), `timeout` (seconds, default 600, optional), `retry_delay` (optional; must be a finite non-negative number — `NaN`/`Infinity` are refused) | runs `argv` in the project root and requires the exit code. Tests, linters, measurements. |
 | `note` | — | requires `--note TEXT` on `complete`. For stages whose output is a decision or a conversation, not a file. |
 

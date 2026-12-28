@@ -2246,6 +2246,70 @@ def test_cli_history_command(tmp_path, capsys):
 # --- evidence edge cases ----------------------------------------------------
 
 
+@pytest.mark.parametrize("contains", [None, []])
+def test_validate_rejects_min_above_one_without_contains_tokens(contains):
+    """`min` with no tokens was silently ignored and existence alone passed (E-586)."""
+    s = _spec()
+    ev = s["stages"][0]["evidence"]
+    if contains is None:
+        ev.pop("contains", None)
+    else:
+        ev["contains"] = contains
+    ev["min"] = 3
+    problems = spec_mod.validate(s)
+    assert any(
+        "stage 'a': evidence.min 3 needs non-empty evidence.contains" in p
+        and "never enforced" in p
+        for p in problems), problems
+
+
+def test_min_above_one_with_distinct_tokens_and_min_one_without_tokens_are_valid():
+    s = _spec()
+    s["stages"][0]["evidence"] = {"kind": "artifact", "path": "log.md",
+                                  "contains": ["ALPHA", "BETA"], "min": 2}
+    assert spec_mod.validate(s) == []
+    s["stages"][0]["evidence"] = {"kind": "artifact", "path": "log.md",
+                                  "min": 1}
+    assert spec_mod.validate(s) == []
+    s["stages"][0]["evidence"] = {"kind": "artifact", "path": "log.md",
+                                  "contains": [], "min": 1}
+    assert spec_mod.validate(s) == []
+
+
+def test_create_refuses_min_without_tokens_before_writing_and_min_counts_tokens(tmp_path):
+    root = str(tmp_path)
+    bad = {
+        "id": "dead-min", "title": "Dead min", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A",
+             "evidence": {"kind": "artifact", "path": "log.md", "min": 2},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    got = engine.create(root, bad)
+    assert got["ok"] is False
+    assert any("evidence.min 2 needs non-empty evidence.contains" in p
+               for p in got.get("problems", [])), got
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+    good = {
+        "id": "real-min", "title": "Real min", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A",
+             "evidence": {"kind": "artifact", "path": "log.md",
+                          "contains": ["ALPHA", "BETA"], "min": 2},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, good)["ok"] is True
+    (tmp_path / "log.md").write_text("ALPHA\n", encoding="utf-8")
+    assert engine.complete(root, "real-min", "a")["ok"] is False
+    (tmp_path / "log.md").write_text("ALPHA\nBETA\n", encoding="utf-8")
+    done = engine.complete(root, "real-min", "a")
+    assert done["ok"] is True and done["status"] == "completed"
+
+
 def test_evidence_artifact_without_contains_passes_on_file(tmp_path):
     spec = {
         "id": "no-contains",

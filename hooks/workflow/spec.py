@@ -258,6 +258,14 @@ def validate(spec: dict) -> list[str]:
                     elif min_val < 1:
                         problems.append(
                             f"stage '{st_id}': evidence.min must be >= 1 (got {min_val})")
+                    elif (min_val > 1
+                          and (contains is None
+                               or (isinstance(contains, list) and not contains))):
+                        problems.append(
+                            f"stage '{st_id}': evidence.min {min_val} needs "
+                            f"non-empty evidence.contains — with no tokens only "
+                            f"existence is checked, so the minimum is never "
+                            f"enforced; add contains tokens or use min 1")
                 if kind == "command":
                     argv = ev.get("argv")
                     if not (isinstance(argv, list) and argv
