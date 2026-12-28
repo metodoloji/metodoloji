@@ -167,7 +167,15 @@ def create(project_root: str, spec: dict, *, slug: str | None = None,
         if not key_text:
             return _fail("branch flag key must be a non-empty name "
                          f"(got {raw_key!r})")
-        normalized_flags[key_text] = str(raw_value).strip()
+        value_text = str(raw_value).strip()
+        if key_text in normalized_flags:
+            if normalized_flags[key_text] == value_text:
+                continue
+            return _fail(
+                f"branch flag '{key_text}' was given more than once with "
+                f"different values (first {normalized_flags[key_text]!r}, then "
+                f"{value_text!r}) — set each branch flag key once")
+        normalized_flags[key_text] = value_text
     flag_error = _validate_branch_flags(slug, spec, normalized_flags)
     if flag_error:
         return flag_error

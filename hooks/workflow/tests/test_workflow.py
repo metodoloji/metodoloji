@@ -1817,6 +1817,115 @@ def test_cli_create_flags_are_read_by_the_first_edge(tmp_path, capsys):
                         "--note", "ok", "--project-root", root]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "completed"
 
+@pytest.mark.parametrize("flags", [
+    ["tier=1", "tier=2"],
+    ["tier=1", " tier =2"],
+])
+def test_cli_create_refuses_duplicate_flag_keys(tmp_path, capsys, flags):
+    """A repeated --flag key must not silently overwrite the earlier value (E-582)."""
+    spec = {
+        "id": "dup", "title": "dup", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"key": "tier", "equals": "1"}},
+                      {"to": "done"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    path = tmp_path / "flow.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    root = str(tmp_path / "project")
+    argv = ["create", "--spec", str(path), "--slug", "dup",
+            "--project-root", root]
+    for raw in flags:
+        argv += ["--flag", raw]
+    assert wf_cli.main(argv) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False
+    assert "branch flag 'tier' was given more than once with different values" in out["error"]
+    assert "set each branch flag key once" in out["error"]
+    assert not (Path(root) / ".metodoloji" / "workflow").exists()
+
+
+def test_cli_create_accepts_identical_repeat_and_distinct_flag_keys(tmp_path, capsys):
+    spec = {
+        "id": "multi", "title": "multi", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"all": [
+                 {"key": "tier", "equals": "2"},
+                 {"key": "go", "equals": "true"}]}},
+                 {"to": "done"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    path = tmp_path / "multi.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    root = str(tmp_path / "project")
+    assert wf_cli.main(["create", "--spec", str(path), "--slug", "same",
+                        "--flag", "tier=2", "--flag", "tier=2",
+                        "--flag", "go=true", "--project-root", root]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True
+    assert out["state"]["flags"] == {"tier": "2", "go": "true"}
+
+
+def test_cli_create_accepts_distinct_flag_keys(tmp_path, capsys):
+    spec = {
+        "id": "both", "title": "both", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"all": [
+                 {"key": "tier", "equals": "2"},
+                 {"key": "go", "equals": "true"}]}},
+                 {"to": "done"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    path = tmp_path / "both.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    root = str(tmp_path)
+    assert wf_cli.main(["create", "--spec", str(path), "--slug", "both",
+                        "--flag", "tier=2", "--flag", "go=true",
+                        "--project-root", root]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True
+    assert out["state"]["flags"] == {"tier": "2", "go": "true"}
+
+
+def test_engine_create_refuses_flag_keys_colliding_after_trim(tmp_path):
+    """Direct callers cannot smuggle two spellings of one key past the guard (E-582)."""
+    root = str(tmp_path)
+    spec = {
+        "id": "dup", "title": "dup", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"key": "tier", "equals": "1"}},
+                      {"to": "done"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    got = engine.create(root, spec, slug="dup",
+                        flags={"tier": "1", " tier ": "2"})
+    assert got["ok"] is False
+    assert ("branch flag 'tier' was given more than once with different "
+            "values (first '1', then '2')") in got["error"]
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+    ok = engine.create(root, spec, slug="ok", flags={"tier": "1"})
+    assert ok["ok"] is True and ok["state"]["flags"] == {"tier": "1"}
+    same = engine.create(root, spec, slug="same",
+                         flags={"tier": "1", " tier ": "1"})
+    assert same["ok"] is True and same["state"]["flags"] == {"tier": "1"}
+
+
 def test_cli_rejects_a_malformed_flag(tmp_path, capsys):
     root = str(tmp_path)
     assert wf_cli.main(["create", "--builtin", "seo-visibility",

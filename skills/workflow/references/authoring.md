@@ -101,7 +101,10 @@ Each condition object takes exactly one form (no extra keys; e.g. `{"key": ..., 
 must not also carry `any`). Anything else is rejected at validation time.
 
 Flags are set with `flag --key K --value V` (e.g. the `test` stage sets `regressed=true` when
-a fix fails). Key and value are trimmed identically by `flag` and `create --flag`; a blank key is
+a fix fails). Key and value are trimmed identically by `flag` and `create --flag`; repeating a `--flag` key
+with a different value (or supplying two keys that trim to the same name with different values)
+is refused naming both values instead of silently letting the last one win, while an identical
+repeat is idempotent; a blank key is
 refused, and a blank value clears the flag. A key no conditional edge reads is refused, and so is
 a non-blank value no condition for that key compares against (`equals`) — conditions are exact
 string comparisons, so such a value would steer nothing; the refusal names the declared values. **A taken conditional edge consumes the flags whose clauses actually held** (positive clauses only — an `any` branch never clears a flag from an unmatched sibling clause), so the default edge wins next

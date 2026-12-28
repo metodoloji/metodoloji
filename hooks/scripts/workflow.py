@@ -305,7 +305,18 @@ def main(argv=None) -> int:
                                   "error": (f"--flag must be KEY=VALUE, got {raw!r} "
                                             f"— run `{remedy}`")})
                 key, value = raw.split("=", 1)
-                flags[key.strip()] = value.strip()
+                key = key.strip()
+                value = value.strip()
+                if key and key in flags:
+                    if flags[key] == value:
+                        continue
+                    return _emit({"ok": False,
+                                  "error": (
+                                      f"branch flag '{key}' was given more than "
+                                      f"once with different values (first "
+                                      f"{flags[key]!r}, then {value!r}) — set "
+                                      f"each branch flag key once")})
+                flags[key] = value
             return _emit(engine.create(root, data, slug=args.slug,
                                        force=args.force, flags=flags))
         if args.cmd == "adopt":
