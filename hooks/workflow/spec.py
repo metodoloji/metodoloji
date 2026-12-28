@@ -379,6 +379,23 @@ def validate(spec: dict) -> list[str]:
     for st_id in ids:
         if st_id != "end" and st_id not in reachable:
             problems.append(f"stage '{st_id}' is unreachable from start '{start}'")
+
+    # A requirement that can only be reached by going THROUGH the requiring
+    # stage is a deadlock even in an acyclic graph: the run must complete `s`
+    # to reach `r`, and `s` refuses to complete until `r` is completed.
+    reported: set[tuple[str, str]] = set()
+    for st_id in ids:
+        for req in requires_map.get(st_id, []):
+            if (st_id, req) in reported:
+                continue
+            if req not in reachable:
+                continue
+            if req not in _reachable(spec, start, blocked=st_id):
+                reported.add((st_id, req))
+                problems.append(
+                    f"stage '{st_id}': requires '{req}' but '{req}' is only "
+                    f"reachable through '{st_id}' — completing '{st_id}' "
+                    f"first would deadlock")
     return problems
 
 
@@ -441,13 +458,15 @@ def _always_true(when) -> bool:
     return False
 
 
-def _reachable(spec: dict, start: str) -> set[str]:
+def _reachable(spec: dict, start: str, *, blocked: str | None = None) -> set[str]:
     seen: set[str] = set()
     stack = [start]
     by_id = {st.get("id"): st for st in spec.get("stages", []) if isinstance(st, dict)}
     while stack:
         sid = stack.pop()
         if not isinstance(sid, str) or sid in seen or sid not in by_id:
+            continue
+        if sid == blocked:
             continue
         seen.add(sid)
         for edge in (by_id[sid].get("next") or []):

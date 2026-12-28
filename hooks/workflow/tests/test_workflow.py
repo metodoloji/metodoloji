@@ -1133,6 +1133,98 @@ def test_plain_end_marker_still_completes_and_required_terminal_holds(tmp_path):
     assert done["ok"] is True and done["status"] == "completed"
 
 
+@pytest.mark.parametrize("requires,needle", [
+    ({"b": ["c"]},
+     "stage 'b': requires 'c' but 'c' is only reachable through 'b'"),
+    ({"b": ["c"], "c": ["d"]},
+     "stage 'b': requires 'c' but 'c' is only reachable through 'b'"),
+])
+def test_validate_rejects_requires_only_reachable_through_requiring_stage(requires, needle):
+    """A requires target downstream of the requiring stage deadlocks an acyclic graph (E-575)."""
+    s = _spec()
+    s["stages"][2]["next"] = [{"to": "done"}]
+    for stage_id, reqs in requires.items():
+        next(st for st in s["stages"] if st["id"] == stage_id)["requires"] = reqs
+    problems = spec_mod.validate(s)
+    assert any(needle in p for p in problems), problems
+
+
+def test_validate_accepts_requires_reachable_without_requiring_stage():
+    s = {
+        "id": "branch-requires",
+        "title": "Branch requires",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"key": "go", "equals": "yes"}},
+                      {"to": "c"}]},
+            {"id": "b", "title": "B", "requires": ["c"],
+             "evidence": {"kind": "note"}, "next": [{"to": "done"}]},
+            {"id": "c", "title": "C", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert spec_mod.validate(s) == []
+    for name in ("seo-visibility", "methodology-chain"):
+        builtin = spec_mod.load(
+            Path(__file__).resolve().parents[3] / "hooks" / "workflow"
+            / "builtin" / f"{name}.json")
+        assert spec_mod.validate(builtin) == []
+
+
+def test_create_refuses_precedence_deadlock_before_writing(tmp_path):
+    root = str(tmp_path)
+    s = _spec()
+    s["stages"][1]["requires"] = ["c"]
+    got = engine.create(root, s)
+    assert got["ok"] is False
+    assert any("only reachable through 'b'" in p
+               for p in got.get("problems") or [])
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
+def test_requires_precedence_chain_and_branch_runs_complete(tmp_path):
+    root = str(tmp_path)
+    s = {
+        "id": "precedence-chain",
+        "title": "Precedence chain",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "requires": ["a"],
+             "evidence": {"kind": "note"}, "next": [{"to": "c"}]},
+            {"id": "c", "title": "C", "requires": ["b"],
+             "evidence": {"kind": "note"}, "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, s)["ok"] is True
+    for stage in ("a", "b", "c"):
+        assert engine.complete(root, "precedence-chain", stage, note="ok")["ok"] is True
+    assert engine.status(root, "precedence-chain")["status"] == "completed"
+    branch = {
+        "id": "branch-run",
+        "title": "Branch run",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b", "when": {"key": "go", "equals": "yes"}},
+                      {"to": "c"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "c", "title": "C", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, branch)["ok"] is True
+    assert engine.complete(root, "branch-run", "a", note="ok")["ok"] is True
+    out = engine.complete(root, "branch-run", "c", note="ok")
+    assert out["ok"] is True and out["status"] == "completed"
+
+
 def test_validate_accepts_requires_none_and_stage_list():
     s = _spec()
     s["stages"][1]["requires"] = None
