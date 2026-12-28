@@ -270,6 +270,38 @@ def _append_event(project_root: str, event: dict) -> str | None:
 
 # --- public API ---------------------------------------------------------------
 
+def _witness_shape_error(witness: dict) -> str:
+    """Describe a malformed inner field of a recorded evidence witness (E-592)."""
+    if "kind" in witness and not isinstance(witness["kind"], str):
+        return "'kind' must be a string"
+    if "path" in witness and not isinstance(witness["path"], str):
+        return "'path' must be a string"
+    if "contains" in witness and not (
+            isinstance(witness["contains"], list)
+            and all(isinstance(t, str) for t in witness["contains"])):
+        return "'contains' must be a list of strings"
+    if "argv" in witness and not (
+            isinstance(witness["argv"], list)
+            and all(isinstance(a, str) for a in witness["argv"])):
+        return "'argv' must be a list of strings"
+    for key in ("min", "rc"):
+        if key in witness and (isinstance(witness[key], bool)
+                               or not isinstance(witness[key], int)):
+            return f"'{key}' must be an integer"
+    if "code_state" in witness:
+        code_state = witness["code_state"]
+        if code_state is not None and not isinstance(code_state, str):
+            return "'code_state' must be a string or null"
+    if "forced" in witness and not isinstance(witness["forced"], bool):
+        return "'forced' must be a boolean"
+    if "forced_detail" in witness and not isinstance(witness["forced_detail"], str):
+        return "'forced_detail' must be a string"
+    if "ts" in witness and (isinstance(witness["ts"], bool)
+                            or not isinstance(witness["ts"], (int, float))):
+        return "'ts' must be a number"
+    return ""
+
+
 def state_shape_error(data) -> str:
     """Return a description when a parsed state object has malformed fields.
 
@@ -300,6 +332,15 @@ def state_shape_error(data) -> str:
         for stage_id, witness in evidence.items():
             if not isinstance(witness, dict):
                 return (f"evidence witness for {stage_id!r} must be an object")
+            # E-592: a witness object with wrong inner field types (`argv: 5`,
+            # `contains: 5`, a list path, ...) passed E-588's object check and
+            # crashed status/next/list/complete/advisory in evidence.classify
+            # with TypeError. A present malformed witness field makes the state
+            # corrupt; absent fields stay valid for witnesses written by older
+            # trees.
+            problem = _witness_shape_error(witness)
+            if problem:
+                return f"evidence witness for {stage_id!r}: {problem}"
     current = data.get("current")
     if current is not None and not isinstance(current, str):
         return "'current' must be a string or null"

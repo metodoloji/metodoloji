@@ -142,7 +142,9 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    A state file that is unreadable, holds valid JSON that is not an object, or has a state object
    with malformed field shapes (`completed`, `flags`, `history`, `evidence`, `current`, `status`,
    `blocked`, `spec_file`, `slug`) is corrupt: every read and mutation refuses naming the file, and
-   `create` never overwrites it, even with `--force`.
+   `create` never overwrites it, even with `--force`. The same holds when a recorded evidence witness
+   has malformed inner fields (`kind`, `path`, `contains`, `argv`, `min`, `rc`, `code_state`,
+   `forced`, `forced_detail`, `ts`); omitted optional witness fields stay valid.
    A saved spec that is unreadable, is valid JSON that is not an object, or has malformed structural
    fields (stages, evidence, next, requires, or an edge's `when` condition) is unresolvable:
    `load_spec` falls back to the other source or `{}`, so surfaces report a missing spec instead of

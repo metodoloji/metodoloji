@@ -2879,6 +2879,117 @@ def test_store_write_state_refuses_malformed_state_and_keeps_partial_states_vali
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("field, malformed", [
+    ("kind", ["artifact"]), ("kind", 5),
+    ("path", 5), ("path", ["log.md"]),
+    ("contains", 5), ("contains", "A1"), ("contains", [1]),
+    ("argv", 5), ("argv", "true"), ("argv", ["true", 1]),
+    ("min", "1"), ("min", True),
+    ("rc", [0]), ("rc", "0"),
+    ("code_state", ["x"]), ("code_state", 5),
+    ("forced", "yes"), ("forced", 1),
+    ("forced_detail", 5), ("forced_detail", ["x"]),
+    ("ts", "now"), ("ts", True),
+])
+def test_malformed_evidence_witness_fields_are_corrupt_not_crashes(
+        tmp_path, field, malformed):
+    """A witness object with wrong inner field types is corrupt (E-592)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="bad")["ok"] is True
+    path = Path(store_mod.state_path(root, "bad"))
+    witness = {"kind": "artifact", "path": "log.md", "contains": ["A1"],
+               "min": 1}
+    witness[field] = malformed
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = ["a"]
+    data["current"] = "done"
+    data["evidence"] = {"a": witness}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    assert engine.state_is_corrupt(root, "bad") is True
+    assert store_mod.read_state(root, "bad") == {}
+    runs = {r["slug"]: r for r in engine.list_runs(root)["runs"]}
+    assert runs["bad"].get("corrupt") is True
+    for out in (engine.status(root, "bad"),
+                engine.next_stage(root, "bad"),
+                engine.history(root, "bad"),
+                engine.flag(root, "bad", "k", "v"),
+                engine.block(root, "bad", "why"),
+                engine.resume(root, "bad"),
+                engine.complete(root, "bad", "a")):
+        assert out["ok"] is False, out
+        assert "corrupt" in out["error"], out
+        assert "bad.state.json" in out["error"], out
+        assert "no workflow" not in out["error"], out
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("witness", [
+    {"kind": "note"},
+    {"kind": "artifact", "path": "log.md", "contains": ["A1"], "min": 1},
+    {"kind": "artifact", "path": "log.md", "contains": ["A1"], "min": 1,
+     "ts": 1.0},
+    {"kind": "command", "argv": ["true"], "rc": 0, "code_state": None,
+     "forced": False, "forced_detail": "", "ts": 1.0},
+    {"kind": "artifact"},
+])
+def test_valid_evidence_witnesses_stay_non_corrupt(tmp_path, witness):
+    root = str(tmp_path)
+    (tmp_path / "log.md").write_text("A1\n", encoding="utf-8")
+    assert engine.create(root, _spec(), slug="good")["ok"] is True
+    path = Path(store_mod.state_path(root, "good"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = ["a"]
+    data["current"] = "done"
+    data["evidence"] = {"a": witness}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert engine.state_is_corrupt(root, "good") is False
+    out = engine.status(root, "good")
+    assert out["ok"] is True, out
+
+
+def test_store_write_state_refuses_malformed_witness_and_accepts_valid(
+        tmp_path):
+    root = str(tmp_path)
+    valid_artifact = {"kind": "artifact", "path": "log.md",
+                      "contains": ["A1"], "min": 1}
+    valid_command = {"kind": "command", "argv": ["true"], "rc": 0,
+                     "code_state": None}
+    store_mod.write_state(root, "wire", {
+        "slug": "wire", "status": "active", "completed": ["a"],
+        "current": "done", "evidence": {"a": valid_artifact, "b": valid_command},
+    })
+    state = store_mod.read_state(root, "wire")
+    assert state.get("evidence") == {"a": valid_artifact,
+                                      "b": valid_command}
+    assert engine.state_is_corrupt(root, "wire") is False
+    store_mod.write_state(root, "wire", {
+        "slug": "wire", "status": "active", "evidence": {"a": {"kind": "note"}},
+    }, allow_overwrite=True)
+    assert engine.state_is_corrupt(root, "wire") is False
+    with pytest.raises(store_mod.WorkflowStoreError) as excinfo:
+        store_mod.write_state(
+            root, "wire",
+            {"slug": "wire", "evidence": {
+                "a": {**valid_command, "argv": "true"}}},
+            allow_overwrite=True)
+    assert "corrupt" in str(excinfo.value)
+    assert "'argv' must be a list of strings" in str(excinfo.value)
+    assert store_mod.read_state(root, "wire").get("evidence") == {
+        "a": {"kind": "note"}}
+    assert engine.create(root, _spec(), slug="bad")["ok"] is True
+    path = Path(store_mod.state_path(root, "bad"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["evidence"] = {"a": {**valid_artifact, "contains": 5}}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(store_mod.WorkflowStoreError) as excinfo:
+        store_mod.write_state(root, "bad", {"slug": "bad"})
+    assert "corrupt" in str(excinfo.value)
+    assert "'contains' must be a list of strings" in str(excinfo.value)
+    assert path.read_bytes() == before
+
+
 def test_store_write_state_creates_files(tmp_path):
     root = str(tmp_path)
     slug = "demo"
