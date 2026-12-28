@@ -1,0 +1,6 @@
+{"check": "every child-process call in opencode-plugin/src/runtime.ts passes windowsHide: true (exactly three call sites)", "ok": true, "detail": "3/3 calls pass windowsHide: true", "impl": "product"}
+{"check": "the resolvePython interpreter probe call passes windowsHide: true", "ok": true, "detail": "resolvePython: windowsHide: true", "impl": "product"}
+{"check": "the spawnEngine call passes windowsHide: true", "ok": true, "detail": "spawnEngine: windowsHide: true", "impl": "product"}
+{"check": "the runPluginScript call passes windowsHide: true", "ok": true, "detail": "runPluginScript: windowsHide: true", "impl": "product"}
+{"check": "every child-process call in every shipped opencode-plugin/**/*.ts passes windowsHide: true and none sets shell: true", "ok": true, "detail": "3/3 child-process calls across 10 files pass windowsHide: true", "impl": "product"}
+{"check": "runtime.ts imports only Node builtins and still exports discoverRoot, resolvePython, spawnEngine, runPluginScript and TIMEOUTS", "ok": true, "detail": "5 builtin import(s), 5 exports present", "impl": "product"}

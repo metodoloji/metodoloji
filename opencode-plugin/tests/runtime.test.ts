@@ -3,7 +3,7 @@
 // the OpenCode hooks do, so a contract drift fails here.
 
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -17,6 +17,14 @@ function codeProject(): string {
   mkdirSync(join(root, "src"), { recursive: true })
   return root
 }
+
+test("every spawnSync call hides its console window on Windows", () => {
+  const source = readFileSync(new URL("../src/runtime.ts", import.meta.url), "utf8")
+  const spawns = source.match(/spawnSync\(/g) ?? []
+  const guards = source.match(/windowsHide: true/g) ?? []
+  assert.equal(spawns.length, 3)
+  assert.equal(guards.length, spawns.length)
+})
 
 test("the methodology root and a python interpreter are discoverable", () => {
   assert.ok(discoverRoot(), "expected the checkout root next to hooks/engine/main.py")

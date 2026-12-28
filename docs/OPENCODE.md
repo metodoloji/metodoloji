@@ -174,6 +174,9 @@ that starts in the free zone but writes code is still denied.
   correct without per-request writes.
 - **Loop-safe stop.** The Stop report is published at most once per session; the
   engine also dedupes through the audit log.
+- **Hidden console.** Every Python spawn (interpreter probe, engine call,
+  custom-tool script) passes `windowsHide: true`, so Windows opens no console
+  window for the child process when OpenCode runs without a console.
 - **Cost.** Each tool call spawns the engine twice (`execute.before` +
   `execute.after`) and each model request runs the `context` hook once; the
   discovered root and interpreter are cached after the first call. That overhead

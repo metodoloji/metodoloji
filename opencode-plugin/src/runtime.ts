@@ -139,6 +139,7 @@ export function resolvePython(): string | undefined {
       const probe = spawnSync(candidate, ["-c", "import sys; sys.exit(0)"], {
         encoding: "utf-8",
         timeout: 5_000,
+        windowsHide: true,
       })
       if (!probe.error && probe.status === 0) {
         cachedPython = candidate
@@ -185,6 +186,7 @@ export function spawnEngine(
     encoding: "utf-8",
     timeout: timeoutMs,
     env: childEnv,
+    windowsHide: true,
   })
   // A parseable stdout is not enough when the child reports failure: a
   // partially written allow envelope followed by a non-zero exit must not
@@ -213,6 +215,7 @@ export function runPluginScript(
     encoding: "utf-8",
     timeout: 60_000,
     env: { ...env, METODOLOJI_PLUGIN_ROOT: root },
+    windowsHide: true,
   })
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim()
   const ok = !result.error && result.status === 0
