@@ -2755,6 +2755,71 @@ def test_spec_placeholders_expand_to_the_runs_own_environment(tmp_path):
     assert argv[5] == "S-042"
     assert engine.complete(root, "S-042", "a")["ok"] is True
 
+def test_spec_placeholders_expand_in_one_pass_without_rescanning_values(tmp_path):
+    """A root literally named `proj-{slug}` keeps its token (E-584)."""
+    root = str(tmp_path / "proj-{slug}-{metodoloji-root}")
+    spec = {
+        "id": "expand-once", "title": "expand once", "start": "a",
+        "stages": [{"id": "a", "title": "A",
+                    "evidence": {"kind": "artifact",
+                                 "path": "{project-root}/logs/{slug}.md",
+                                 "contains": ["OK"]},
+                    "next": [{"to": "done"}]},
+                   {"id": "done", "title": "Done", "terminal": True}],
+    }
+    out = spec_mod.expand(spec, project_root=root, slug="run-7")
+    ev = out["stages"][0]["evidence"]
+    assert ev["path"] == f"{root}/logs/run-7.md"
+    assert "{slug}" in ev["path"] and "{metodoloji-root}" in ev["path"]
+    assert spec_mod.expand(
+        {"stages": [{"evidence": {"kind": "command",
+                                  "argv": ["{slug}", "{other}", "{slug}"]}}]},
+        project_root=root, slug="a-{project-root}")["stages"][0]["evidence"]["argv"] == [
+            "a-{project-root}", "{other}", "a-{project-root}"]
+
+
+def test_project_root_with_literal_placeholder_completes_artifact_and_command(tmp_path):
+    """The kernel resolves `{project-root}` correctly even when the directory
+    name contains placeholder-looking text (E-584)."""
+    root = str(tmp_path / "first it's project {slug}")
+    artifact_spec = {
+        "id": "literal-root-artifact", "title": "literal root artifact",
+        "start": "a",
+        "stages": [{"id": "a", "title": "A",
+                    "evidence": {"kind": "artifact",
+                                 "path": "{project-root}/log.md",
+                                 "contains": ["OK"]},
+                    "next": [{"to": "done"}]},
+                   {"id": "done", "title": "Done", "terminal": True}],
+    }
+    engine.create(root, artifact_spec, slug="run-1")
+    _write(Path(root) / "log.md", "OK\n")
+    result = engine.complete(root, "run-1", "a")
+    assert result["ok"] is True and result["status"] == "completed", result
+    witness = store_mod.read_state(root, "run-1")["evidence"]["a"]
+    assert witness["path"] == f"{root}/log.md"
+    status = engine.status(root, "run-1")
+    assert status["evidence"]["a"]["verdict"] == "CURRENT"
+
+    proof = Path(root) / "proof.txt"
+    command_spec = {
+        "id": "literal-root-command", "title": "literal root command",
+        "start": "a",
+        "stages": [{"id": "a", "title": "A",
+                    "evidence": {"kind": "command",
+                                 "argv": [sys.executable, "-c",
+                                          "import pathlib, sys; "
+                                          "pathlib.Path(sys.argv[1]).write_text('OK')",
+                                          "{project-root}/proof.txt"]},
+                    "next": [{"to": "done"}]},
+                   {"id": "done", "title": "Done", "terminal": True}],
+    }
+    engine.create(root, command_spec, slug="run-2")
+    result = engine.complete(root, "run-2", "a")
+    assert result["ok"] is True and result["status"] == "completed", result
+    assert proof.read_text(encoding="utf-8") == "OK"
+
+
 def test_two_runs_of_one_spec_do_not_share_a_snapshot(tmp_path):
     """Story-scoped runs: each run's completion is proven by its own record."""
     root = str(tmp_path)

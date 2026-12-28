@@ -81,6 +81,10 @@ complete until the kernel sees it.
 | `command` | `argv` (list; `argv[0]` must be a non-blank program name — later entries may be any string except an embedded NUL byte, including whitespace), `rc` (default 0, optional), `timeout` (seconds, default 600, optional), `retry_delay` (optional; must be a finite non-negative number — `NaN`/`Infinity` are refused) | runs `argv` in the project root and requires the exit code. Tests, linters, measurements. |
 | `note` | — | requires `--note TEXT` on `complete`. For stages whose output is a decision or a conversation, not a file. |
 
+In `artifact.path` and `command.argv`, `{python}`, `{project-root}`, `{metodoloji-root}` and
+`{slug}` are substituted once when the run's spec is loaded. A substituted value is never
+rescanned, so a project root whose own name contains placeholder text is preserved literally.
+
 **Design the tokens, not just the path.** `contains: ["ISSUE-"]` with `min: 1` proves the list
 exists; the SEO spec's `MAP:` / `FIX:` / `APPLIED:` / `RESULT:` tokens make each stage's own
 contribution required, in order. If a stage can be satisfied by a file a previous stage wrote,

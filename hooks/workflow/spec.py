@@ -100,6 +100,11 @@ def expand(spec: dict, *, project_root: str, slug: str) -> dict:
     `{project-root}` / `{metodoloji-root}` keep the two roots distinct, and
     `{slug}` scopes evidence to ONE run — which is what stops one story's
     completion being proven by another story's record.
+
+    Expansion is a single pass (E-584): substituted values are never rescanned,
+    so a root or slug that literally contains another placeholder token (for
+    example a project directory named `proj-{slug}`) stays literal instead of
+    being rewritten with the run's own value.
     """
     repo = str(pathlib.Path(__file__).resolve().parents[2])
     values = {
@@ -108,12 +113,10 @@ def expand(spec: dict, *, project_root: str, slug: str) -> dict:
         "{metodoloji-root}": repo,
         "{slug}": str(slug),
     }
+    pattern = re.compile("|".join(re.escape(key) for key in values))
 
     def fill(text: str) -> str:
-        out = str(text)
-        for key, value in values.items():
-            out = out.replace(key, value)
-        return out
+        return pattern.sub(lambda m: values[m.group(0)], str(text))
 
     for stage in spec.get("stages", []) or []:
         ev = stage.get("evidence")
