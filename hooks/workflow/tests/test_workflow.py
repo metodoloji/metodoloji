@@ -2672,6 +2672,57 @@ def test_cli_status_on_corrupt_special_slug_exits_one(tmp_path, capsys):
     assert "no workflow" not in out["error"]
 
 
+@pytest.mark.parametrize("payload", ["[]", "null", '"text"', "42", "true"])
+def test_non_object_state_json_is_corrupt_not_missing(tmp_path, payload):
+    """Valid JSON that is not an object is corrupt, never 'no workflow' (E-585)."""
+    root = str(tmp_path)
+    path = Path(store_mod.state_path(root, "bad"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(payload, encoding="utf-8")
+    assert engine.state_is_corrupt(root, "bad") is True
+    runs = {r["slug"]: r for r in engine.list_runs(root)["runs"]}
+    assert runs["bad"].get("corrupt") is True
+    for out in (engine.status(root, "bad"),
+                engine.next_stage(root, "bad"),
+                engine.history(root, "bad"),
+                engine.flag(root, "bad", "k", "v"),
+                engine.block(root, "bad", "why"),
+                engine.resume(root, "bad"),
+                engine.complete(root, "bad", "a")):
+        assert out["ok"] is False, out
+        assert "corrupt" in out["error"], out
+        assert "bad.state.json" in out["error"], out
+        assert "no workflow" not in out["error"], out
+    assert path.read_text(encoding="utf-8") == payload
+
+
+@pytest.mark.parametrize("payload", ["[]", "null"])
+def test_create_refuses_non_object_state_even_with_force(tmp_path, payload):
+    root = str(tmp_path)
+    path = Path(store_mod.state_path(root, "alpha"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(payload, encoding="utf-8")
+    for force in (False, True):
+        out = engine.create(root, _spec(), slug="alpha", force=force)
+        assert out["ok"] is False, out
+        assert "corrupt" in out["error"], out
+        assert "alpha.state.json" in out["error"], out
+        assert path.read_text(encoding="utf-8") == payload
+    assert not (tmp_path / ".metodoloji" / "workflow" / "specs" / "alpha.json").exists()
+
+
+def test_cli_status_on_non_object_state_exits_one_naming_corrupt(tmp_path, capsys):
+    root = str(tmp_path)
+    path = Path(store_mod.state_path(root, "bad"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[1, 2]", encoding="utf-8")
+    rc = wf_cli.main(["--project-root", root, "status", "--slug", "bad"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 1
+    assert out["ok"] is False and "corrupt" in out["error"]
+    assert "bad.state.json" in out["error"]
+
+
 def test_store_write_state_creates_files(tmp_path):
     root = str(tmp_path)
     slug = "demo"

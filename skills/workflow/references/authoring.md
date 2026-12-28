@@ -137,6 +137,8 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    `--builtin seo-visibility`). `--slug` must contain at least one letter or digit (it names
    the state files, so a nameless slug is refused before anything is written). `create` refuses
    to clobber an existing run unless `--force` is given — a reset is a confession, report it to the user.
+   A state file that is unreadable or holds valid JSON that is not an object is corrupt: every read
+   and mutation refuses naming the file, and `create` never overwrites it, even with `--force`.
    When the work is a story and there is no run yet, `{kernel} adopt --story <S-id>` opens the
    `methodology-chain` run from the story record instead: it uses the story id as the slug and
    reads the record's `Rigor Tier` into the branch flag, so the chain does not demand planning

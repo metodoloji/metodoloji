@@ -229,13 +229,16 @@ def state_is_corrupt(project_root: str, slug: str) -> bool:
         return False
     try:
         with open(path, encoding="utf-8") as fh:
-            _json.load(fh)
+            data = _json.load(fh)
     except (OSError, _json.JSONDecodeError, UnicodeDecodeError):
         # UnicodeDecodeError (E-009): a BINARY state file is unreadable JSON
         # too — without it the detector itself raised and the CLI tracebacks
         # instead of naming the corrupt file.
         return True
-    return False
+    # E-585: valid JSON that is not an object is corrupt too — read_state already
+    # degrades it to {} and write_state refuses to overwrite it, so calling it
+    # missing let create crash on the store guard (and status claim "no workflow").
+    return not isinstance(data, dict)
 
 
 def _spec_snapshot(project_root: str, state: dict, slug: str) -> str:
