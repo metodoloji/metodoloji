@@ -78,7 +78,7 @@ complete until the kernel sees it.
 | `kind` | Fields | The kernel checks |
 | --- | --- | --- |
 | `artifact` | `path` (project-relative), `contains` (list of literal tokens, optional), `min` (default 1) | the file exists; the total count of `contains` tokens is `>= min`. With no `contains`, existence is enough. |
-| `command` | `argv` (list; `argv[0]` must be a non-blank program name — later entries may be any string, including whitespace), `rc` (default 0, optional), `timeout` (seconds, default 600, optional), `retry_delay` (optional; must be a finite non-negative number — `NaN`/`Infinity` are refused) | runs `argv` in the project root and requires the exit code. Tests, linters, measurements. |
+| `command` | `argv` (list; `argv[0]` must be a non-blank program name — later entries may be any string except an embedded NUL byte, including whitespace), `rc` (default 0, optional), `timeout` (seconds, default 600, optional), `retry_delay` (optional; must be a finite non-negative number — `NaN`/`Infinity` are refused) | runs `argv` in the project root and requires the exit code. Tests, linters, measurements. |
 | `note` | — | requires `--note TEXT` on `complete`. For stages whose output is a decision or a conversation, not a file. |
 
 **Design the tokens, not just the path.** `contains: ["ISSUE-"]` with `min: 1` proves the list
@@ -119,7 +119,7 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    `{kernel} validate --spec <path>` — exit 0 means runnable. Validation rejects a malformed
    `id`, a duplicate stage id, a missing `evidence` on a non-terminal stage, a malformed
    `evidence` field (non-string artifact `path`, non-list `contains`, non-integer `min`/`rc`/
-   `timeout`, negative or non-finite `retry_delay`, blank `argv[0]`, or non-list `argv`), a malformed `requires` field (non-list,
+   `timeout`, negative or non-finite `retry_delay`, blank `argv[0]`, an embedded NUL byte in any `argv` entry, or non-list `argv`), a malformed `requires` field (non-list,
    non-string entry, self-requirement, unknown stage, or terminal stage target), an edge naming an unknown stage, a
    terminal stage that declares `next`, an edge **shadowed** by an unconditional (always-true)
    edge before it, a malformed `when` condition (including on an `end` edge), and any stage

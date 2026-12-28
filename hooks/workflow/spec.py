@@ -250,10 +250,18 @@ def validate(spec: dict) -> list[str]:
                             and all(isinstance(a, str) and a for a in argv)):
                         problems.append(
                             f"stage '{st_id}': evidence.argv must be a non-empty list of strings")
-                    elif not argv[0].strip():
-                        problems.append(
-                            f"stage '{st_id}': evidence.argv[0] must name the "
-                            f"command to run (got {argv[0]!r})")
+                    else:
+                        if not argv[0].strip():
+                            problems.append(
+                                f"stage '{st_id}': evidence.argv[0] must name the "
+                                f"command to run (got {argv[0]!r})")
+                        nul = next((i for i, a in enumerate(argv) if "\x00" in a),
+                                   None)
+                        if nul is not None:
+                            problems.append(
+                                f"stage '{st_id}': evidence.argv[{nul}] must not "
+                                f"contain a NUL byte — a command argument cannot "
+                                f"carry one")
                     if "rc" in ev and (isinstance(ev["rc"], bool)
                                        or not isinstance(ev["rc"], int)):
                         problems.append(

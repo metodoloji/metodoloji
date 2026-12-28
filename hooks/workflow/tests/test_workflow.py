@@ -818,6 +818,32 @@ def test_validate_rejects_blank_argv_program(argv):
     assert "evidence.argv[0] must name the command to run" in problems, problems
 
 
+@pytest.mark.parametrize("argv,index", [
+    (["true\x00", "arg"], 0),
+    (["true", "arg\x00ument"], 1),
+    (["true", "a", "b\x00c"], 2),
+])
+def test_validate_rejects_nul_byte_in_argv(argv, index):
+    """A NUL byte in argv crashed subprocess.run on complete (E-580)."""
+    s = _spec()
+    s["stages"][0]["evidence"] = {"kind": "command", "argv": argv}
+    problems = spec_mod.validate(s)
+    assert any(f"stage 'a': evidence.argv[{index}] must not contain a NUL byte"
+               in p and "command argument cannot carry one" in p
+               for p in problems), problems
+
+
+def test_create_refuses_nul_argv_before_writing(tmp_path):
+    s = _spec()
+    s["stages"][0]["evidence"] = {"kind": "command",
+                                  "argv": ["true", "a\x00b"]}
+    got = engine.create(str(tmp_path), s)
+    assert got["ok"] is False
+    assert any("evidence.argv[1] must not contain a NUL byte" in p
+               for p in (got.get("problems") or []))
+    assert not (tmp_path / ".metodoloji" / "workflow").exists()
+
+
 @pytest.mark.parametrize("argv", [["echo", "  "], ["true"], ["echo", "a b"]])
 def test_validate_accepts_blank_arguments_after_the_program(argv):
     """Only the program name is trimmed; later argv entries may legitimately be whitespace (E-573)."""
