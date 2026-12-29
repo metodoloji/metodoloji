@@ -548,6 +548,36 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
                         isinstance(contains, list)
                         and all(isinstance(t, str) for t in contains)):
                     return None
+                # E-599: authored specs refuse a malformed artifact predicate
+                # (blank/non-string path, empty or duplicate `contains` token,
+                # a token list past MAX_CONTAINS, `min` below 1, or `min > 1`
+                # with no tokens so the matcher only checks existence). A
+                # saved snapshot edited on disk skipped validation: `[""]`
+                # matched every existing file, duplicates double-counted
+                # toward min, trailing tokens past the bound were silently
+                # dropped, and `min > 1` without tokens was never enforced.
+                # Treat that snapshot as unresolvable like every other
+                # malformed saved shape.
+                if evidence.get("kind") == "artifact":
+                    path = evidence.get("path")
+                    if not isinstance(path, str) or not path.strip():
+                        return None
+                    if isinstance(contains, list):
+                        if any(t == "" for t in contains):
+                            return None
+                        if len(contains) > spec_mod.MAX_CONTAINS:
+                            return None
+                        if len(set(contains)) != len(contains):
+                            return None
+                    minimum = evidence.get("min", 1)
+                    if (isinstance(minimum, bool)
+                            or not isinstance(minimum, int)):
+                        return None
+                    if minimum < 1:
+                        return None
+                    if (minimum > 1
+                            and (not isinstance(contains, list) or not contains)):
+                        return None
                 argv = evidence.get("argv")
                 if argv is not None and not (
                         isinstance(argv, list)

@@ -5583,3 +5583,140 @@ def test_strict_id_grammar_still_accepts_bare_ids(good_id):
     spec = _spec()
     spec["id"] = good_id
     assert spec_mod.validate(spec) == []
+
+
+
+@pytest.mark.parametrize("evidence", [
+    {"kind": "artifact", "path": "log.md", "contains": [""]},
+    {"kind": "artifact", "path": "log.md", "contains": ["", "OK"]},
+    {"kind": "artifact", "path": "log.md", "contains": ["X", "X"], "min": 2},
+    {"kind": "artifact", "path": "log.md",
+     "contains": [f"T{i}" for i in range(33)]},
+    {"kind": "artifact", "path": "log.md", "min": 2},
+    {"kind": "artifact", "path": "log.md", "contains": [], "min": 2},
+    {"kind": "artifact", "path": "log.md", "min": 0},
+    {"kind": "artifact", "path": 5, "contains": ["OK"]},
+    {"kind": "artifact", "path": "", "contains": ["OK"]},
+    {"kind": "artifact", "path": "   ", "contains": ["OK"]},
+])
+def test_load_spec_malformed_artifact_predicate_is_unresolvable(tmp_path, evidence):
+    """A saved snapshot cannot bypass authored artifact predicate rules (E-599)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [{"id": "a", "title": "A", "evidence": evidence,
+                    "next": [{"to": "end"}]}],
+    }
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x") == {}
+
+
+def test_load_spec_still_accepts_valid_artifact_predicate_boundaries(tmp_path):
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    tokens = [f"T{i}" for i in range(32)]
+    for evidence in (
+        {"kind": "artifact", "path": "log.md", "contains": tokens},
+        {"kind": "artifact", "path": "log.md", "contains": [" ", "OK"]},
+        {"kind": "artifact", "path": "log.md",
+         "contains": ["A", "B"], "min": 2},
+        {"kind": "artifact", "path": "log.md", "contains": []},
+    ):
+        payload = {
+            "id": "x", "title": "X", "start": "a",
+            "stages": [{"id": "a", "title": "A", "evidence": evidence,
+                        "next": [{"to": "end"}]}],
+        }
+        (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+        assert store_mod.load_spec(root, "x")["id"] == "x", evidence
+
+
+@pytest.mark.parametrize("evidence", [
+    {"kind": "artifact", "path": "log.md", "contains": [""]},
+    {"kind": "artifact", "path": "log.md", "contains": ["X", "X"], "min": 2},
+    {"kind": "artifact", "path": "log.md", "min": 2},
+])
+def test_saved_artifact_predicate_poison_is_refused_not_counted(
+        tmp_path, capsys, evidence):
+    """complete no longer accepts a file via a malformed saved predicate (E-599)."""
+    root = str(tmp_path)
+    spec = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A",
+             "evidence": {"kind": "artifact", "path": "log.md",
+                          "contains": ["REAL"], "min": 1},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, spec, slug="demo")["ok"] is True
+    # "nonempty" has no REAL token; the poisoned predicate would have passed it.
+    (tmp_path / "log.md").write_text("nonempty", encoding="utf-8")
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    poisoned = json.loads(json.dumps(spec))
+    poisoned["stages"][0]["evidence"] = evidence
+    copy.write_text(json.dumps(poisoned), encoding="utf-8")
+    state_path = Path(store_mod.state_path(root, "demo"))
+    before = state_path.read_bytes()
+    events_path = Path(store_mod.paths(root)["events"])
+    events_before = events_path.read_bytes()
+    st = engine.status(root, "demo")
+    assert st["ok"] is True and st["stage"] is None and st["total_stages"] == 0
+    nxt = engine.next_stage(root, "demo")
+    assert nxt["ok"] is True and nxt["after"]["decision"] == "blocked"
+    assert engine.list_runs(root)["ok"] is True
+    assert engine.history(root, "demo")["ok"] is True
+    comp = engine.complete(root, "demo", "a")
+    assert comp["ok"] is False and "spec for 'demo' is missing" in comp["error"]
+    forced = engine.complete(root, "demo", "a", force=True)
+    assert forced["ok"] is False and "spec for 'demo' is missing" in forced["error"]
+    assert state_path.read_bytes() == before
+    assert events_path.read_bytes() == events_before
+    flg = engine.flag(root, "demo", "k", "v")
+    assert flg["ok"] is False and "spec for 'demo' is missing" in flg["error"]
+    assert "WORKFLOW 'demo' is active" in advisory.peek(root)
+    for argv in (["status", "--slug", "demo"], ["next", "--slug", "demo"],
+                 ["list"], ["complete", "--slug", "demo", "--stage", "a"]):
+        rc = wf_cli.main(["--project-root", root, *argv])
+        captured = capsys.readouterr()
+        assert "Traceback" not in captured.err and "Traceback" not in captured.out
+        data = json.loads(captured.out)
+        if argv[0] in ("status", "next", "list"):
+            assert rc == 0 and data["ok"] is True
+        else:
+            assert rc == 1 and data["ok"] is False
+
+
+def test_poisoned_artifact_snapshot_falls_back_to_valid_spec_file(tmp_path):
+    root = str(tmp_path)
+    spec = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A",
+             "evidence": {"kind": "artifact", "path": "log.md",
+                          "contains": ["REAL"]},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, spec, slug="demo")["ok"] is True
+    state_path = Path(store_mod.state_path(root, "demo"))
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    fallback = tmp_path / "fallback.json"
+    fallback.write_text(json.dumps(spec), encoding="utf-8")
+    state["spec_file"] = str(fallback)
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    poisoned = json.loads(json.dumps(spec))
+    poisoned["stages"][0]["evidence"]["contains"] = [""]
+    copy.write_text(json.dumps(poisoned), encoding="utf-8")
+    assert store_mod.load_spec(root, "demo")["id"] == "demo"
+    (tmp_path / "log.md").write_text("REAL", encoding="utf-8")
+    out = engine.complete(root, "demo", "a")
+    assert out["ok"] is True and out["status"] == "completed"
+    fallback.write_text(json.dumps(poisoned), encoding="utf-8")
+    assert store_mod.load_spec(root, "demo") == {}
