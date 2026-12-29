@@ -539,6 +539,18 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
         for stage in stages:
             if not isinstance(stage, dict):
                 return None
+        # E-600: an edge target in an authored spec must name a declared stage
+        # or `end`; a saved snapshot edited on disk could still point at an
+        # undeclared stage, and `complete` then advanced the run into a stage
+        # that does not exist (current became `ghost`, every later complete
+        # refused "unknown stage"). Treat a missing, non-string, empty or
+        # unknown edge target as unresolvable like every other malformed saved
+        # shape.
+        stage_ids = {
+            stage.get("id") for stage in stages
+            if isinstance(stage.get("id"), str)
+        }
+        for stage in stages:
             evidence = stage.get("evidence")
             if evidence is not None:
                 if not isinstance(evidence, dict):
@@ -615,6 +627,10 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
                 for edge in nxt:
                     when = edge.get("when")
                     if when is not None and not spec_mod._valid_when(when):
+                        return None
+                    to = edge.get("to")
+                    if (not isinstance(to, str) or not to
+                            or (to != "end" and to not in stage_ids)):
                         return None
             requires = stage.get("requires")
             if requires is not None and not isinstance(requires, list):
