@@ -539,6 +539,22 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
         for stage in stages:
             if not isinstance(stage, dict):
                 return None
+        # E-601: authored specs require every stage id to be a unique bare id
+        # and reserve `end` as the edge sentinel that finishes a run. A saved
+        # snapshot edited on disk skipped that rule: a stage named `end` loaded
+        # and an edge to it ended the run early without ever checking that
+        # stage's evidence, duplicate ids made `stage_by_id` pick an arbitrary
+        # definition, and malformed/non-string ids still loaded. Treat a saved
+        # snapshot with a missing, malformed, duplicate or `end` stage id as
+        # unresolvable like every other malformed saved shape.
+        stage_ids: set[str] = set()
+        for stage in stages:
+            st_id = stage.get("id")
+            if not isinstance(st_id, str) or not spec_mod.valid_id(st_id):
+                return None
+            if st_id == "end" or st_id in stage_ids:
+                return None
+            stage_ids.add(st_id)
         # E-600: an edge target in an authored spec must name a declared stage
         # or `end`; a saved snapshot edited on disk could still point at an
         # undeclared stage, and `complete` then advanced the run into a stage
@@ -546,10 +562,6 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
         # refused "unknown stage"). Treat a missing, non-string, empty or
         # unknown edge target as unresolvable like every other malformed saved
         # shape.
-        stage_ids = {
-            stage.get("id") for stage in stages
-            if isinstance(stage.get("id"), str)
-        }
         for stage in stages:
             evidence = stage.get("evidence")
             if evidence is not None:
