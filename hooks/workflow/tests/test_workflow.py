@@ -3845,6 +3845,89 @@ def test_surfaces_survive_a_malformed_when_snapshot(tmp_path, when):
     assert "WORKFLOW 'demo' is active" in advisory.peek(root)
 
 
+@pytest.mark.parametrize("argv", [
+    ["true", "a\x00b"],
+    ["\x00"],
+    ["python", "\x00", "--flag"],
+    ["ok", "", "tail\x00"],
+])
+def test_load_spec_nul_in_saved_command_argv_is_unresolvable(tmp_path, argv):
+    """A saved spec with a NUL-bearing argv entry degrades, never crashes (E-593)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [{"id": "a", "title": "A",
+                    "evidence": {"kind": "command", "argv": argv},
+                    "next": [{"to": "end"}]}],
+    }
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x") == {}
+
+
+def test_surfaces_survive_a_nul_argv_snapshot(tmp_path, capsys):
+    """complete/status/next no longer traceback on a saved NUL argv (E-593)."""
+    root = str(tmp_path)
+    spec = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, spec, slug="demo")["ok"] is True
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    poisoned = json.loads(json.dumps(spec))
+    poisoned["stages"][0]["evidence"] = {
+        "kind": "command", "argv": ["true", "a\x00b"]}
+    copy.write_text(json.dumps(poisoned), encoding="utf-8")
+    state_path = Path(store_mod.state_path(root, "demo"))
+    before = state_path.read_bytes()
+    st = engine.status(root, "demo")
+    assert st["ok"] is True and st["stage"] is None and st["total_stages"] == 0
+    nxt = engine.next_stage(root, "demo")
+    assert nxt["ok"] is True and nxt["after"]["decision"] == "blocked"
+    assert engine.list_runs(root)["ok"] is True
+    assert engine.history(root, "demo")["ok"] is True
+    comp = engine.complete(root, "demo", "a", force=False)
+    assert comp["ok"] is False and "spec for 'demo' is missing" in comp["error"]
+    forced = engine.complete(root, "demo", "a", force=True)
+    assert forced["ok"] is False and "spec for 'demo' is missing" in forced["error"]
+    assert state_path.read_bytes() == before
+    flg = engine.flag(root, "demo", "k", "v")
+    assert flg["ok"] is False and "spec for 'demo' is missing" in flg["error"]
+    for argv in (["status", "--slug", "demo"], ["next", "--slug", "demo"],
+                 ["complete", "--slug", "demo", "--stage", "a"],
+                 ["complete", "--slug", "demo", "--stage", "a", "--force"]):
+        rc = wf_cli.main(["--project-root", root, *argv])
+        captured = capsys.readouterr()
+        data = json.loads(captured.out)
+        assert "Traceback" not in captured.err, (argv, captured.err)
+        if argv[0] in ("status", "next"):
+            assert rc == 0 and data["ok"] is True, (argv, data)
+        else:
+            assert rc == 1 and data["ok"] is False, (argv, data)
+
+
+def test_valid_command_spec_still_completes_after_the_nul_argv_guard(tmp_path):
+    root = str(tmp_path)
+    spec = {
+        "id": "cmd", "title": "Cmd", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A",
+             "evidence": {"kind": "command",
+                          "argv": [sys.executable, "-c", "print('ok')"]},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, spec, slug="cmd")["ok"] is True
+    out = engine.complete(root, "cmd", "a")
+    assert out["ok"] is True and out["status"] == "completed"
+
+
 def test_valid_when_condition_still_loads_after_the_condition_guard(tmp_path):
     root = str(tmp_path)
     spec = {

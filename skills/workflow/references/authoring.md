@@ -146,7 +146,8 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    has malformed inner fields (`kind`, `path`, `contains`, `argv`, `min`, `rc`, `code_state`,
    `forced`, `forced_detail`, `ts`); omitted optional witness fields stay valid.
    A saved spec that is unreadable, is valid JSON that is not an object, or has malformed structural
-   fields (stages, evidence, next, requires, or an edge's `when` condition) is unresolvable:
+   fields (stages, evidence, next, requires, an edge's `when` condition, or a NUL byte in command
+   `argv`) is unresolvable:
    `load_spec` falls back to the other source or `{}`, so surfaces report a missing spec instead of
    crashing with a traceback.
    In `events.jsonl`, a line that is unreadable, not valid JSON, or valid JSON that is not an object

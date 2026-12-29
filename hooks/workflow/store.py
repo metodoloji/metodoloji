@@ -532,6 +532,13 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
                         isinstance(argv, list)
                         and all(isinstance(a, str) for a in argv)):
                     return None
+                # E-593: authored specs already refuse a NUL byte in any argv
+                # entry (E-580), but a saved spec edited on disk could still
+                # carry one; subprocess.run then raised ValueError ("embedded
+                # null byte") out of complete instead of degrading to the
+                # missing-spec path every other unresolvable spec takes.
+                if isinstance(argv, list) and any("\x00" in a for a in argv):
+                    return None
                 for key in ("min", "rc", "timeout"):
                     if key in evidence and (
                             isinstance(evidence[key], bool)
