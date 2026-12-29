@@ -370,6 +370,17 @@ def state_shape_error(data) -> str:
     current = data.get("current")
     if current is not None and not isinstance(current, str):
         return "'current' must be a string or null"
+    # E-609: E-588 refused a non-string `current` but any string still passed,
+    # including blank, padded, newline, uppercase, path-like or the reserved
+    # `end` sentinel. The engine only ever records a declared bare stage id (or
+    # null when finished), so a hand-edited `current: ""` left `status` active
+    # with no stage, `next` blocked on "no current stage", and every `complete`
+    # refusing "not the current stage" with `resume` refusing "already active"
+    # — a wedged run naming no corrupt file. A non-null current must be a bare
+    # stage id like the ids the engine records.
+    if current is not None and (
+            not spec_mod.valid_id(current) or current == "end"):
+        return "'current' must be a bare stage id"
     if "status" in data and not isinstance(data["status"], str):
         return "'status' must be a string"
     blocked = data.get("blocked")
