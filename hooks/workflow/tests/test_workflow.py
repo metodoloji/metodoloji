@@ -6165,3 +6165,172 @@ def test_poisoned_requires_snapshot_falls_back_to_valid_spec_file(tmp_path):
     assert second["ok"] is True and second["status"] == "completed"
     fallback.write_text(json.dumps(poisoned), encoding="utf-8")
     assert store_mod.load_spec(root, "demo") == {}
+
+
+
+@pytest.mark.parametrize("payload", [
+    {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "requires": ["c"], "next": [{"to": "c"}]},
+            {"id": "c", "title": "C", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    },
+    {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "requires": ["b"], "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    },
+    {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True,
+             "requires": ["c"]},
+            {"id": "c", "title": "C", "evidence": {"kind": "note"},
+             "next": [{"to": "end"}]},
+        ],
+    },
+])
+def test_load_spec_requires_reachability_deadlock_is_unresolvable(tmp_path, payload):
+    """Authored validation refuses requires deadlocks the saved copy bypassed (E-603)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x") == {}
+
+
+def test_load_spec_accepts_terminal_with_evidence_requiring_earlier_stage(tmp_path):
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True,
+             "evidence": {"kind": "note"}, "requires": ["a"]},
+        ],
+    }
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x")["id"] == "x"
+
+
+def test_saved_requires_reachability_deadlock_refused_not_wedged(tmp_path, capsys):
+    """complete refused instead of advancing into a deadlocked stage (E-603)."""
+    root = str(tmp_path)
+    valid = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "requires": ["a"], "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, valid, slug="demo")["ok"] is True
+    deadlocked = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "requires": ["c"], "next": [{"to": "c"}]},
+            {"id": "c", "title": "C", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    copy.write_text(json.dumps(deadlocked), encoding="utf-8")
+    state_path = Path(store_mod.state_path(root, "demo"))
+    events_path = Path(store_mod.paths(root)["events"])
+    before_state = state_path.read_bytes()
+    before_events = events_path.read_bytes()
+    st = engine.status(root, "demo")
+    assert st["ok"] is True and st["stage"] is None and st["total_stages"] == 0
+    nxt = engine.next_stage(root, "demo")
+    assert nxt["ok"] is True and nxt["after"]["decision"] == "blocked"
+    assert engine.list_runs(root)["ok"] is True
+    assert engine.history(root, "demo")["ok"] is True
+    comp = engine.complete(root, "demo", "a", note="ok")
+    assert comp["ok"] is False and "spec for 'demo' is missing" in comp["error"]
+    forced = engine.complete(root, "demo", "a", force=True)
+    assert forced["ok"] is False and "spec for 'demo' is missing" in forced["error"]
+    assert state_path.read_bytes() == before_state
+    assert events_path.read_bytes() == before_events
+    assert engine.flag(root, "demo", "k", "v")["ok"] is False
+    assert "WORKFLOW 'demo' is active" in advisory.peek(root)
+    for argv in (["status", "--slug", "demo"], ["next", "--slug", "demo"],
+                 ["list"], ["complete", "--slug", "demo", "--stage", "a"]):
+        rc = wf_cli.main(["--project-root", root, *argv])
+        captured = capsys.readouterr()
+        assert "Traceback" not in captured.err and "Traceback" not in captured.out
+        data = json.loads(captured.out)
+        if argv[0] in ("status", "next", "list"):
+            assert rc == 0 and data["ok"] is True
+        else:
+            assert rc == 1 and data["ok"] is False
+    copy.write_text(json.dumps(valid), encoding="utf-8")
+    first = engine.complete(root, "demo", "a", note="ok")
+    assert first["ok"] is True and first["current"] == "b"
+    second = engine.complete(root, "demo", "b", note="ok")
+    assert second["ok"] is True and second["status"] == "completed"
+
+
+def test_poisoned_requires_reachability_snapshot_falls_back_to_valid_spec_file(tmp_path):
+    root = str(tmp_path)
+    valid = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "requires": ["a"], "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, valid, slug="demo")["ok"] is True
+    state_path = Path(store_mod.state_path(root, "demo"))
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    fallback = tmp_path / "fallback.json"
+    fallback.write_text(json.dumps(valid), encoding="utf-8")
+    state["spec_file"] = str(fallback)
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    deadlocked = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "requires": ["c"], "next": [{"to": "c"}]},
+            {"id": "c", "title": "C", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    copy.write_text(json.dumps(deadlocked), encoding="utf-8")
+    assert store_mod.load_spec(root, "demo")["id"] == "demo"
+    first = engine.complete(root, "demo", "a", note="ok")
+    assert first["ok"] is True and first["current"] == "b"
+    second = engine.complete(root, "demo", "b", note="ok")
+    assert second["ok"] is True and second["status"] == "completed"
+    fallback.write_text(json.dumps(deadlocked), encoding="utf-8")
+    assert store_mod.load_spec(root, "demo") == {}

@@ -599,6 +599,31 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
                 else:
                     color[node] = 2
                     stack.pop()
+        # E-603: E-602 refused malformed, self, unknown, terminal and cyclic
+        # requires but not the reachability deadlocks authored validation also
+        # refuses: a start stage that requires another stage wedges its first
+        # complete forever, a terminal end marker (no evidence) that requires
+        # another stage silently finishes the run without checking them, and a
+        # requirement reachable only THROUGH the requiring stage (b requires c
+        # while c is only entered after b) deadlocks at b. Treat all three as
+        # unresolvable in the saved snapshot like every other malformed shape.
+        start = raw.get("start")
+        if isinstance(start, str) and start in stage_ids:
+            if requires_graph.get(start):
+                return None
+            reachable = spec_mod._reachable(raw, start)
+            for stage in stages:
+                if (stage.get("terminal") is True
+                        and not stage.get("evidence")
+                        and requires_graph.get(stage["id"])):
+                    return None
+            for stage in stages:
+                st_id = stage["id"]
+                for req in requires_graph.get(st_id, []):
+                    if req not in reachable:
+                        continue
+                    if req not in spec_mod._reachable(raw, start, blocked=st_id):
+                        return None
         # E-600: an edge target in an authored spec must name a declared stage
         # or `end`; a saved snapshot edited on disk could still point at an
         # undeclared stage, and `complete` then advanced the run into a stage

@@ -159,7 +159,8 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    Unicode surrogate in any string, or has malformed structural fields (stages — including an explicit null —
    stage ids that are missing, malformed, duplicate or the reserved sentinel `end` — evidence,
    next, requires — non-list, or entries that are blank, non-string, self, unknown, target a
-   terminal stage or form a cycle — an edge's `when` condition or `to` target — a missing, blank,
+   terminal stage, form a cycle, are declared on the `start` stage or on a terminal end marker,
+   or are reachable only through the requiring stage — an edge's `when` condition or `to` target — a missing, blank,
    non-string or undeclared stage target — or a NUL byte in command `argv`) is unresolvable:
    `load_spec` falls back to the other source or `{}`, so surfaces report a missing spec instead of
    crashing with a traceback. The same holds for an artifact evidence predicate edited to be malformed
