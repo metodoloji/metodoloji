@@ -565,6 +565,23 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
                 return None
             stage_ids.add(st_id)
         stages_by_id = {stage["id"]: stage for stage in stages}
+        # E-605: authored specs require `start` to name a declared stage and
+        # refuse a terminal end marker (no evidence) as start. A saved snapshot
+        # edited on disk skipped that rule: missing, blank, non-string or
+        # undeclared `start` still loaded, and because the requires reachability
+        # guards only ran when `start` named a declared stage, deleting or
+        # corrupting `start` silently disabled them — complete advanced into
+        # `b` and then refused `requires ['c'] first` forever, or a start stage
+        # requiring another stage wedged the very first complete. Treat a
+        # missing, malformed, undeclared or end-marker `start` as unresolvable
+        # like every other malformed saved shape.
+        start = raw.get("start")
+        if not isinstance(start, str) or start not in stage_ids:
+            return None
+        start_stage = stages_by_id[start]
+        if (start_stage.get("terminal") is True
+                and not start_stage.get("evidence")):
+            return None
         # E-602: authored specs refuse malformed `requires` entries (non-string
         # or blank), self-requirements, unknown stage targets, terminal stage
         # targets and require cycles. A saved snapshot edited on disk skipped
@@ -616,23 +633,21 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
         # requirement reachable only THROUGH the requiring stage (b requires c
         # while c is only entered after b) deadlocks at b. Treat all three as
         # unresolvable in the saved snapshot like every other malformed shape.
-        start = raw.get("start")
-        if isinstance(start, str) and start in stage_ids:
-            if requires_graph.get(start):
+        if requires_graph.get(start):
+            return None
+        reachable = spec_mod._reachable(raw, start)
+        for stage in stages:
+            if (stage.get("terminal") is True
+                    and not stage.get("evidence")
+                    and requires_graph.get(stage["id"])):
                 return None
-            reachable = spec_mod._reachable(raw, start)
-            for stage in stages:
-                if (stage.get("terminal") is True
-                        and not stage.get("evidence")
-                        and requires_graph.get(stage["id"])):
+        for stage in stages:
+            st_id = stage["id"]
+            for req in requires_graph.get(st_id, []):
+                if req not in reachable:
+                    continue
+                if req not in spec_mod._reachable(raw, start, blocked=st_id):
                     return None
-            for stage in stages:
-                st_id = stage["id"]
-                for req in requires_graph.get(st_id, []):
-                    if req not in reachable:
-                        continue
-                    if req not in spec_mod._reachable(raw, start, blocked=st_id):
-                        return None
         # E-600: an edge target in an authored spec must name a declared stage
         # or `end`; a saved snapshot edited on disk could still point at an
         # undeclared stage, and `complete` then advanced the run into a stage

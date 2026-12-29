@@ -157,7 +157,8 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    has malformed inner fields (`kind`, `path`, `contains`, `argv`, `min`, `rc`, `code_state`,
    `forced`, `forced_detail`, `ts`); omitted optional witness fields stay valid.
    A saved spec that is unreadable, is valid JSON that is not an object, carries an unpaired
-   Unicode surrogate in any string, or has malformed structural fields (stages — including an explicit null —
+   Unicode surrogate in any string, or has malformed structural fields (`start` missing, non-string,
+   blank, undeclared or a terminal end marker — stages, including an explicit null —
    stage ids that are missing, malformed, duplicate or the reserved sentinel `end` — evidence,
    next, requires — non-list, or entries that are blank, non-string, self, unknown, target a
    terminal stage, form a cycle, are declared on the `start` stage or on a terminal end marker,

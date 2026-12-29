@@ -6449,3 +6449,188 @@ def test_create_refuses_duplicate_completed_even_with_force(tmp_path):
         assert "alpha.state.json" in out["error"], out
         assert path.read_bytes() == before
         assert spec_snapshot.read_bytes() == before_spec
+
+
+
+@pytest.mark.parametrize("marker", [
+    "missing", None, "", " a ", 5, ["a"], "ghost", "end", "terminal-end",
+])
+def test_load_spec_missing_or_malformed_start_is_unresolvable(tmp_path, marker):
+    """A saved spec must name a declared start stage (E-605)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    if marker == "missing":
+        payload.pop("start")
+    elif marker == "terminal-end":
+        payload["start"] = "done"
+    else:
+        payload["start"] = marker
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x") == {}
+
+
+def test_load_spec_accepts_ordinary_and_terminal_with_evidence_start(tmp_path):
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    for payload in (
+        {
+            "id": "x", "title": "X", "start": "a",
+            "stages": [
+                {"id": "a", "title": "A", "evidence": {"kind": "note"},
+                 "next": [{"to": "done"}]},
+                {"id": "done", "title": "Done", "terminal": True},
+            ],
+        },
+        {
+            "id": "x", "title": "X", "start": "solo",
+            "stages": [
+                {"id": "solo", "title": "Solo", "terminal": True,
+                 "evidence": {"kind": "note"}},
+            ],
+        },
+    ):
+        (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+        assert store_mod.load_spec(root, "x")["id"] == "x", payload
+
+
+@pytest.mark.parametrize("kind", [
+    "deadlock-missing", "deadlock-unknown",
+    "start-requires-missing", "start-requires-unknown",
+])
+def test_malformed_saved_start_does_not_bypass_reachability_guards(tmp_path, kind):
+    """Deleting or corrupting start cannot disable the saved deadlock guards (E-605)."""
+    root = str(tmp_path)
+    valid = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "requires": ["a"], "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, valid, slug="demo")["ok"] is True
+    if kind.startswith("deadlock"):
+        poisoned = {
+            "id": "demo", "title": "Demo", "start": "a",
+            "stages": [
+                {"id": "a", "title": "A", "evidence": {"kind": "note"},
+                 "next": [{"to": "b"}]},
+                {"id": "b", "title": "B", "evidence": {"kind": "note"},
+                 "requires": ["c"], "next": [{"to": "c"}]},
+                {"id": "c", "title": "C", "evidence": {"kind": "note"},
+                 "next": [{"to": "done"}]},
+                {"id": "done", "title": "Done", "terminal": True},
+            ],
+        }
+    else:
+        poisoned = {
+            "id": "demo", "title": "Demo", "start": "a",
+            "stages": [
+                {"id": "a", "title": "A", "evidence": {"kind": "note"},
+                 "requires": ["b"], "next": [{"to": "b"}]},
+                {"id": "b", "title": "B", "evidence": {"kind": "note"},
+                 "next": [{"to": "done"}]},
+                {"id": "done", "title": "Done", "terminal": True},
+            ],
+        }
+    if kind.endswith("missing"):
+        poisoned.pop("start")
+    else:
+        poisoned["start"] = "ghost"
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    copy.write_text(json.dumps(poisoned), encoding="utf-8")
+    state_path = Path(store_mod.state_path(root, "demo"))
+    events_path = Path(store_mod.paths(root)["events"])
+    before_state = state_path.read_bytes()
+    before_events = events_path.read_bytes()
+    assert store_mod.load_spec(root, "demo") == {}
+    comp = engine.complete(root, "demo", "a", note="ok")
+    assert comp["ok"] is False
+    assert "spec for 'demo' is missing" in comp["error"]
+    forced = engine.complete(root, "demo", "a", force=True)
+    assert forced["ok"] is False
+    assert "spec for 'demo' is missing" in forced["error"]
+    assert state_path.read_bytes() == before_state
+    assert events_path.read_bytes() == before_events
+    copy.write_text(json.dumps(valid), encoding="utf-8")
+    first = engine.complete(root, "demo", "a", note="ok")
+    assert first["ok"] is True and first["current"] == "b"
+    second = engine.complete(root, "demo", "b", note="ok")
+    assert second["ok"] is True and second["status"] == "completed"
+
+
+def test_cli_surfaces_missing_spec_for_malformed_start(tmp_path, capsys):
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="demo")["ok"] is True
+    snapshot = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    payload = json.loads(snapshot.read_text(encoding="utf-8"))
+    payload.pop("start")
+    snapshot.write_text(json.dumps(payload), encoding="utf-8")
+    rc = wf_cli.main(["--project-root", root, "status", "--slug", "demo"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 0 and out["ok"] is True
+    assert out["stage"] is None and out["total_stages"] == 0
+    rc = wf_cli.main(["--project-root", root, "complete", "--slug", "demo",
+                      "--stage", "a", "--note", "ok"])
+    captured = capsys.readouterr()
+    data = json.loads(captured.out)
+    assert rc == 1 and data["ok"] is False
+    assert "spec for 'demo' is missing" in data["error"]
+    assert "Traceback" not in captured.err and "Traceback" not in captured.out
+
+
+def test_poisoned_start_snapshot_falls_back_to_valid_spec_file(tmp_path):
+    root = str(tmp_path)
+    valid = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "requires": ["a"], "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, valid, slug="demo")["ok"] is True
+    state_path = Path(store_mod.state_path(root, "demo"))
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    fallback = tmp_path / "fallback.json"
+    fallback.write_text(json.dumps(valid), encoding="utf-8")
+    state["spec_file"] = str(fallback)
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    poisoned = {
+        "id": "demo", "title": "Demo",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "b"}]},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "requires": ["c"], "next": [{"to": "c"}]},
+            {"id": "c", "title": "C", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    copy.write_text(json.dumps(poisoned), encoding="utf-8")
+    assert store_mod.load_spec(root, "demo")["id"] == "demo"
+    first = engine.complete(root, "demo", "a", note="ok")
+    assert first["ok"] is True and first["current"] == "b"
+    fallback.write_text(json.dumps(poisoned), encoding="utf-8")
+    assert store_mod.load_spec(root, "demo") == {}
+    second = engine.complete(root, "demo", "b", note="ok")
+    assert second["ok"] is False
+    assert "spec for 'demo' is missing" in second["error"]
