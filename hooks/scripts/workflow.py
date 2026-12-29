@@ -37,6 +37,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from hooks.workflow import engine  # noqa: E402
+from hooks.workflow import paths as paths_mod  # noqa: E402
 from hooks.workflow import spec as spec_mod  # noqa: E402
 from hooks.workflow import store  # noqa: E402
 
@@ -59,10 +60,46 @@ def _resolve_slug(root: str, slug: str | None) -> str | None:
     return engine.resolve_slug(root, slug)
 
 
+def _builtin_spec_path(builtin) -> str:
+    """Resolve `--builtin ID` to a shipped builtin spec, never a path (E-597).
+
+    The value was joined onto the builtin directory unchecked, so an absolute
+    path replaced the directory (os.path.join drops the prefix) and `../`
+    traversal resolved elsewhere: `--builtin /tmp/evil` read any JSON spec path
+    while `--builtin ../builtin/methodology-chain` bypassed the id grammar. The
+    option names a shipped workflow id, so reject path spellings and targets
+    outside the builtin directory, and name an unknown id instead of leaking a
+    filesystem read error.
+    """
+    base = _builtin_dir()
+    if not spec_mod.valid_id(builtin):
+        raise spec_mod.SpecError(
+            f"unknown builtin workflow {builtin!r} — --builtin takes a shipped "
+            f"id, not a path; use --spec FILE for your own spec")
+    candidate = os.path.join(base, f"{builtin}.json")
+    if paths_mod.outside(os.path.realpath(base), candidate):
+        raise spec_mod.SpecError(
+            f"unknown builtin workflow {builtin!r} — it resolves outside the "
+            f"shipped builtin directory; use --spec FILE for your own spec")
+    if not os.path.isfile(candidate):
+        try:
+            names = sorted(
+                entry[:-5] for entry in os.listdir(base)
+                if entry.endswith(".json")
+                and os.path.isfile(os.path.join(base, entry)))
+        except OSError:
+            names = []
+        available = ", ".join(names) if names else "none"
+        raise spec_mod.SpecError(
+            f"unknown builtin workflow {builtin!r} — shipped builtins: "
+            f"{available}; use --spec FILE for your own spec")
+    return candidate
+
+
 def _load_spec_arg(args, root: str) -> dict:
     path = args.spec
     if not path and getattr(args, "builtin", None):
-        path = os.path.join(_builtin_dir(), f"{args.builtin}.json")
+        path = _builtin_spec_path(args.builtin)
     if not path:
         if getattr(args, "cmd", "") == "validate":
             remedy = engine.cli_command(root, "validate", "--spec", "<spec file>")

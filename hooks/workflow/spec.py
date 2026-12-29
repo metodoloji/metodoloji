@@ -141,6 +141,15 @@ def load(path: str | pathlib.Path) -> dict:
     return data
 
 
+def valid_id(value) -> bool:
+    """True when ``value`` is a bare workflow/builtin id, never a path spelling.
+
+    E-597: `--builtin` is an id, not a file path; one regex owns the grammar so
+    the CLI and spec validation agree on what a bare id looks like.
+    """
+    return isinstance(value, str) and bool(_ID_RE.match(value))
+
+
 def stage_by_id(spec: dict, stage_id: str) -> dict | None:
     for st in spec.get("stages", []):
         if st.get("id") == stage_id:

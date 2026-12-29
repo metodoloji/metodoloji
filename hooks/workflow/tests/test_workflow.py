@@ -5452,3 +5452,77 @@ def test_saved_spec_null_stages_falls_back_to_valid_spec_file(tmp_path):
     snapshot.write_text(json.dumps({"id": "inside", "title": "inside spec"}),
                         encoding="utf-8")
     assert store_mod.load_spec(root, "demo")["id"] == "inside"
+
+
+def test_cli_builtin_refuses_an_absolute_path_outside_the_builtin_dir(tmp_path, capsys):
+    """`--builtin` names a shipped id, never an absolute spec path (E-597)."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    evil = outside / "evil.json"
+    evil.write_text(json.dumps(_spec()), encoding="utf-8")
+    bare = str(evil.with_suffix(""))
+    for argv in (["validate", "--builtin", bare],
+                 ["create", "--builtin", bare, "--slug", "evil"]):
+        assert wf_cli.main(["--project-root", str(tmp_path), *argv]) == 1
+        captured = capsys.readouterr()
+        out = json.loads(captured.out)
+        assert out["ok"] is False
+        assert "unknown builtin workflow" in out["error"]
+        assert "not a path" in out["error"]
+        assert "Traceback" not in captured.err and "Traceback" not in captured.out
+    assert not (tmp_path / ".metodoloji").exists()
+
+
+@pytest.mark.parametrize("bad", [
+    "../builtin/methodology-chain", "../seo-visibility", "./methodology-chain",
+    "methodology-chain/..", "sub/methodology-chain",
+    "..\\builtin\\methodology-chain", "C:\\evil", "methodology-chain.json",
+    "..", ".",
+])
+def test_cli_builtin_refuses_traversal_and_path_spellings(tmp_path, capsys, bad):
+    for argv in (["validate", "--builtin", bad],
+                 ["create", "--builtin", bad, "--slug", "evil"]):
+        assert wf_cli.main(["--project-root", str(tmp_path), *argv]) == 1
+        captured = capsys.readouterr()
+        out = json.loads(captured.out)
+        assert out["ok"] is False
+        assert "unknown builtin workflow" in out["error"]
+        assert "Traceback" not in captured.err and "Traceback" not in captured.out
+    assert not (tmp_path / ".metodoloji").exists()
+
+
+def test_cli_unknown_builtin_names_shipped_ids_without_a_path_leak(tmp_path, capsys):
+    assert wf_cli.main(["--project-root", str(tmp_path), "validate",
+                        "--builtin", "nope"]) == 1
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert out["ok"] is False
+    assert "unknown builtin workflow 'nope'" in out["error"]
+    assert "methodology-chain" in out["error"] and "seo-visibility" in out["error"]
+    assert str(_ROOT) not in out["error"]
+    assert "Traceback" not in captured.err and "Traceback" not in captured.out
+    assert not (tmp_path / ".metodoloji").exists()
+
+
+@pytest.mark.parametrize("builtin", ["methodology-chain", "seo-visibility"])
+def test_cli_valid_builtin_ids_still_validate_and_create(tmp_path, capsys, builtin):
+    root = str(tmp_path)
+    assert wf_cli.main(["--project-root", root, "validate",
+                        "--builtin", builtin]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and out["id"] == builtin and out["stages"]
+    assert wf_cli.main(["--project-root", root, "create",
+                        "--builtin", builtin]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and out["state"]["spec_id"] == builtin
+    assert wf_cli.main(["--project-root", root, "status",
+                        "--slug", builtin]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and out["total_stages"] > 1
+
+
+def test_valid_id_accepts_bare_ids_and_rejects_paths():
+    assert spec_mod.valid_id("methodology-chain")
+    assert spec_mod.valid_id("seo_visibility.v2")
+    for bad in ("", "../x", "/x", "x/y", "x\\y", None, 5, ["x"]):
+        assert spec_mod.valid_id(bad) is False

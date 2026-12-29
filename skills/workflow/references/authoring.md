@@ -141,7 +141,10 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    what it appears to). Fix every problem it names before continuing.
 5. **Create the run:**
    `{kernel} create --spec <path> [--slug <slug>] --project-root {project-root}` (or
-   `--builtin seo-visibility`). `--slug` must contain at least one letter or digit (it names
+   `--builtin seo-visibility`). `--builtin` names a shipped id (`methodology-chain`,
+   `seo-visibility`), never a path: path spellings, absolute paths, unknown ids, and targets
+   resolving outside the builtin directory are refused — use `--spec FILE` for your own spec.
+   `--slug` must contain at least one letter or digit (it names
    the state files, so a nameless slug is refused before anything is written). `create` refuses
    to clobber an existing run unless `--force` is given — a reset is a confession, report it to the user.
    A state file that is unreadable, holds valid JSON that is not an object, or has a state object
