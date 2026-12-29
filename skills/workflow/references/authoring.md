@@ -159,7 +159,9 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    A saved spec that is unreadable, is valid JSON that is not an object, carries an unpaired
    Unicode surrogate in any string, or has malformed structural fields (`start` missing, non-string,
    blank, undeclared or a terminal end marker — stages, including an explicit null —
-   stage ids that are missing, malformed, duplicate or the reserved sentinel `end` — evidence,
+   stage ids that are missing, malformed, duplicate or the reserved sentinel `end` — `terminal`
+   not a boolean, a terminal stage with `next` edges, a non-terminal stage without evidence or
+   without a non-empty `next` list, evidence without a known `kind` — evidence,
    next, requires — non-list, or entries that are blank, non-string, self, unknown, target a
    terminal stage, form a cycle, are declared on the `start` stage or on a terminal end marker,
    or are reachable only through the requiring stage — an edge's `when` condition or `to` target — a missing, blank,

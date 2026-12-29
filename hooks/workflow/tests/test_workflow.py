@@ -6634,3 +6634,111 @@ def test_poisoned_start_snapshot_falls_back_to_valid_spec_file(tmp_path):
     second = engine.complete(root, "demo", "b", note="ok")
     assert second["ok"] is False
     assert "spec for 'demo' is missing" in second["error"]
+
+
+
+@pytest.mark.parametrize("label,mutate", [
+    ("terminal-string", lambda sp: sp["stages"][1].__setitem__("terminal", "yes")),
+    ("terminal-int", lambda sp: sp["stages"][1].__setitem__("terminal", 1)),
+    ("terminal-zero", lambda sp: sp["stages"][1].__setitem__("terminal", 0)),
+    ("terminal-null", lambda sp: sp["stages"][1].__setitem__("terminal", None)),
+    ("terminal-list", lambda sp: sp["stages"][1].__setitem__("terminal", [])),
+    ("terminal-with-next", lambda sp: sp["stages"][1].__setitem__(
+        "next", [{"to": "a"}])),
+    ("nonterm-no-next", lambda sp: sp["stages"][0].pop("next")),
+    ("nonterm-empty-next", lambda sp: sp["stages"][0].__setitem__("next", [])),
+    ("nonterm-null-next", lambda sp: sp["stages"][0].__setitem__("next", None)),
+    ("nonterm-no-evidence", lambda sp: sp["stages"][0].pop("evidence")),
+    ("evidence-kind-int", lambda sp: sp["stages"][0]["evidence"].__setitem__(
+        "kind", 5)),
+    ("evidence-kind-unknown", lambda sp: sp["stages"][0]["evidence"].__setitem__(
+        "kind", "weird")),
+    ("evidence-kind-missing", lambda sp: sp["stages"][0].__setitem__(
+        "evidence", {})),
+    ("terminal-evidence-kind", lambda sp: sp["stages"][1].__setitem__(
+        "evidence", {"kind": 5})),
+])
+def test_load_spec_malformed_stage_structure_is_unresolvable(tmp_path, label, mutate):
+    """A saved spec must keep authored stage structure (E-606)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    mutate(payload)
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x") == {}, label
+
+
+def test_load_spec_accepts_valid_stage_structure_boundaries(tmp_path):
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    for terminal_stage in (
+        {"id": "done", "title": "Done", "terminal": True},
+        {"id": "done", "title": "Done", "terminal": True, "next": []},
+        {"id": "done", "title": "Done", "terminal": True, "next": None},
+        {"id": "done", "title": "Done", "terminal": True,
+         "evidence": {"kind": "note"}},
+        {"id": "done", "title": "Done", "terminal": False,
+         "evidence": {"kind": "note"}, "next": [{"to": "end"}]},
+    ):
+        payload = {
+            "id": "x", "title": "X", "start": "a",
+            "stages": [
+                {"id": "a", "title": "A", "evidence": {"kind": "note"},
+                 "next": [{"to": "done"}]},
+                terminal_stage,
+            ],
+        }
+        (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+        assert store_mod.load_spec(root, "x")["id"] == "x", terminal_stage
+
+
+@pytest.mark.parametrize("kind", [
+    "terminal-string", "nonterm-no-next", "nonterm-no-evidence",
+    "terminal-evidence-kind",
+])
+def test_malformed_saved_stage_structure_refuses_complete_without_writes(tmp_path, kind):
+    """Malformed saved stage structure cannot wedge or crash complete (E-606)."""
+    root = str(tmp_path)
+    valid = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, valid, slug="demo")["ok"] is True
+    poisoned = json.loads(json.dumps(valid))
+    if kind == "terminal-string":
+        poisoned["stages"][1]["terminal"] = "yes"
+    elif kind == "nonterm-no-next":
+        poisoned["stages"][0].pop("next")
+    elif kind == "nonterm-no-evidence":
+        poisoned["stages"][0].pop("evidence")
+    else:
+        poisoned["stages"][1]["evidence"] = {"kind": "weird"}
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    copy.write_text(json.dumps(poisoned), encoding="utf-8")
+    state_path = Path(store_mod.state_path(root, "demo"))
+    events_path = Path(store_mod.paths(root)["events"])
+    before_state = state_path.read_bytes()
+    before_events = events_path.read_bytes()
+    assert store_mod.load_spec(root, "demo") == {}
+    for force in (False, True):
+        result = engine.complete(root, "demo", "a", note="ok", force=force)
+        assert result["ok"] is False
+        assert "spec for 'demo' is missing" in result["error"]
+    assert state_path.read_bytes() == before_state
+    assert events_path.read_bytes() == before_events
+    copy.write_text(json.dumps(valid), encoding="utf-8")
+    first = engine.complete(root, "demo", "a", note="ok")
+    assert first["ok"] is True and first["status"] == "completed"

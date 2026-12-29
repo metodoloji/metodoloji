@@ -582,6 +582,36 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
         if (start_stage.get("terminal") is True
                 and not start_stage.get("evidence")):
             return None
+        # E-606: authored specs require a boolean `terminal`, evidence with a
+        # known `kind` on every stage that has evidence, evidence on every
+        # non-terminal stage, no `next` edges on a terminal stage, and a
+        # non-empty `next` list on every non-terminal stage. A saved snapshot
+        # edited on disk skipped those rules: `terminal` as `"yes"`, `1`, `0`,
+        # `null` or `[]` loaded and `complete` advanced into the would-be end
+        # stage, which then refused "declares no evidence" forever; a terminal
+        # stage with `next` silently ignored its edges; a non-terminal stage
+        # with no `next` blocked the kernel; and an unknown or missing evidence
+        # `kind` wedged the stage on "unknown evidence kind". Treat such a
+        # snapshot as unresolvable like every other malformed saved shape.
+        for stage in stages:
+            terminal = stage.get("terminal", False)
+            if not isinstance(terminal, bool):
+                return None
+            evidence = stage.get("evidence")
+            if evidence is None:
+                if not terminal:
+                    return None
+            else:
+                if not isinstance(evidence, dict):
+                    return None
+                if evidence.get("kind") not in spec_mod.EVIDENCE_KINDS:
+                    return None
+            nxt = stage.get("next")
+            if terminal:
+                if nxt:
+                    return None
+            elif not isinstance(nxt, list) or not nxt:
+                return None
         # E-602: authored specs refuse malformed `requires` entries (non-string
         # or blank), self-requirements, unknown stage targets, terminal stage
         # targets and require cycles. A saved snapshot edited on disk skipped
