@@ -171,6 +171,9 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    in the saved copy: a non-string or blank `path`, an empty or duplicate `contains` token, more than
    32 `contains` tokens, `min` below 1, or `min` above 1 without tokens (the matcher only checks
    existence then, so the minimum would never be enforced).
+   The same holds for a command evidence predicate edited to be malformed in the
+   saved copy: missing, non-list or empty `argv`, an empty-string `argv` entry, a
+   whitespace-only `argv[0]`, or `timeout` below 1.
    In `events.jsonl`, a line that is unreadable, not valid JSON, or valid JSON that is not an object
    is skipped by `read_events`; slug-filtered reads never crash, and the `limit` applies to the
    surviving event objects.

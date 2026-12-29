@@ -6836,3 +6836,92 @@ def test_store_write_state_refuses_non_bare_completed(tmp_path):
         store_mod.write_state(root, "alpha", {"slug": "alpha"})
     assert "corrupt" in str(excinfo.value)
     assert path.read_bytes() == before
+
+
+_COMMAND_POISON_EVIDENCE = [
+    {"kind": "command"},
+    {"kind": "command", "argv": []},
+    {"kind": "command", "argv": ""},
+    {"kind": "command", "argv": ["true", 1]},
+    {"kind": "command", "argv": [""]},
+    {"kind": "command", "argv": ["true", ""]},
+    {"kind": "command", "argv": ["  "]},
+    {"kind": "command", "argv": ["\t", "arg"]},
+    {"kind": "command", "argv": ["true"], "timeout": 0},
+    {"kind": "command", "argv": ["true"], "timeout": -1},
+]
+
+
+@pytest.mark.parametrize("evidence", _COMMAND_POISON_EVIDENCE)
+def test_load_spec_malformed_command_predicate_is_unresolvable(tmp_path, evidence):
+    """A saved snapshot cannot bypass authored command predicate rules (E-608)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [{"id": "a", "title": "A", "evidence": evidence,
+                    "next": [{"to": "end"}]}],
+    }
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x") == {}
+
+
+def test_load_spec_still_accepts_valid_command_predicate_boundaries(tmp_path):
+    """Valid command predicates, including later whitespace args, still load (E-608)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    for evidence in (
+        {"kind": "command", "argv": ["true"]},
+        {"kind": "command", "argv": ["true"], "timeout": 1},
+        {"kind": "command", "argv": ["echo", "  "]},
+        {"kind": "command", "argv": ["true"], "rc": 0, "timeout": 30,
+         "retry_delay": 0},
+    ):
+        payload = {
+            "id": "x", "title": "X", "start": "a",
+            "stages": [{"id": "a", "title": "A", "evidence": evidence,
+                        "next": [{"to": "end"}]}],
+        }
+        (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+        assert store_mod.load_spec(root, "x")["id"] == "x", evidence
+
+
+def test_malformed_saved_command_predicate_refuses_complete_without_writes(tmp_path, capsys):
+    """A poisoned command snapshot degrades to missing spec and never wedges or writes (E-608)."""
+    root = str(tmp_path)
+    base = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A",
+             "evidence": {"kind": "command", "argv": ["true"]},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, base, slug="demo")["ok"] is True
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    state_path = Path(store_mod.state_path(root, "demo"))
+    events_path = Path(store_mod.paths(root)["events"])
+    for evidence in _COMMAND_POISON_EVIDENCE:
+        poisoned = json.loads(json.dumps(base))
+        poisoned["stages"][0]["evidence"] = evidence
+        copy.write_text(json.dumps(poisoned), encoding="utf-8")
+        before_state = state_path.read_bytes()
+        before_events = events_path.read_bytes()
+        st = engine.status(root, "demo")
+        assert st["ok"] is True and st["stage"] is None, evidence
+        assert st["total_stages"] == 0, evidence
+        nxt = engine.next_stage(root, "demo")
+        assert nxt["ok"] is True and nxt["after"]["decision"] == "blocked", evidence
+        assert engine.list_runs(root)["ok"] is True
+        assert engine.history(root, "demo")["ok"] is True
+        comp = engine.complete(root, "demo", "a", force=True)
+        assert comp["ok"] is False, evidence
+        assert "spec for 'demo' is missing" in comp["error"], evidence
+        assert state_path.read_bytes() == before_state
+        assert events_path.read_bytes() == before_events
+    copy.write_text(json.dumps(base), encoding="utf-8")
+    done = engine.complete(root, "demo", "a")
+    assert done["ok"] is True and done["status"] == "completed"

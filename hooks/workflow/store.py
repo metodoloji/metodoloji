@@ -741,6 +741,27 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
                         isinstance(argv, list)
                         and all(isinstance(a, str) for a in argv)):
                     return None
+                # E-608: authored specs require command evidence to carry a
+                # non-empty argv of non-empty strings whose program
+                # argv[0].strip() names a command, and a positive `timeout`
+                # when declared. A saved snapshot edited on disk skipped those
+                # rules: missing or empty argv wedged complete on "command
+                # evidence has no argv", an empty or whitespace program failed
+                # to spawn and wedged the stage forever, and `timeout` 0 or
+                # negative timed out every attempt. Treat such a snapshot as
+                # unresolvable like every other malformed saved shape.
+                if evidence.get("kind") == "command":
+                    if not (isinstance(argv, list) and argv
+                            and all(isinstance(a, str) and a for a in argv)):
+                        return None
+                    if not argv[0].strip():
+                        return None
+                    if "timeout" in evidence:
+                        timeout = evidence["timeout"]
+                        if (isinstance(timeout, bool)
+                                or not isinstance(timeout, int)
+                                or timeout < 1):
+                            return None
                 # E-593: authored specs already refuse a NUL byte in any argv
                 # entry (E-580), but a saved spec edited on disk could still
                 # carry one; subprocess.run then raised ValueError ("embedded
