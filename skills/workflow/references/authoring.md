@@ -149,7 +149,7 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    the state files, so a nameless slug is refused before anything is written). `create` refuses
    to clobber an existing run unless `--force` is given — a reset is a confession, report it to the user.
    A state file that is unreadable, holds valid JSON that is not an object, or has a state object
-   with malformed field shapes (`completed` — non-list, non-string entries or duplicate stage
+   with malformed field shapes (`completed` — non-list, non-string, non-bare, `end` or duplicate stage
    ids — `flags`, `history`, `evidence`, `current`, `status`, `blocked`, `spec_file`, `slug`) or
    any string carrying an unpaired Unicode surrogate is corrupt:
    every read and mutation refuses naming the file, and `create` never overwrites it, even with

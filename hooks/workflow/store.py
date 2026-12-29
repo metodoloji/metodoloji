@@ -334,6 +334,17 @@ def state_shape_error(data) -> str:
     # malformed state field.
     if "completed" in data and len(set(data["completed"])) != len(data["completed"]):
         return "'completed' must not repeat stage ids"
+    # E-607: E-604 refused duplicate completed ids but any string still passed,
+    # including blank, padded, newline, uppercase, path-like or the reserved
+    # `end` sentinel. The engine only ever records declared bare stage ids, so
+    # a hand-edited `completed: [""]` made `list` count a stage that does not
+    # exist, `advisory` print the wrong "stage N/M" position, and `evidence`
+    # report health for an unknown stage. A completed entry must be a bare
+    # stage id like the spec ids it names.
+    if "completed" in data and any(
+            not spec_mod.valid_id(stage_id) or stage_id == "end"
+            for stage_id in data["completed"]):
+        return "'completed' must contain bare stage ids"
     if "flags" in data and not isinstance(data["flags"], dict):
         return "'flags' must be an object"
     if "history" in data and not (

@@ -6742,3 +6742,97 @@ def test_malformed_saved_stage_structure_refuses_complete_without_writes(tmp_pat
     copy.write_text(json.dumps(valid), encoding="utf-8")
     first = engine.complete(root, "demo", "a", note="ok")
     assert first["ok"] is True and first["status"] == "completed"
+
+
+
+@pytest.mark.parametrize("completed", [
+    [""], ["a", ""], ["end"], ["a", "end"], [" "], [" a"], ["a "],
+    ["a\n"], ["A"], ["a/b"], ["a b"],
+])
+def test_non_bare_completed_entries_are_corrupt_not_progress(tmp_path, completed):
+    """A state listing a non-bare or `end` completed id is corrupt (E-607)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="bad")["ok"] is True
+    path = Path(store_mod.state_path(root, "bad"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = completed
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    assert engine.state_is_corrupt(root, "bad") is True
+    assert store_mod.read_state(root, "bad") == {}
+    runs = {r["slug"]: r for r in engine.list_runs(root)["runs"]}
+    assert runs["bad"].get("corrupt") is True
+    for out in (engine.status(root, "bad"),
+                engine.next_stage(root, "bad"),
+                engine.history(root, "bad"),
+                engine.flag(root, "bad", "k", "v"),
+                engine.block(root, "bad", "why"),
+                engine.resume(root, "bad"),
+                engine.complete(root, "bad", "a"),
+                engine.complete(root, "bad", "a", force=True)):
+        assert out["ok"] is False, out
+        assert "corrupt" in out["error"], out
+        assert "bad.state.json" in out["error"], out
+        assert "no workflow" not in out["error"], out
+    assert "WORKFLOW 'bad'" not in advisory.peek(root)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("completed", [[], ["a"], ["a", "b"], ["done"]])
+def test_bare_completed_entries_stay_valid(tmp_path, completed):
+    """Bare unique completed stage ids remain readable and writable (E-607)."""
+    root = str(tmp_path)
+    store_mod.write_state(root, "ok", {"slug": "ok", "status": "active",
+                                       "completed": completed})
+    loaded = store_mod.read_state(root, "ok")
+    assert loaded.get("completed") == completed
+    assert engine.state_is_corrupt(root, "ok") is False
+
+
+def test_complete_never_records_a_non_bare_completed_id(tmp_path):
+    """Normal completion only records declared bare stage ids (E-607)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="flow")["ok"] is True
+    (Path(root) / "log.md").write_text("A1", encoding="utf-8")
+    first = engine.complete(root, "flow", "a", note="ok")
+    assert first["ok"] is True and first["completed"] == ["a"]
+    second = engine.complete(root, "flow", "b", note="ok")
+    assert second["ok"] is True
+    state = store_mod.read_state(root, "flow")
+    assert state["completed"] == ["a", "b", "done"]
+    assert all(spec_mod.valid_id(s) and s != "end" for s in state["completed"])
+    assert engine.state_is_corrupt(root, "flow") is False
+
+
+def test_cli_status_on_non_bare_completed_exits_one_naming_corrupt(tmp_path, capsys):
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="bad")["ok"] is True
+    path = Path(store_mod.state_path(root, "bad"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = ["a", ""]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    rc = wf_cli.main(["--project-root", root, "status", "--slug", "bad"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 1
+    assert out["ok"] is False and "corrupt" in out["error"]
+    assert "bad.state.json" in out["error"]
+
+
+def test_store_write_state_refuses_non_bare_completed(tmp_path):
+    root = str(tmp_path)
+    with pytest.raises(store_mod.WorkflowStoreError) as excinfo:
+        store_mod.write_state(root, "fresh", {"slug": "fresh",
+                                              "status": "active",
+                                              "completed": ["a", ""]})
+    assert "'completed' must contain bare stage ids" in str(excinfo.value)
+    assert not Path(store_mod.state_path(root, "fresh")).exists()
+    assert engine.create(root, _spec(), slug="alpha")["ok"] is True
+    path = Path(store_mod.state_path(root, "alpha"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = ["end"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(store_mod.WorkflowStoreError) as excinfo:
+        store_mod.write_state(root, "alpha", {"slug": "alpha"})
+    assert "corrupt" in str(excinfo.value)
+    assert path.read_bytes() == before
