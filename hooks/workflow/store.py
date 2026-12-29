@@ -526,8 +526,14 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
         # raised UnicodeEncodeError instead of degrading like every other
         # unresolvable saved spec.
         return None
-    stages = raw.get("stages")
-    if stages is not None:
+    # E-596: a saved spec with an explicit `"stages": null` skipped this
+    # check because `raw.get("stages")` returned None, then `engine.status`
+    # called len(None) and status/next/list/advisory tracebacked. An absent
+    # `stages` key stays tolerated (an older shape only names the spec), but a
+    # present non-list value — null included — is unresolvable like every
+    # other malformed structural shape (E-587).
+    if "stages" in raw:
+        stages = raw.get("stages")
         if not isinstance(stages, list):
             return None
         for stage in stages:

@@ -1,6 +1,6 @@
 [project]
 name = "metodoloji"
-version = "0.6.54"
+version = "0.6.55"
 requires-python = ">=3.11"
 dependencies = [
 ]

@@ -5405,3 +5405,50 @@ def test_validate_truthy_non_list_next_is_a_problem_not_a_crash(
     out = capsys.readouterr().out
     assert "has no 'next' edge" in out and "Traceback" not in out
     assert not (tmp_path / ".metodoloji").exists()
+
+
+def test_saved_spec_with_explicit_null_stages_is_unresolvable(tmp_path, capsys):
+    """`"stages": null` is malformed shape, never a len(None) traceback (E-596)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="demo")["ok"] is True
+    snapshot = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    data = json.loads(snapshot.read_text(encoding="utf-8"))
+    data["stages"] = None
+    snapshot.write_text(json.dumps(data), encoding="utf-8")
+    assert store_mod.load_spec(root, "demo") == {}
+    st = engine.status(root, "demo")
+    assert st["ok"] is True and st["stage"] is None and st["total_stages"] == 0
+    assert engine.next_stage(root, "demo")["after"]["decision"] == "blocked"
+    assert engine.list_runs(root)["ok"] is True
+    comp = engine.complete(root, "demo", "a", force=True)
+    assert comp["ok"] is False and "spec for 'demo' is missing" in comp["error"]
+    assert engine.flag(root, "demo", "k", "v")["ok"] is False
+    assert engine.history(root, "demo")["ok"] is True
+    assert "WORKFLOW 'demo' is active" in advisory.peek(root)
+    for argv in (["status", "--slug", "demo"], ["next", "--slug", "demo"],
+                 ["list"], ["complete", "--slug", "demo", "--stage", "a"]):
+        assert wf_cli.main(["--project-root", root, *argv]) in (0, 1)
+        captured = capsys.readouterr()
+        assert "Traceback" not in captured.err and "Traceback" not in captured.out
+        json.loads(captured.out)
+
+
+def test_saved_spec_null_stages_falls_back_to_valid_spec_file(tmp_path):
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="demo")["ok"] is True
+    state_path = Path(store_mod.state_path(root, "demo"))
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    fallback = tmp_path / "fallback.json"
+    fallback.write_text(json.dumps(_spec()), encoding="utf-8")
+    state["spec_file"] = str(fallback)
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    snapshot = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    data = json.loads(snapshot.read_text(encoding="utf-8"))
+    data["stages"] = None
+    snapshot.write_text(json.dumps(data), encoding="utf-8")
+    assert store_mod.load_spec(root, "demo")["id"] == "demo"
+    assert engine.status(root, "demo")["total_stages"] == 4
+    # An absent `stages` key stays tolerated for older saved specs.
+    snapshot.write_text(json.dumps({"id": "inside", "title": "inside spec"}),
+                        encoding="utf-8")
+    assert store_mod.load_spec(root, "demo")["id"] == "inside"
