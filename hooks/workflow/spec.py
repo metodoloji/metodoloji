@@ -394,9 +394,12 @@ def validate(spec: dict) -> list[str]:
             stages_by_id.setdefault(st["id"], st)
     requires_map: dict[str, list[str]] = {}
     for st in stages:
-        if not isinstance(st, dict) or st.get("id") not in id_set:
+        st_id = st.get("id") if isinstance(st, dict) else None
+        if not isinstance(st_id, str) or st_id not in id_set:
+            # E-595: a non-string stage id (a list or object from authored
+            # JSON) is unhashable; membership in id_set crashed validate with
+            # TypeError, and so did building _reachable's id map below.
             continue
-        st_id = st["id"]
         requires = st.get("requires", [])
         if requires is None:
             requires = []
@@ -577,7 +580,11 @@ def _always_true(when) -> bool:
 def _reachable(spec: dict, start: str, *, blocked: str | None = None) -> set[str]:
     seen: set[str] = set()
     stack = [start]
-    by_id = {st.get("id"): st for st in spec.get("stages", []) if isinstance(st, dict)}
+    by_id = {
+        st.get("id"): st
+        for st in (spec.get("stages") if isinstance(spec.get("stages"), list) else [])
+        if isinstance(st, dict) and isinstance(st.get("id"), str)
+    }
     while stack:
         sid = stack.pop()
         if not isinstance(sid, str) or sid in seen or sid not in by_id:
@@ -585,7 +592,13 @@ def _reachable(spec: dict, start: str, *, blocked: str | None = None) -> set[str
         if sid == blocked:
             continue
         seen.add(sid)
-        for edge in (by_id[sid].get("next") or []):
+        nexts = by_id[sid].get("next")
+        if not isinstance(nexts, list):
+            # E-595: a truthy non-list `next` (true, 1, 1.5) already fails
+            # validation's shape check, but _reachable still iterated it and
+            # crashed validate with TypeError instead of returning problems.
+            continue
+        for edge in nexts:
             if not isinstance(edge, dict):
                 continue
             to = edge.get("to")

@@ -129,11 +129,13 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    an ASCII diagnostic naming its location and code point, and `create` writes nothing; a valid
    astral surrogate pair (such as an emoji) remains valid.
    Validation rejects a malformed
-   `id`, a duplicate stage id, a missing `evidence` on a non-terminal stage, a malformed
+   `id` or stage id (a non-string stage id such as a list or object is reported,
+   never a crash), a duplicate stage id, a missing `evidence` on a non-terminal stage, a malformed
    `evidence` field (non-string artifact `path`, non-list `contains`, non-integer `min`/`rc`/
    `timeout`, negative or non-finite `retry_delay`, blank `argv[0]`, an embedded NUL byte in any `argv` entry, or non-list `argv`), a malformed `requires` field (non-list,
    non-string entry, self-requirement, unknown stage, or terminal stage target), an edge naming an unknown stage, a
-   terminal stage that declares `next`, an edge **shadowed** by an unconditional (always-true)
+   terminal stage that declares `next`, a truthy non-list `next` value (true, 1, 1.5)
+   reported as missing edges rather than crashing reachability, an edge **shadowed** by an unconditional (always-true)
    edge before it, a malformed `when` condition (including on an `end` edge), and any stage
    **unreachable** from `start` (an unreachable stage is dead weight: the process does not do
    what it appears to). Fix every problem it names before continuing.

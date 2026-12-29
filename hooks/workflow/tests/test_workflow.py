@@ -5366,3 +5366,42 @@ def test_story_run_identity_is_canonical_in_state_and_events(tmp_path):
     assert len(store_mod.read_events(root, slug="S-001")) == 2
     assert len(store_mod.read_events(root, slug="S-1")) == 2
     assert {e["slug"] for e in store_mod.read_events(root)} == {"S-1"}
+
+
+def test_validate_non_string_stage_id_is_a_problem_not_a_crash(tmp_path, capsys):
+    """A list/object stage id is malformed, never an unhashable TypeError (E-595)."""
+    for bad_id in ([], {"x": 1}):
+        spec = _spec()
+        spec["stages"][0]["id"] = bad_id
+        problems = spec_mod.validate(spec)
+        assert "stage[0] has a missing/malformed id" in problems
+        assert "'start' must name a stage" in " ".join(problems)
+        got = engine.create(str(tmp_path), spec, slug="demo")
+        assert got["ok"] is False
+    spec_path = tmp_path / "bad-id.json"
+    spec_path.write_text(json.dumps({**_spec(), "stages": [
+        {**_spec()["stages"][0], "id": []}, *_spec()["stages"][1:]]}),
+        encoding="utf-8")
+    assert wf_cli.main(["validate", "--spec", str(spec_path)]) == 1
+    out = capsys.readouterr().out
+    assert "missing/malformed id" in out and "Traceback" not in out
+    assert not (tmp_path / ".metodoloji").exists()
+
+
+@pytest.mark.parametrize("bad_next", [True, 1, 1.5])
+def test_validate_truthy_non_list_next_is_a_problem_not_a_crash(
+        tmp_path, capsys, bad_next):
+    """A non-list `next` (true, 1, 1.5) fails shape checks and reachability safely (E-595)."""
+    spec = _spec()
+    spec["stages"][0]["next"] = bad_next
+    problems = spec_mod.validate(spec)
+    assert "non-terminal stage 'a' has no 'next' edge" in problems
+    assert "stage 'b' is unreachable from start 'a'" in problems
+    got = engine.create(str(tmp_path), spec, slug="demo")
+    assert got["ok"] is False
+    spec_path = tmp_path / "bad-next.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    assert wf_cli.main(["validate", "--spec", str(spec_path)]) == 1
+    out = capsys.readouterr().out
+    assert "has no 'next' edge" in out and "Traceback" not in out
+    assert not (tmp_path / ".metodoloji").exists()
