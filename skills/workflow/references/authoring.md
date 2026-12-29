@@ -51,7 +51,7 @@ kernel then runs it mechanically. If the intent changes, the spec changes — vi
 
 | Field | Rule |
 | --- | --- |
-| `id` | lowercase `[a-z0-9._-]`, starts alphanumeric. Becomes the run slug by default. |
+| `id` | lowercase `[a-z0-9._-]`, starts alphanumeric, one bare token (no trailing newline). Becomes the run slug by default. |
 | `title` | required string, non-empty. A non-string value (`123`, a list, an object, `null`, a boolean) is refused with `'title' must be a string`; missing or blank keeps `missing 'title'`. |
 | `version` | optional positive integer (never a boolean, string or fraction); carries the spec schema version. |
 | `intent` | optional string but strongly recommended — the paragraph a later session reads instead of guessing. A non-string value is refused with `'intent' must be a string`. |
@@ -136,7 +136,8 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    non-string entry, self-requirement, unknown stage, or terminal stage target), an edge naming an unknown stage, a
    terminal stage that declares `next`, a truthy non-list `next` value (true, 1, 1.5)
    reported as missing edges rather than crashing reachability, an edge **shadowed** by an unconditional (always-true)
-   edge before it, a malformed `when` condition (including on an `end` edge), and any stage
+   edge before it, a malformed `when` condition (including on an `end` edge), an id (spec or
+   stage) with a trailing newline, and any stage
    **unreachable** from `start` (an unreachable stage is dead weight: the process does not do
    what it appears to). Fix every problem it names before continuing.
 5. **Create the run:**

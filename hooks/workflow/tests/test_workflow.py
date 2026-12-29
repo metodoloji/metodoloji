@@ -5526,3 +5526,60 @@ def test_valid_id_accepts_bare_ids_and_rejects_paths():
     assert spec_mod.valid_id("seo_visibility.v2")
     for bad in ("", "../x", "/x", "x/y", "x\\y", None, 5, ["x"]):
         assert spec_mod.valid_id(bad) is False
+
+
+@pytest.mark.parametrize("field", ["id", "stage_id", "start", "edge_to"])
+def test_ids_with_a_trailing_newline_are_malformed(field):
+    """`$` matched before a trailing newline, so `demo\n` validated (E-598)."""
+    spec = _spec()
+    if field == "id":
+        spec["id"] = "demo\n"
+    elif field == "stage_id":
+        spec["stages"][0]["id"] = "a\n"
+    elif field == "start":
+        spec["start"] = "a\n"
+    else:
+        spec["stages"][0]["next"] = [{"to": "done\n"}]
+        spec["stages"][-1]["id"] = "done\n"
+    problems = spec_mod.validate(spec)
+    assert problems
+    assert any(("malformed" in p or "unknown stage" in p or "is not one" in p
+                or "unreachable" in p) for p in problems)
+    assert spec_mod.valid_id("demo\n") is False
+    assert spec_mod.valid_id("methodology-chain\n") is False
+
+
+def test_ids_with_internal_or_trailing_newline_fail_cli_and_write_nothing(
+        tmp_path, capsys):
+    for raw_id, stage_id in (("demo\n", "a"), ("demo", "a\n")):
+        spec = _spec()
+        spec["id"] = raw_id
+        spec["stages"][0]["id"] = stage_id
+        spec["start"] = stage_id
+        path = tmp_path / "newline-id.json"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        for argv in (["validate", "--spec", str(path)],
+                     ["create", "--spec", str(path), "--slug", "nl"]):
+            assert wf_cli.main(["--project-root", str(tmp_path), *argv]) == 1
+            captured = capsys.readouterr()
+            out = json.loads(captured.out)
+            assert out["ok"] is False and out["error"]
+            assert "Traceback" not in captured.err
+            assert "Traceback" not in captured.out
+    assert not (tmp_path / ".metodoloji").exists()
+    assert wf_cli.main(["--project-root", str(tmp_path), "validate",
+                        "--builtin", "methodology-chain\n"]) == 1
+    captured = capsys.readouterr()
+    out = json.loads(captured.out)
+    assert out["ok"] is False and "not a path" in out["error"]
+    assert "Traceback" not in captured.err
+
+
+@pytest.mark.parametrize("good_id", [
+    "demo", "a1", "my_flow.v2", "story-007", "a-very-long-id-with-dots.and_underscores",
+])
+def test_strict_id_grammar_still_accepts_bare_ids(good_id):
+    assert spec_mod.valid_id(good_id) is True
+    spec = _spec()
+    spec["id"] = good_id
+    assert spec_mod.validate(spec) == []

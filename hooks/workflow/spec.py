@@ -59,7 +59,10 @@ CLEARED_FLAG_VALUE = ""
 # silently stop enforcing its trailing tokens. Validation refuses it instead.
 MAX_CONTAINS = 32
 
-_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+# E-598: `$` matches before a trailing newline in Python, so `demo\n` and a
+# stage id `a\n` passed the id grammar and validated/created as real ids. `\Z`
+# is the true end of string: an id is one bare token, never a line.
+_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*\Z")
 
 
 class SpecError(ValueError):
@@ -147,7 +150,9 @@ def valid_id(value) -> bool:
     E-597: `--builtin` is an id, not a file path; one regex owns the grammar so
     the CLI and spec validation agree on what a bare id looks like.
     """
-    return isinstance(value, str) and bool(_ID_RE.match(value))
+    # E-598: fullmatch semantics (via the \Z-anchored pattern) reject a
+    # trailing newline in --builtin the same way validate rejects it in a spec.
+    return isinstance(value, str) and bool(_ID_RE.fullmatch(value))
 
 
 def stage_by_id(spec: dict, stage_id: str) -> dict | None:
