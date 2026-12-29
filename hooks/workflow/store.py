@@ -325,6 +325,15 @@ def state_shape_error(data) -> str:
             isinstance(data["completed"], list)
             and all(isinstance(v, str) for v in data["completed"])):
         return "'completed' must be a list of stage ids"
+    # E-604: the engine never records a stage twice (complete guards the
+    # append), but a hand-edited state with duplicate completed entries passed
+    # E-588's shape check: status reported the duplicate list, list counted the
+    # run as further along than it was, advisory showed the wrong "stage N/M"
+    # position, and evidence.verify double-counted the stage in its tally.
+    # Treat a repeated completed stage id as corrupt like every other
+    # malformed state field.
+    if "completed" in data and len(set(data["completed"])) != len(data["completed"]):
+        return "'completed' must not repeat stage ids"
     if "flags" in data and not isinstance(data["flags"], dict):
         return "'flags' must be an object"
     if "history" in data and not (

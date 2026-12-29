@@ -6334,3 +6334,118 @@ def test_poisoned_requires_reachability_snapshot_falls_back_to_valid_spec_file(t
     assert second["ok"] is True and second["status"] == "completed"
     fallback.write_text(json.dumps(deadlocked), encoding="utf-8")
     assert store_mod.load_spec(root, "demo") == {}
+
+
+@pytest.mark.parametrize("completed", [
+    ["a", "a"],
+    ["a", "b", "a"],
+    ["a", "b", "b"],
+    ["a", "a", "a", "b"],
+])
+def test_duplicate_completed_entries_are_corrupt_not_progress(tmp_path, completed):
+    """A state listing a stage twice is corrupt, never double-counted progress (E-604)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="bad")["ok"] is True
+    path = Path(store_mod.state_path(root, "bad"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = completed
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    assert engine.state_is_corrupt(root, "bad") is True
+    assert store_mod.read_state(root, "bad") == {}
+    runs = {r["slug"]: r for r in engine.list_runs(root)["runs"]}
+    assert runs["bad"].get("corrupt") is True
+    for out in (engine.status(root, "bad"),
+                engine.next_stage(root, "bad"),
+                engine.history(root, "bad"),
+                engine.flag(root, "bad", "k", "v"),
+                engine.block(root, "bad", "why"),
+                engine.resume(root, "bad"),
+                engine.complete(root, "bad", "a"),
+                engine.complete(root, "bad", "a", force=True)):
+        assert out["ok"] is False, out
+        assert "corrupt" in out["error"], out
+        assert "bad.state.json" in out["error"], out
+        assert "no workflow" not in out["error"], out
+    assert "WORKFLOW 'bad'" not in advisory.peek(root)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("completed", [[], ["a"], ["a", "b"]])
+def test_unique_completed_entries_stay_valid(tmp_path, completed):
+    """Unique completed lists remain readable and writable (E-604)."""
+    root = str(tmp_path)
+    store_mod.write_state(root, "ok", {"slug": "ok", "status": "active",
+                                       "completed": completed})
+    loaded = store_mod.read_state(root, "ok")
+    assert loaded.get("completed") == completed
+    assert engine.state_is_corrupt(root, "ok") is False
+
+
+def test_complete_never_records_a_stage_twice(tmp_path):
+    """Normal completion cannot create a duplicate completed entry (E-604)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="flow")["ok"] is True
+    (Path(root) / "log.md").write_text("A1", encoding="utf-8")
+    first = engine.complete(root, "flow", "a", note="ok")
+    assert first["ok"] is True and first["completed"] == ["a"]
+    again = engine.complete(root, "flow", "a", note="again")
+    assert again["ok"] is False and "not the current stage" in again["error"]
+    state = store_mod.read_state(root, "flow")
+    assert state["completed"] == ["a"]
+    second = engine.complete(root, "flow", "b", note="ok")
+    assert second["ok"] is True
+    assert store_mod.read_state(root, "flow")["completed"] == ["a", "b", "done"]
+
+
+def test_cli_status_on_duplicate_completed_exits_one_naming_corrupt(tmp_path, capsys):
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="bad")["ok"] is True
+    path = Path(store_mod.state_path(root, "bad"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = ["a", "a"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    rc = wf_cli.main(["--project-root", root, "status", "--slug", "bad"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 1
+    assert out["ok"] is False and "corrupt" in out["error"]
+    assert "bad.state.json" in out["error"]
+
+
+def test_store_write_state_refuses_duplicate_completed(tmp_path):
+    root = str(tmp_path)
+    with pytest.raises(store_mod.WorkflowStoreError) as excinfo:
+        store_mod.write_state(root, "fresh", {"slug": "fresh",
+                                              "status": "active",
+                                              "completed": ["a", "a"]})
+    assert "'completed' must not repeat stage ids" in str(excinfo.value)
+    assert not Path(store_mod.state_path(root, "fresh")).exists()
+    assert engine.create(root, _spec(), slug="alpha")["ok"] is True
+    path = Path(store_mod.state_path(root, "alpha"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = ["a", "b", "a"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(store_mod.WorkflowStoreError) as excinfo:
+        store_mod.write_state(root, "alpha", {"slug": "alpha"})
+    assert "corrupt" in str(excinfo.value)
+    assert path.read_bytes() == before
+
+
+def test_create_refuses_duplicate_completed_even_with_force(tmp_path):
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="alpha")["ok"] is True
+    path = Path(store_mod.state_path(root, "alpha"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"] = ["a", "a"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    spec_snapshot = Path(store_mod.paths(root)["specs"]) / "alpha.json"
+    before_spec = spec_snapshot.read_bytes()
+    for force in (False, True):
+        out = engine.create(root, _spec(), slug="alpha", force=force)
+        assert out["ok"] is False, out
+        assert "corrupt" in out["error"], out
+        assert "alpha.state.json" in out["error"], out
+        assert path.read_bytes() == before
+        assert spec_snapshot.read_bytes() == before_spec
