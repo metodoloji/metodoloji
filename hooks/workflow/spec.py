@@ -66,6 +66,61 @@ class SpecError(ValueError):
     """A spec is malformed or internally inconsistent."""
 
 
+_SURROGATE_MIN = 0xD800
+_SURROGATE_MAX = 0xDFFF
+_SIMPLE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def _surrogate_location(value, path: str = "$"):
+    """First unpaired Unicode surrogate in JSON-like data as (where, code point)."""
+    if isinstance(value, str):
+        for ch in value:
+            cp = ord(ch)
+            if _SURROGATE_MIN <= cp <= _SURROGATE_MAX:
+                return path, cp
+        return None
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if isinstance(key, str):
+                for ch in key:
+                    cp = ord(ch)
+                    if _SURROGATE_MIN <= cp <= _SURROGATE_MAX:
+                        return f"{path} key", cp
+            if isinstance(key, str) and _SIMPLE_KEY_RE.match(key):
+                child = f"{path}.{key}"
+            else:
+                child = f"{path}[{key!r}]"
+            found = _surrogate_location(item, child)
+            if found is not None:
+                return found
+        return None
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            found = _surrogate_location(item, f"{path}[{index}]")
+            if found is not None:
+                return found
+    return None
+
+
+def surrogate_problem(value) -> str:
+    """Describe an unpaired Unicode surrogate in JSON-like data, else "".
+
+    Python's JSON decoder accepts a ``U+D800`` escape and yields a lone
+    surrogate code point. The kernel serializes state and specs with
+    ``ensure_ascii=False`` and prints CLI JSON the same way, so a lone
+    surrogate raised UnicodeEncodeError (not JSON/SpecError/OSError) out of
+    create/status/next/complete instead of a refusal. The message names the
+    location and code point with ASCII escapes only, so printing the refusal
+    stays safe too.
+    """
+    found = _surrogate_location(value)
+    if found is None:
+        return ""
+    where, cp = found
+    return (f"{where} contains an unpaired Unicode surrogate "
+            f"(\\u{cp:04x}) — JSON cannot carry a lone surrogate as UTF-8")
+
+
 def load(path: str | pathlib.Path) -> dict:
     """Read a JSON spec, validate it, and return it (raises SpecError)."""
     p = pathlib.Path(path)
@@ -139,6 +194,11 @@ def validate(spec: dict) -> list[str]:
     problems: list[str] = []
     if not isinstance(spec, dict):
         return ["spec is not an object"]
+    surrogate = surrogate_problem(spec)
+    if surrogate:
+        # E-594: stop before reporting other problems that might interpolate
+        # the raw surrogate into the refusal text (which would crash _emit).
+        return [surrogate]
 
     sid = spec.get("id")
     if not sid or not isinstance(sid, str) or not _ID_RE.match(sid):

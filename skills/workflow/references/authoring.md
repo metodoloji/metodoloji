@@ -125,6 +125,9 @@ time round — that is what makes a loop-back branch fire once instead of loopin
 4. **Validate before creating:**
    `{kernel} validate --spec <path>` — exit 0 means runnable. A spec file that is unreadable,
    binary, not UTF-8 or not valid JSON is refused as JSON naming the file (never a traceback).
+   A JSON string holding an unpaired Unicode surrogate (`\ud800`-style escape) is refused with
+   an ASCII diagnostic naming its location and code point, and `create` writes nothing; a valid
+   astral surrogate pair (such as an emoji) remains valid.
    Validation rejects a malformed
    `id`, a duplicate stage id, a missing `evidence` on a non-terminal stage, a malformed
    `evidence` field (non-string artifact `path`, non-list `contains`, non-integer `min`/`rc`/
@@ -141,13 +144,14 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    to clobber an existing run unless `--force` is given — a reset is a confession, report it to the user.
    A state file that is unreadable, holds valid JSON that is not an object, or has a state object
    with malformed field shapes (`completed`, `flags`, `history`, `evidence`, `current`, `status`,
-   `blocked`, `spec_file`, `slug`) is corrupt: every read and mutation refuses naming the file, and
-   `create` never overwrites it, even with `--force`. The same holds when a recorded evidence witness
+   `blocked`, `spec_file`, `slug`) or any string carrying an unpaired Unicode surrogate is corrupt:
+   every read and mutation refuses naming the file, and `create` never overwrites it, even with
+   `--force`. The same holds when a recorded evidence witness
    has malformed inner fields (`kind`, `path`, `contains`, `argv`, `min`, `rc`, `code_state`,
    `forced`, `forced_detail`, `ts`); omitted optional witness fields stay valid.
-   A saved spec that is unreadable, is valid JSON that is not an object, or has malformed structural
-   fields (stages, evidence, next, requires, an edge's `when` condition, or a NUL byte in command
-   `argv`) is unresolvable:
+   A saved spec that is unreadable, is valid JSON that is not an object, carries an unpaired
+   Unicode surrogate in any string, or has malformed structural fields (stages, evidence, next,
+   requires, an edge's `when` condition, or a NUL byte in command `argv`) is unresolvable:
    `load_spec` falls back to the other source or `{}`, so surfaces report a missing spec instead of
    crashing with a traceback.
    In `events.jsonl`, a line that is unreadable, not valid JSON, or valid JSON that is not an object

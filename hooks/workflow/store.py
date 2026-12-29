@@ -315,6 +315,12 @@ def state_shape_error(data) -> str:
     """
     if not isinstance(data, dict):
         return "state is not an object"
+    surrogate = spec_mod.surrogate_problem(data)
+    if surrogate:
+        # E-594: a hand-edited state carrying a lone surrogate parsed as JSON
+        # but crashed status/history/resume on UTF-8 output and write_state on
+        # serialization; treat it as corrupt like any other unreadable field.
+        return surrogate
     if "completed" in data and not (
             isinstance(data["completed"], list)
             and all(isinstance(v, str) for v in data["completed"])):
@@ -479,6 +485,9 @@ def save_spec(project_root: str, spec: dict, *,
     spec share `specs/<spec-id>.json`, so creating the second with a newer spec
     either conflicts or (with --force) rewrites the first run's definition.
     """
+    surrogate = spec_mod.surrogate_problem(spec)
+    if surrogate:
+        raise WorkflowStoreError(f"workflow spec is malformed: {surrogate}")
     name = safe_slug(slug if slug is not None else spec["id"])
     dest = os.path.join(paths(project_root)["specs"], f"{name}.json")
     with _mutation_lock(paths(project_root)["lock"]):
@@ -510,6 +519,12 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
     `{}` (the existing "spec missing" path from E-062), never a traceback.
     """
     if not isinstance(raw, dict):
+        return None
+    if spec_mod.surrogate_problem(raw):
+        # E-594: a saved spec with a lone surrogate in any string (stage title,
+        # evidence path, command argv, ...) reached UTF-8 output/subprocess and
+        # raised UnicodeEncodeError instead of degrading like every other
+        # unresolvable saved spec.
         return None
     stages = raw.get("stages")
     if stages is not None:

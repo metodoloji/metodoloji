@@ -3928,6 +3928,226 @@ def test_valid_command_spec_still_completes_after_the_nul_argv_guard(tmp_path):
     assert out["ok"] is True and out["status"] == "completed"
 
 
+_LONE_SURROGATE = "\ud800"
+
+
+@pytest.mark.parametrize("field", [
+    "title", "stage-title", "artifact", "evidence-path", "contains",
+    "argv", "unknown-extra",
+])
+def test_authored_spec_with_lone_surrogate_is_refused_not_crashing(
+        tmp_path, capsys, field):
+    """Validate/create refuse a valid-UTF-8 JSON spec carrying \\ud800 (E-594)."""
+    root = str(tmp_path)
+    payload = {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    if field == "title":
+        payload["title"] = "T" + _LONE_SURROGATE
+    elif field == "stage-title":
+        payload["stages"][0]["title"] = "A" + _LONE_SURROGATE
+    elif field == "artifact":
+        payload["artifact"] = "log" + _LONE_SURROGATE + ".md"
+    elif field == "evidence-path":
+        payload["stages"][0]["evidence"] = {
+            "kind": "artifact", "path": "log" + _LONE_SURROGATE + ".md",
+            "contains": ["A"], "min": 1}
+    elif field == "contains":
+        payload["stages"][0]["evidence"] = {
+            "kind": "artifact", "path": "log.md",
+            "contains": ["A" + _LONE_SURROGATE], "min": 1}
+    elif field == "argv":
+        payload["stages"][0]["evidence"] = {
+            "kind": "command", "argv": ["true", "a" + _LONE_SURROGATE]}
+    else:
+        payload["extra"] = "x" + _LONE_SURROGATE
+    spec_path = tmp_path / f"spec-{field}.json"
+    spec_path.write_text(json.dumps(payload, ensure_ascii=True),
+                         encoding="utf-8")
+    assert spec_mod.surrogate_problem(payload) != ""
+    assert spec_mod.validate(payload) != []
+    with pytest.raises(spec_mod.SpecError) as excinfo:
+        spec_mod.load(spec_path)
+    assert "unpaired Unicode surrogate" in str(excinfo.value)
+    assert "\\ud800" in str(excinfo.value)
+    for argv in (["validate", "--spec", str(spec_path)],
+                 ["create", "--spec", str(spec_path)]):
+        rc = wf_cli.main(["--project-root", root, *argv])
+        captured = capsys.readouterr()
+        assert rc == 1, (argv, captured.out, captured.err)
+        assert "Traceback" not in captured.err, (argv, captured.err)
+        data = json.loads(captured.out)
+        assert data["ok"] is False and "unpaired Unicode surrogate" in data["error"]
+    assert not (tmp_path / ".metodoloji").exists()
+
+
+@pytest.mark.parametrize("field", [
+    "title", "stage-title", "evidence-path", "contains", "argv", "artifact",
+])
+def test_load_spec_with_lone_surrogate_is_unresolvable(tmp_path, field):
+    """A saved spec with a lone surrogate degrades instead of crashing (E-594)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    if field == "artifact":
+        payload["artifact"] = "log" + _LONE_SURROGATE + ".md"
+    elif field == "stage-title":
+        payload["stages"][0]["title"] = "A" + _LONE_SURROGATE
+    elif field == "evidence-path":
+        payload["stages"][0]["evidence"] = {
+            "kind": "artifact", "path": "log" + _LONE_SURROGATE + ".md",
+            "contains": ["A"], "min": 1}
+    elif field == "contains":
+        payload["stages"][0]["evidence"] = {
+            "kind": "artifact", "path": "log.md",
+            "contains": ["A" + _LONE_SURROGATE], "min": 1}
+    elif field == "argv":
+        payload["stages"][0]["evidence"] = {
+            "kind": "command", "argv": ["true", "a" + _LONE_SURROGATE]}
+    else:
+        payload["title"] = "X" + _LONE_SURROGATE
+    (specs / "x.json").write_text(json.dumps(payload, ensure_ascii=True),
+                                  encoding="utf-8")
+    assert store_mod.load_spec(root, "x") == {}
+
+
+def test_surfaces_survive_a_lone_surrogate_snapshot(tmp_path, capsys):
+    root = str(tmp_path)
+    spec = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, spec, slug="demo")["ok"] is True
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    poisoned = json.loads(json.dumps(spec))
+    poisoned["stages"][0]["title"] = "A" + _LONE_SURROGATE
+    copy.write_text(json.dumps(poisoned, ensure_ascii=True), encoding="utf-8")
+    state_path = Path(store_mod.state_path(root, "demo"))
+    before = state_path.read_bytes()
+    st = engine.status(root, "demo")
+    assert st["ok"] is True and st["stage"] is None and st["total_stages"] == 0
+    assert engine.next_stage(root, "demo")["after"]["decision"] == "blocked"
+    assert engine.list_runs(root)["ok"] is True
+    assert engine.history(root, "demo")["ok"] is True
+    for force in (False, True):
+        comp = engine.complete(root, "demo", "a", force=force)
+        assert comp["ok"] is False and "spec for 'demo' is missing" in comp["error"]
+    assert engine.flag(root, "demo", "k", "v")["ok"] is False
+    assert state_path.read_bytes() == before
+    for argv in (["status", "--slug", "demo"], ["next", "--slug", "demo"],
+                 ["list"], ["complete", "--slug", "demo", "--stage", "a"]):
+        rc = wf_cli.main(["--project-root", root, *argv])
+        captured = capsys.readouterr()
+        assert "Traceback" not in captured.err, (argv, captured.err)
+        data = json.loads(captured.out)
+        if argv[0] in ("status", "next", "list"):
+            assert rc == 0 and data["ok"] is True
+        else:
+            assert rc == 1 and data["ok"] is False
+
+
+@pytest.mark.parametrize("field", [
+    "history", "flags", "blocked", "current", "witness-path", "unknown-extra",
+])
+def test_state_with_lone_surrogate_is_corrupt_not_crash(tmp_path, capsys,
+                                                         field):
+    """A state carrying a lone surrogate is corrupt across every surface (E-594)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="bad")["ok"] is True
+    path = Path(store_mod.state_path(root, "bad"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if field == "history":
+        data["history"] = ["1|a|start|note" + _LONE_SURROGATE]
+    elif field == "flags":
+        data["flags"] = {"redo": "x" + _LONE_SURROGATE}
+    elif field == "blocked":
+        data["status"] = "blocked"
+        data["blocked"] = {"stage": "a", "reason": "why" + _LONE_SURROGATE,
+                           "ts": 1.0}
+    elif field == "current":
+        data["current"] = "a" + _LONE_SURROGATE
+    elif field == "witness-path":
+        data["completed"] = ["a"]
+        data["current"] = "done"
+        data["evidence"] = {"a": {
+            "kind": "artifact", "path": "log" + _LONE_SURROGATE + ".md",
+            "contains": ["A1"], "min": 1}}
+    else:
+        data["extra"] = "x" + _LONE_SURROGATE
+    path.write_text(json.dumps(data, ensure_ascii=True), encoding="utf-8")
+    before = path.read_bytes()
+    assert engine.state_is_corrupt(root, "bad") is True
+    assert store_mod.read_state(root, "bad") == {}
+    runs = {r["slug"]: r for r in engine.list_runs(root)["runs"]}
+    assert runs["bad"].get("corrupt") is True
+    for out in (engine.status(root, "bad"),
+                engine.next_stage(root, "bad"),
+                engine.history(root, "bad"),
+                engine.flag(root, "bad", "k", "v"),
+                engine.block(root, "bad", "why"),
+                engine.resume(root, "bad"),
+                engine.complete(root, "bad", "a")):
+        assert out["ok"] is False, out
+        assert "corrupt" in out["error"], out
+        assert "bad.state.json" in out["error"], out
+    assert path.read_bytes() == before
+    for argv in (["status", "--slug", "bad"], ["history", "--slug", "bad"],
+                 ["resume", "--slug", "bad"], ["list"]):
+        rc = wf_cli.main(["--project-root", root, *argv])
+        captured = capsys.readouterr()
+        assert "Traceback" not in captured.err, (argv, captured.err)
+        data = json.loads(captured.out)
+        if argv[0] == "list":
+            assert rc == 0 and data["ok"] is True
+        else:
+            assert rc == 1 and data["ok"] is False
+    with pytest.raises(store_mod.WorkflowStoreError) as excinfo:
+        store_mod.write_state(root, "good", {"slug": "good",
+                                            "history": ["x" + _LONE_SURROGATE]})
+    assert "unpaired Unicode surrogate" in str(excinfo.value)
+
+
+def test_astral_and_turkish_spec_still_validates_creates_and_completes(tmp_path):
+    """A JSON surrogate pair for an astral char is valid Unicode, not a lone surrogate (E-594)."""
+    root = str(tmp_path)
+    spec_path = tmp_path / "unicode.json"
+    payload = {
+        "id": "demo", "title": "Çalışma 😀",
+        "start": "a",
+        "stages": [
+            {"id": "a", "title": "Şğüıöç 😀", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Bitti ✅", "terminal": True},
+        ],
+    }
+    # ensure_ascii=True encodes the astral emoji as a surrogate pair in JSON.
+    spec_path.write_text(json.dumps(payload, ensure_ascii=True),
+                         encoding="utf-8")
+    loaded = spec_mod.load(spec_path)
+    assert loaded["title"] == "Çalışma 😀"
+    assert spec_mod.surrogate_problem(loaded) == ""
+    assert engine.create(root, loaded, slug="demo")["ok"] is True
+    out = engine.complete(root, "demo", "a", note="tamam 😀")
+    assert out["ok"] is True and out["status"] == "completed"
+
+
 def test_valid_when_condition_still_loads_after_the_condition_guard(tmp_path):
     root = str(tmp_path)
     spec = {
