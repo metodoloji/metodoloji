@@ -158,8 +158,9 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    A saved spec that is unreadable, is valid JSON that is not an object, carries an unpaired
    Unicode surrogate in any string, or has malformed structural fields (stages — including an explicit null —
    stage ids that are missing, malformed, duplicate or the reserved sentinel `end` — evidence,
-   next, requires, an edge's `when` condition or `to` target — a missing, blank, non-string or
-   undeclared stage target — or a NUL byte in command `argv`) is unresolvable:
+   next, requires — non-list, or entries that are blank, non-string, self, unknown, target a
+   terminal stage or form a cycle — an edge's `when` condition or `to` target — a missing, blank,
+   non-string or undeclared stage target — or a NUL byte in command `argv`) is unresolvable:
    `load_spec` falls back to the other source or `{}`, so surfaces report a missing spec instead of
    crashing with a traceback. The same holds for an artifact evidence predicate edited to be malformed
    in the saved copy: a non-string or blank `path`, an empty or duplicate `contains` token, more than

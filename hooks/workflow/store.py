@@ -555,6 +555,50 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
             if st_id == "end" or st_id in stage_ids:
                 return None
             stage_ids.add(st_id)
+        stages_by_id = {stage["id"]: stage for stage in stages}
+        # E-602: authored specs refuse malformed `requires` entries (non-string
+        # or blank), self-requirements, unknown stage targets, terminal stage
+        # targets and require cycles. A saved snapshot edited on disk skipped
+        # that rule: `requires: ["ghost"]` or `["b"]` on stage `b` loaded and
+        # then wedged `complete` forever ("requires ['ghost'] first"), and a
+        # cycle left every member waiting for another member. Treat such a
+        # snapshot as unresolvable like every other malformed saved shape.
+        requires_graph: dict[str, list[str]] = {}
+        for stage in stages:
+            st_id = stage["id"]
+            requires = stage.get("requires")
+            if requires is None:
+                requires_graph[st_id] = []
+                continue
+            if not isinstance(requires, list):
+                return None
+            for req in requires:
+                if not isinstance(req, str) or not req:
+                    return None
+                if req == st_id or req not in stage_ids:
+                    return None
+                if stages_by_id[req].get("terminal") is True:
+                    return None
+            requires_graph[st_id] = list(requires)
+        color: dict[str, int] = {}
+        for start_id in stage_ids:
+            if color.get(start_id):
+                continue
+            color[start_id] = 1
+            stack = [(start_id, iter(requires_graph[start_id]))]
+            while stack:
+                node, deps = stack[-1]
+                for req in deps:
+                    mark = color.get(req, 0)
+                    if mark == 1:
+                        return None
+                    if mark == 0:
+                        color[req] = 1
+                        stack.append((req, iter(requires_graph[req])))
+                        break
+                else:
+                    color[node] = 2
+                    stack.pop()
         # E-600: an edge target in an authored spec must name a declared stage
         # or `end`; a saved snapshot edited on disk could still point at an
         # undeclared stage, and `complete` then advanced the run into a stage
@@ -644,9 +688,6 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
                     if (not isinstance(to, str) or not to
                             or (to != "end" and to not in stage_ids)):
                         return None
-            requires = stage.get("requires")
-            if requires is not None and not isinstance(requires, list):
-                return None
     return spec_mod.expand(raw, project_root=project_root, slug=slug)
 
 
