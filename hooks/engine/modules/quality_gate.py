@@ -140,8 +140,10 @@ def quality(json_in: dict, *, guard_module: ModuleType) -> dict:
     if misses:
         from .utils import counted_list  # noqa: PLC0415
         warn = ("SCOPE COVERAGE: " + counted_list(misses, 3, noun="path")
-                + " — outside every approved Code Scope; open an E record with "
-                  "this file in its scope before relying on these edits")
+                + " — outside every approved Code Scope and structural "
+                  "declaration; open an E record with this file in its scope, "
+                  "or declare a Structural Scope if it makes no measurable "
+                  "claim")
         try:
             from .config import blackboard_enabled
             if blackboard_enabled():

@@ -1,0 +1,8 @@
+{"check": "write gate denies heading STRUCT-002 in STRUCT-001.md", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloji/skills/r'", "impl": "product"}
+{"check": "story gate refuses heading STRUCT-002 in STRUCT-001.md", "ok": true, "detail": "reason='STRUCT-001: heading names STRUCT-002 but filename claims STRUCT-001 — one declaration has to carry one id in both places'", "impl": "product"}
+{"check": "write gate denies unedited STRUCT-NNN heading", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloji/skills/r'", "impl": "product"}
+{"check": "story gate refuses unedited STRUCT-NNN heading", "ok": true, "detail": "reason='STRUCT-001: heading names STRUCT-NNN but filename claims STRUCT-001 — one declaration has to carry one id in both places'", "impl": "product"}
+{"check": "write gate accepts matching heading STRUCT-001", "ok": true, "detail": "decision=allow reason='None'", "impl": "product"}
+{"check": "story gate accepts matching heading STRUCT-001", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "slugged filename with matching heading is accepted", "ok": true, "detail": "decision=allow reason='None'", "impl": "product"}
+{"check": "declaration without a heading is still accepted", "ok": true, "detail": "decision=allow reason='None'", "impl": "product"}

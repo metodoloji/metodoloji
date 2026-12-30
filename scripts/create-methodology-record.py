@@ -202,7 +202,7 @@ def extract_story_metadata(content: str) -> dict:
                 continue
             meta["acceptance_criteria"].append({
                 "id": f"AC-{id_match.group(1)}",
-                "experiment": _ac_field(block, r"Experiment:\s*(E-\d+|STRUCT-\d{3}|\u2014|-)"),
+                "experiment": _ac_field(block, r"Experiment:\s*(E-\d+|STRUCT-\d+|\u2014|-)"),
                 "type": _ac_field(block, r"Type:\s*([A-Za-z-]+)"),
                 "measured": _ac_field(block, r"Measured:\s*(true|false)"),
                 "verify": _ac_field(block, r"Verify:\s*(.+)"),
@@ -350,7 +350,7 @@ def create_methodology_record(meta: dict, sira: int, project_root: Path) -> Path
         seen = set()
         for ac in meta["acceptance_criteria"]:
             rid = (ac.get("experiment") or "").strip()
-            if re.fullmatch(r"E-\d+|STRUCT-\d{3}", rid) and rid not in seen:
+            if re.fullmatch(r"E-\d+|STRUCT-\d+", rid) and rid not in seen:
                 seen.add(rid)
                 refs.append({"id": rid, "status": "cited by AC"})
     exp_refs_str = ", ".join(

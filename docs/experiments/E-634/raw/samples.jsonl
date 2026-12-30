@@ -1,0 +1,8 @@
+{"check": "closing helper refuses done story with declared declaration", "ok": true, "detail": "reason=\"STRUCT-001: Status is 'declared' — a closing story needs a ratified declaration (set Status: ratified and fill Reviewed-By: QR-<digits> with an APPROVED QR record)\"", "impl": "product"}
+{"check": "closing helper allows review story with declared declaration", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "closing helper allows backlog story with declared declaration", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "closing helper allows done story with ratified APPROVED declaration", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "closing helper ignores done story with no STRUCT reference", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "closing helper refuses done story with ratified REJECTED QR", "ok": true, "detail": "reason=\"STRUCT-001: Status is 'ratified' but Reviewed-By QR-001 Status 'REJECTED' is not APPROVED — only a QR record whose Status is APPROVED can ratify a declaration\"", "impl": "product"}
+{"check": "story quality gate denies done story with declared declaration", "ok": true, "detail": "res={'decision': 'deny', 'reason': \"COMMIT: Structural reference failed for S-900.md: STRUCT-001: Status is 'declared' — a closing story needs a ratified declaration (set Status: ratif", "impl": "product"}
+{"check": "story quality gate allows review story with declared declaration", "ok": true, "detail": "res={'decision': 'allow'}", "impl": "product"}

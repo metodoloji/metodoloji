@@ -225,7 +225,7 @@ Before `## Execution`, check the chain for signals addressed to you: `python3 {m
     <critical>Resolve every AC reference; never invent an id</critical>
     <action>For each AC, resolve its declared basis:</action>
     - Experiment: E-XXX → run `python3 {metodoloji-root}/skills/research-experiment/scripts/run_experiment.py --verify --record {project-root}/docs/experiments/<id>.md`; only VERIFIED unlocks code. FORGED, REJECTED or a missing record means no code for that AC.
-    - Experiment: STRUCT-XXX → read `{project-root}/docs/development/structural/STRUCT-XXX.md`; require `Status: declared|ratified`, a justification >= 40 characters and a Scope glob covering the files you will touch. A missing/dangling declaration is a stop.
+    - Experiment: STRUCT-XXX → resolve the active top-level `{project-root}/docs/development/structural/STRUCT-XXX.md` (or `STRUCT-XXX-<slug>.md`, heading id equal to filename id); require bullet fields (not YAML), `Status: declared|ratified`, a justification >= 40 characters and a Scope glob covering the files you will touch and never `scripts/bench/**`; if ratified, `Reviewed-By: QR-<digits>` must name an existing QR record whose Status is APPROVED. A missing, archived, malformed or unapproved declaration is a stop.
     - Test: path::name → require the file to exist, sit inside the project, and contain that literal test name. A dangling name is a stop; the test is the specification, not a hypothesis.
     - Experiment: — with [HYPOTHESIS] → no code; leave it as a note.
     <action if="an E-AC is not VERIFIED, a STRUCT declaration is missing/dangling, or every AC is a hypothesis">HALT and report the missing approval/declaration; implement nothing</action>

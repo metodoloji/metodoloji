@@ -25,7 +25,7 @@ probe further):
    Claude Code — do not depend on them, do not echo them to "verify".)
 2. Fixed checkout `~/.claude/plugins/marketplaces/metodoloji/`
 3. Versioned cache `~/.claude/plugins/cache/metodoloji/metodoloji/*`
-   (newest first; e.g. `.../0.6.71/` on Claude Code v2.1.x)
+   (newest first; e.g. `.../0.6.72/` on Claude Code v2.1.x)
 4. OpenHands install directory `~/.openhands/plugins/installed/metodoloji/`
 
 (An old `~/.claude/plugins/cache/yunusgungor/metodoloji/*` path appears in
@@ -98,9 +98,11 @@ status reports an incomplete skeleton.
    - `docs/development/stories/` — story records (S-NNN.md)
    - `docs/development/incidents/` — post-mortem records (PM-NNN.md; written
      within 24–48 hours of a SEV1/SEV2, blameless)
-   - `docs/development/structural/` — Structural Scope declarations (STRUCT-NNN.md):
-     code that carries no empirical claim (scaffold, CI config, layout shell) is
-     DECLARED and justified here instead of being forced through a fake experiment
+   - `docs/development/structural/` — Structural Scope declarations (active top-level
+     STRUCT-NNN.md or STRUCT-NNN-<slug>.md, heading id equal to filename id): code that
+     carries no empirical claim (scaffold, CI config, layout shell) is DECLARED and
+     justified here with bullet fields instead of being forced through a fake experiment;
+     a ratified declaration needs Reviewed-By: QR-<digits> naming an APPROVED QR record
    - `docs/quality/` — Quality Record home (QR-NNN.md; canonical per the bridge
      doc and `check-methodology.sh` CHECK 2/5 — `docs/development/QR-NNN.md`
      stays accepted as the legacy location)

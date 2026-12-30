@@ -1,0 +1,8 @@
+{"check": "draft Status declaration gives no scope", "ok": true, "detail": "scope=''", "impl": "product"}
+{"check": "short Justification declaration gives no scope", "ok": true, "detail": "scope=''", "impl": "product"}
+{"check": "bench-claiming Scope gives no scope", "ok": true, "detail": "scope=''", "impl": "product"}
+{"check": "ratified declaration with a REJECTED QR gives no scope", "ok": true, "detail": "scope=''", "impl": "product"}
+{"check": "YAML frontmatter declaration gives no scope", "ok": true, "detail": "scope=''", "impl": "product"}
+{"check": "valid declared declaration supplies the scope", "ok": true, "detail": "scope='src/**'", "impl": "product"}
+{"check": "valid ratified declaration with APPROVED QR supplies the scope", "ok": true, "detail": "scope='src/**'", "impl": "product"}
+{"check": "valid slugged multi-line declaration resolves both globs", "ok": true, "detail": "scope='src/**, package.json'", "impl": "product"}

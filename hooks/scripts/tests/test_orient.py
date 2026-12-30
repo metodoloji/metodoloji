@@ -640,6 +640,25 @@ def test_record_inventory_counts_slugged_records(tmp_path):
     assert inv["E"]["newest"] == "E-056-gate-heading-guard.md"
 
 
+def test_structural_declarations_appear_in_records_and_text(tmp_path):
+    """A project with only a STRUCT declaration is not "no records".
+
+    The digest used to count only E/IR/SP/S/QR/PR, so an agent orienting on
+    scaffold work never saw the declaration that unlocks its paths.
+    """
+    struct = tmp_path / "docs" / "development" / "structural"
+    struct.mkdir(parents=True)
+    (struct / "STRUCT-001.md").write_text("x", encoding="utf-8")
+    (struct / "_template_STRUCT.md").write_text("x", encoding="utf-8")
+    inv = orient.record_inventory(tmp_path)
+    assert inv["STRUCT"]["count"] == 1
+    assert inv["STRUCT"]["newest"] == "STRUCT-001.md"
+    out = _panel(orient.build(tmp_path))
+    records_line = next(ln for ln in out.splitlines()
+                        if ln.strip().startswith("records"))
+    assert "STRUCT=1 (newest STRUCT-001.md)" in records_line, records_line
+
+
 def test_build_flags_hot_run_with_no_record_file(tmp_path):
     """Reset-session shape: board hot E-001, docs/experiments/ without it.
 

@@ -1,0 +1,7 @@
+{"check": "write gate denies ratified QR-001 when no QR record exists", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloji/skills/r'", "impl": "product"}
+{"check": "story gate refuses ratified QR-001 when no QR record exists", "ok": true, "detail": "reason=\"STRUCT-001: Status is 'ratified' but Reviewed-By QR-001 names no QR record — the review the declaration claims has to resolve\"", "impl": "product"}
+{"check": "write gate allows ratified QR-001 when its QR record exists and warns", "ok": true, "detail": "decision=allow warn=True reason=''", "impl": "product"}
+{"check": "story gate accepts ratified QR-001 when its QR record exists", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "slugged QR-001-review.md resolves and allows the write", "ok": true, "detail": "decision=allow reason=''", "impl": "product"}
+{"check": "two QR files claiming QR-001 are refused as more than one QR record", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloji/skills/r'", "impl": "product"}
+{"check": "declared with empty Reviewed-By still allows without any QR record", "ok": true, "detail": "decision=allow warn=True", "impl": "product"}

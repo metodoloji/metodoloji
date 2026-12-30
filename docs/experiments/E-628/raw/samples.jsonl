@@ -1,0 +1,8 @@
+{"check": "templates are identical and name the slug filename", "ok": true, "detail": "identical=True slug=True", "impl": "product"}
+{"check": "template says top-level active only, archived does not back", "ok": true, "detail": "top-level=True archived=True", "impl": "product"}
+{"check": "template requires heading id equal to filename id", "ok": true, "detail": "heading-rule=True", "impl": "product"}
+{"check": "template says QR-<digits> must name an existing APPROVED QR record", "ok": true, "detail": "qr=True existing=True approved=True", "impl": "product"}
+{"check": "design doc says top-level active only, archived does not back", "ok": true, "detail": "top-level=True archived=True", "impl": "product"}
+{"check": "design doc requires heading id equal to filename id", "ok": true, "detail": "heading-rule=True", "impl": "product"}
+{"check": "design doc says the QR record Status must be APPROVED", "ok": true, "detail": "approved=True", "impl": "product"}
+{"check": "write deny hint repeats the QR and heading rules", "ok": true, "detail": "hint='is4seb/docs/experiments/e-xxx.md --files src/app.ts --reason \"<why>\" --project-root /tmp/struct-guidance-lbis4seb. a decided record refuses amendment — open a new e record instead.'", "impl": "product"}

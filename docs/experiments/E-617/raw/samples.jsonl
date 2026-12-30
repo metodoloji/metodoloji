@@ -1,0 +1,7 @@
+{"check": "write gate denies ratified with empty Reviewed-By naming the field", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloj'", "impl": "product"}
+{"check": "write gate denies ratified with a non-QR Reviewed-By", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloj'", "impl": "product"}
+{"check": "write gate allows ratified with Reviewed-By QR-001 and warns", "ok": true, "detail": "decision=allow warn=True", "impl": "product"}
+{"check": "write gate still allows declared with empty Reviewed-By and warns", "ok": true, "detail": "decision=allow warn=True", "impl": "product"}
+{"check": "story gate refuses ratified with empty Reviewed-By", "ok": true, "detail": "reason=\"STRUCT-001: Status is 'ratified' but Reviewed-By is empty — a ratified declaration must name the QR that agreed: '- **Reviewed-By:** QR-<id>'\"", "impl": "product"}
+{"check": "story gate refuses ratified with a non-QR Reviewed-By", "ok": true, "detail": "reason=\"STRUCT-001: Status is 'ratified' but Reviewed-By 'approved' names no QR id — use '- **Reviewed-By:** QR-<id>'\"", "impl": "product"}
+{"check": "story gate accepts ratified with Reviewed-By QR-001", "ok": true, "detail": "reason=''", "impl": "product"}

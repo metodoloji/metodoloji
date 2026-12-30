@@ -143,6 +143,7 @@ RECORD_DIRS = {
     "S": ("docs/development/stories",),
     "QR": ("docs/quality", "docs/development"),
     "PR": ("docs/development",),
+    "STRUCT": ("docs/development/structural",),
 }
 _MAX_LISTED = 6
 _MAX_ARTIFACT_LINES = 6
@@ -232,7 +233,7 @@ def catalog_digest() -> dict:
 
 
 def record_inventory(project_root: pathlib.Path) -> dict:
-    """Count the E→IR→SP→S→QR→PR records that exist (newest first per type).
+    """Count the E→IR→SP→S→QR→PR and STRUCT records that exist (newest first per type).
 
     Delegates to the engine's state module — the single parser shared with the
     session-start inject and stop's story scan. The fallback here keeps the

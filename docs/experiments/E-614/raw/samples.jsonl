@@ -1,0 +1,5 @@
+{"check": "wrapped justification continuation lines count toward the 40 characters", "ok": true, "detail": "decision=allow warn=True reason=''", "impl": "product"}
+{"check": "a Scope glob on an indented continuation line covers the target", "ok": true, "detail": "decision=allow reason=''", "impl": "product"}
+{"check": "a genuinely short wrapped justification reports the joined character count", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloji/skills/r'", "impl": "product"}
+{"check": "an unindented line ends the field and does not join Justification", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloji/skills/r'", "impl": "product"}
+{"check": "single-line valid declaration still allows with its warning", "ok": true, "detail": "decision=allow warn=True", "impl": "product"}

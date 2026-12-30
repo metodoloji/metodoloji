@@ -97,6 +97,20 @@ def test_record_files_still_ignores_a_note_in_a_nested_dir(tmp_path):
         tmp_path, "E-001", ("docs/experiments",)) == []
 
 
+def test_record_inventory_counts_structural_declarations(tmp_path):
+    """STRUCT-NNN is a record the digest must show, and its template is not."""
+    struct = tmp_path / "docs" / "development" / "structural"
+    struct.mkdir(parents=True)
+    (struct / "STRUCT-001.md").write_text("x", encoding="utf-8")
+    (struct / "STRUCT-002-scaffold.md").write_text("x", encoding="utf-8")
+    (struct / "_template_STRUCT.md").write_text("x", encoding="utf-8")
+    inv = state.record_inventory(tmp_path)
+    assert inv["STRUCT"]["count"] == 2
+    assert inv["STRUCT"]["dirs"] == ["docs/development/structural"]
+    assert not any("template" in name.lower()
+                   for name in [inv["STRUCT"]["newest"]])
+
+
 def test_record_inventory_reads_the_id_space_the_gate_enforces(tmp_path):
     """Legacy/archived/nested homes count, like they do for the write gate.
 

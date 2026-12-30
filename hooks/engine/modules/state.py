@@ -7,7 +7,7 @@ three answers to "where are we" could disagree.
 
 This module is the one place that answers it, READ-ONLY:
 
-- ``record_inventory()``  — E/IR/SP/S/QR/PR record counts + newest id per kind.
+- ``record_inventory()``  — E/IR/SP/S/QR/PR/STRUCT record counts + newest id per kind.
 - ``sprint_summary()``    — the parsed sprint-status.yaml (canonical-first), or
   a precise absence reason. Story/epic keys are separated, so callers can
   report both ``3-4-foo: done`` and ``epic-3: in-progress`` without confusing
@@ -51,9 +51,10 @@ from collections import Counter
 
 # The id space, owned here because every reader asks this module: the duplicate
 # gate, the number allocator, the doctor and the digest all count "records"
-# over these roots. Keys follow the E → IR → SP → S → QR → PR chain.
+# over these roots. Keys follow the E → IR → SP → S → QR → PR chain, plus the
+# Structural Scope declarations (STRUCT-NNN) that grant unmeasured scaffold code.
 RECORD_SCAN_ROOTS = ("docs", "metodoloji-output", "_metodoloji-output", "design-artifacts")
-_RECORD_KINDS = ("E", "IR", "SP", "S", "QR", "PR")
+_RECORD_KINDS = ("E", "IR", "SP", "S", "QR", "PR", "STRUCT")
 
 
 def record_scan_files(project_root: str | pathlib.Path) -> list[pathlib.Path]:
@@ -74,7 +75,7 @@ def record_scan_files(project_root: str | pathlib.Path) -> list[pathlib.Path]:
 
 
 def record_inventory(project_root: str | pathlib.Path) -> dict:
-    """Count the E→IR→SP→S→QR→PR records (newest first per kind).
+    """Count the E→IR→SP→S→QR→PR and STRUCT records (newest first per kind).
 
     Returns {kind: {count, newest, dirs}} for kinds with at least one record,
     counted over the id space the write gate enforces (`RECORD_SCAN_ROOTS`), so

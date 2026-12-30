@@ -1,0 +1,4 @@
+{"check": "skills/quality-record/SKILL.md states how to ratify a STRUCT declaration", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "skills/quality-record/customize.toml states how to ratify a STRUCT declaration", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "skills/code-review/customize.toml states how to ratify a STRUCT declaration", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "docs/design/structural-scope.md states how to ratify a STRUCT declaration", "ok": true, "detail": "all present", "impl": "product"}

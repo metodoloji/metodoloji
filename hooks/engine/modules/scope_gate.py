@@ -234,10 +234,92 @@ _STRUCTURAL_DIR = ("docs", "development", "structural")
 _STRUCTURAL_MIN_JUSTIFICATION = 40
 
 def _struct_field(text: str, name: str) -> str:
+    """One bullet field with its indented continuation lines.
+
+    The template wraps Justification across lines and Scope may carry several
+    globs. Reading only the first line rejected a valid declaration whose
+    first line alone was under 40 characters, dropped globs on later lines,
+    and reported a character count that was not the field's. A blank line or
+    a non-indented line ends the field; the next bullet starts a new one.
+    HTML comments are documentation, not value: the shipped template puts an
+    indented comment under Status and under Scope, and joining it made a
+    declaration copied from that template fail as Status 'declared <!-- ... -->'.
+    """
     from . import guard as _guard
     re = _guard.re
-    m = re.search(rf"^-\s*\*\*{re.escape(name)}:\*\*\s*(.+)$", text, re.M)
-    return m.group(1).strip() if m else ""
+    pattern = rf"^-\s*\*\*{re.escape(name)}:\*\*[ \t]*(.*)$"
+    m = re.search(pattern, text, re.M)
+    if not m:
+        return ""
+    # Capture the whole field block first, then strip HTML comments across the
+    # block. Per-line stripping missed a comment that opened on one line and
+    # closed on a later continuation line: its text was joined into the field
+    # value, so a commented `scripts/bench/**` tripped the bench rule and a
+    # commented filler padded a short justification over the 40-char minimum.
+    raw_lines = [text[m.start():].splitlines()[0]]
+    for raw in text[m.end():].splitlines()[1:]:
+        if not raw.strip():
+            break
+        if not raw[:1].isspace():
+            break
+        raw_lines.append(raw)
+    block = re.sub(r"<!--.*?-->", "", "\n".join(raw_lines), flags=re.S)
+    clean_lines = block.splitlines()
+    if not clean_lines:
+        return ""
+    first_match = re.match(pattern, clean_lines[0])
+    first = first_match.group(1).strip() if first_match else ""
+    parts = [first] if first else []
+    for raw in clean_lines[1:]:
+        line = raw.strip()
+        if not line:
+            continue
+        parts.append(line)
+    return " ".join(p for p in parts if p).strip()
+
+def _scope_instrument_pattern(patterns) -> str:
+    """First Scope glob that matches a measurement bench path, or ''. 
+
+    A structural declaration may never cover scripts/bench/** — a bench needs
+    a real experiment. The write gate skipped the structural check for an
+    instrument target, but a declaration whose Scope claimed a bench path was
+    still accepted as a story basis; the rule belongs to the declaration.
+    """
+    from . import guard as _guard
+    gate_mod = _guard.gate
+    if gate_mod is None:
+        try:
+            _guard._load_gate()
+            gate_mod = _guard.gate
+        except Exception:
+            gate_mod = None
+    if gate_mod is None:
+        return ""
+    _INSTRUMENT_PREFIXES = _guard._INSTRUMENT_PREFIXES
+    # Probe both the bench root and nested bench paths: a glob like
+    # `scripts/bench/foo/**` never matches the root probe, so a declaration
+    # could still claim a measurement bench in a subdirectory. A lexical
+    # prefix check also catches a literal bench filename no probe names.
+    probes = [
+        "scripts/bench/bench_probe.py",
+        "scripts/bench/nested/bench_probe.py",
+        "scripts/bench/foo/bar.py",
+    ]
+    for pat in patterns:
+        raw = str(pat).strip().strip("\"").strip("'")
+        norm = raw.replace("\\", "/")
+        while norm.startswith("./"):
+            norm = norm[2:]
+        low = norm.lower().rstrip("/")
+        if low == "scripts/bench" or low.startswith("scripts/bench/"):
+            return pat
+        for target in probes:
+            try:
+                if gate_mod.scope_matches(pat, target):
+                    return pat
+            except Exception:
+                continue
+    return ""
 
 def find_structural_declaration(target: str, root: str = "") -> tuple[bool, str]:
     """True when a Structural Scope record declares this path.
@@ -266,6 +348,7 @@ def find_structural_declaration(target: str, root: str = "") -> tuple[bool, str]
     _STRUCTURAL_DIR = _guard._STRUCTURAL_DIR
     _STRUCTURAL_MIN_JUSTIFICATION = _guard._STRUCTURAL_MIN_JUSTIFICATION
     _struct_field = _guard._struct_field
+    record_id_of_stem = _guard.state_mod.record_id_of_stem
     norm_path = _guard.norm_path
     pathlib = _guard.pathlib
     re = _guard.re
@@ -283,6 +366,36 @@ def find_structural_declaration(target: str, root: str = "") -> tuple[bool, str]
         target_rel = norm_path(target).lstrip("/")
         if not target_rel:
             return False, "empty target"
+
+        def _covers(patterns):
+            for pat in patterns:
+                try:
+                    if gate_mod.scope_matches(pat, target_rel):
+                        return True
+                except Exception:
+                    continue
+            return False
+
+        def _field_or_frontmatter(text, name):
+            """Read the canonical field; fall back to a bare `name:` line for diagnosis."""
+            value = _struct_field(text, name)
+            if value:
+                return value, True
+            m = re.search(rf"^\s*{re.escape(name.lower())}:\s*(.+)$", text,
+                          re.M | re.I)
+            if m:
+                return m.group(1).strip().strip("'\""), False
+            return "", False
+
+        id_names = {}
+        for rec in sorted(base.glob("*.md")):
+            if rec.name.startswith("_"):
+                continue
+            rid = record_id_of_stem(rec.stem)
+            if rid and rid.startswith("STRUCT-"):
+                id_names.setdefault(rid, []).append(rec.name)
+
+        rejected = []
         for rec in sorted(base.glob("*.md")):
             if rec.name.startswith("_"):
                 continue
@@ -290,20 +403,90 @@ def find_structural_declaration(target: str, root: str = "") -> tuple[bool, str]
                 text = rec.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            status = _struct_field(text, "Status").lower()
-            if status not in ("declared", "ratified"):
-                continue
-            if len(_struct_field(text, "Justification")) < _STRUCTURAL_MIN_JUSTIFICATION:
-                continue
-            scope = _struct_field(text, "Scope").replace("`", "")
+            status_raw, status_canonical = _field_or_frontmatter(text, "Status")
+            status = status_raw.strip().lower()
+            scope_raw, scope_canonical = _field_or_frontmatter(text, "Scope")
+            scope = scope_raw.replace("`", "")
             patterns = [p for p in re.split(r"[,\s]+", scope) if p]
-            for pat in patterns:
-                try:
-                    if gate_mod.scope_matches(pat, target_rel):
-                        return True, (f"structural scope declared in {rec.name} "
-                                      f"(status: {status}, unmeasured)")
-                except Exception:
-                    continue
+            justification, just_canonical = _field_or_frontmatter(text, "Justification")
+            just_placeholder = _guard._struct_template_placeholder(justification)
+            scope_placeholder = _guard._struct_template_placeholder(scope_raw)
+            ratify_reason = ("" if not status_canonical
+                             else _guard._struct_ratification_reason(
+                                 text, status, root))
+            instrument_pattern = _scope_instrument_pattern(patterns)
+            rid = record_id_of_stem(rec.stem)
+            identity_reason = ""
+            if not rid or not rid.startswith("STRUCT-"):
+                identity_reason = ("filename is not a STRUCT-NNN declaration "
+                                   "(expected STRUCT-NNN.md or "
+                                   "STRUCT-NNN-<slug>.md)")
+            elif len(id_names.get(rid, [])) > 1:
+                names = ", ".join(sorted(id_names[rid])[:3])
+                identity_reason = (f"{len(id_names[rid])} declarations claim "
+                                   f"id {rid} ({names})")
+            else:
+                heading_reason = _guard._struct_heading_reason(text, rid)
+                if heading_reason:
+                    identity_reason = heading_reason
+
+            valid = (not identity_reason
+                     and status in ("declared", "ratified")
+                     and status_canonical
+                     and not ratify_reason
+                     and not instrument_pattern
+                     and not just_placeholder
+                     and not scope_placeholder
+                     and len(justification.strip()) >= _STRUCTURAL_MIN_JUSTIFICATION
+                     and just_canonical
+                     and scope_canonical
+                     and bool(patterns))
+            if valid:
+                if _covers(patterns):
+                    return True, (f"structural scope declared in {rec.name} "
+                                  f"(status: {status}, unmeasured)")
+                continue
+            # Not valid: report it only when it claims this path, so an
+            # unrelated malformed file never makes a deny message confusing.
+            if not patterns or not _covers(patterns):
+                continue
+            if identity_reason:
+                reason = identity_reason
+            elif not status_canonical or not scope_canonical or not just_canonical:
+                if re.search(r"^\s*(status|scope|justification)\s*:", text,
+                             re.M | re.I):
+                    reason = ("fields are written as YAML frontmatter; the guard "
+                              "reads only bullet lines "
+                              "('- **Status:** ...', '- **Scope:** ...', "
+                              "'- **Justification:** ...')")
+                else:
+                    reason = ("fields are missing; use '- **Status:** declared', "
+                              "'- **Scope:** <glob>' and '- **Justification:** <text>'")
+            elif status not in ("declared", "ratified"):
+                reason = f"Status '{status or 'missing'}' is not declared or ratified"
+            elif ratify_reason:
+                reason = ratify_reason
+            elif instrument_pattern:
+                reason = (f"Scope glob '{instrument_pattern}' claims a "
+                          f"measurement bench under scripts/bench/** — a bench "
+                          f"needs a real experiment, not a structural declaration")
+            elif just_placeholder:
+                reason = ("Justification still carries the template "
+                          "placeholder — replace it with what makes these "
+                          "paths non-empirical")
+            elif scope_placeholder:
+                reason = ("Scope still carries the template placeholder — "
+                          "replace it with the real globs of this declaration")
+            elif len(justification.strip()) < _STRUCTURAL_MIN_JUSTIFICATION:
+                reason = (f"Justification is {len(justification.strip())} "
+                          f"character(s); at least "
+                          f"{_STRUCTURAL_MIN_JUSTIFICATION} are required")
+            else:
+                reason = "Scope is empty"
+            rejected.append(f"{rec.name}: {reason}")
+        if rejected:
+            return False, ("structural declaration rejected for "
+                           f"{target_rel}: " + "; ".join(rejected[:3]))
     except Exception:
         return False, "structural check failed"
     return False, "no structural declaration covers this path"

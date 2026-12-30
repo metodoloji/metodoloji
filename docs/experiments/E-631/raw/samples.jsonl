@@ -1,0 +1,10 @@
+{"check": "skills/dev-story/SKILL.md states required STRUCT rules", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "skills/dev-story/customize.toml states required STRUCT rules", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "skills/dev-auto/customize.toml states required STRUCT rules", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "skills/quick-dev/customize.toml states required STRUCT rules", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "skills/create-story/customize.toml states required STRUCT rules", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "skills/quality-record/SKILL.md states required STRUCT rules", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "skills/quality-record/customize.toml states required STRUCT rules", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "skills/code-review/customize.toml states required STRUCT rules", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "skills/research-experiment/SKILL.md states required STRUCT rules", "ok": true, "detail": "all present", "impl": "product"}
+{"check": "commands/init.md states required STRUCT rules", "ok": true, "detail": "all present", "impl": "product"}

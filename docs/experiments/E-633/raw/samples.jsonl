@@ -1,0 +1,8 @@
+{"check": "_struct_field strips multi-line Scope comment", "ok": true, "detail": "value='src/**'", "impl": "product"}
+{"check": "write gate allows declaration with commented bench text", "ok": true, "detail": "out=[True, 'structural scope declared in STRUCT-001.md (status: declared, unmeasured)']", "impl": "product"}
+{"check": "story gate accepts declaration with commented bench text", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "multi-line comment between continued Scope globs leaves both globs", "ok": true, "detail": "value='src/**, package.json'", "impl": "product"}
+{"check": "write gate refuses short justification padded by multi-line comment", "ok": true, "detail": "out=[False, 'structural declaration rejected for src/app.ts: STRUCT-001.md: Justification is 11 character(s); at least 40 are required']", "impl": "product"}
+{"check": "story gate refuses padded short justification", "ok": true, "detail": "reason=\"STRUCT-001: Justification is 11 character(s); a non-empirical claim needs at least 40 to be reviewable (bullet line '- **Justification:** ...')\"", "impl": "product"}
+{"check": "single-line HTML comment is still stripped from Scope", "ok": true, "detail": "value='src/**'", "impl": "product"}
+{"check": "plain valid declaration still allows the write", "ok": true, "detail": "out=[True, 'structural scope declared in STRUCT-001.md (status: declared, unmeasured)']", "impl": "product"}

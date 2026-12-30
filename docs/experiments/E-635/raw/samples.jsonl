@@ -1,0 +1,8 @@
+{"check": "table AC parser keeps Experiment: STRUCT-1", "ok": true, "detail": "experiment='STRUCT-1'", "impl": "product"}
+{"check": "table story citing STRUCT-1 is not an orphan", "ok": true, "detail": "orphan=''", "impl": "product"}
+{"check": "story gate resolves STRUCT-1 without a dangling reason", "ok": true, "detail": "dangling=''", "impl": "product"}
+{"check": "JEV parses story and resolves scope from STRUCT-1.md", "ok": true, "detail": "jev={'error': None, 'scope': 'src/**'}", "impl": "product"}
+{"check": "bracket dialect Experiment: STRUCT-1 is parsed", "ok": true, "detail": "experiment='STRUCT-1'", "impl": "product"}
+{"check": "table Experiment Refs row naming STRUCT-1 links the story", "ok": true, "detail": "linked=True", "impl": "product"}
+{"check": "write helper accepts STRUCT-1.md declaration", "ok": true, "detail": "helper=[True, 'structural scope declared in STRUCT-1.md (status: declared, unmeasured)']", "impl": "product"}
+{"check": "STRUCT-0001 reference resolves STRUCT-1.md by canonical id", "ok": true, "detail": "dangling=''", "impl": "product"}

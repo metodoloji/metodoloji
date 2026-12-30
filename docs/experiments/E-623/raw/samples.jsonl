@@ -1,0 +1,7 @@
+{"check": "template-filled declaration with comments allows the write", "ok": true, "detail": "decision=allow warn=True", "impl": "product"}
+{"check": "template-filled declaration backs the story", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "_struct_field on filled template returns Status declared", "ok": true, "detail": "status='declared'", "impl": "product"}
+{"check": "_struct_field on filled template returns Scope src/**", "ok": true, "detail": "scope='src/**'", "impl": "product"}
+{"check": "inline HTML comment on Status allows the write", "ok": true, "detail": "decision=allow", "impl": "product"}
+{"check": "multi-line Scope continuation still joins its globs", "ok": true, "detail": "scope='src/**, package.json'", "impl": "product"}
+{"check": "YAML-frontmatter declaration is still refused", "ok": true, "detail": "decision=deny", "impl": "product"}

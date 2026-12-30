@@ -1,0 +1,7 @@
+{"check": "story gate resolves exact STRUCT-001.md declaration", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "story gate resolves slugged STRUCT-001-scaffold.md declaration", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "slugged declaration with invalid Status is refused naming the status", "ok": true, "detail": "reason=\"STRUCT-001: Status 'maybe' — a structural declaration must say declared or ratified, or it declares nothing (use bullet lines: '- **Status:*\"", "impl": "product"}
+{"check": "slugged declaration with short Justification is refused naming the length", "ok": true, "detail": "reason=\"STRUCT-001: Justification is 8 character(s); a non-empirical claim needs at least 40 to be reviewable (bullet line '- **Justification:** ...\"", "impl": "product"}
+{"check": "two files claiming one STRUCT id are refused as ambiguous naming both", "ok": true, "detail": "reason='STRUCT-001: 2 declarations claim this id (STRUCT-001-copy.md, STRUCT-001.md) — one id has to name one declaration before it can back a story'", "impl": "product"}
+{"check": "missing declaration is refused with no declaration exists", "ok": true, "detail": "reason='STRUCT-001 is cited but no declaration exists for it under docs/development/structural (expected STRUCT-NNN.md or STRUCT-NNN-<slug>.md) — a '", "impl": "product"}
+{"check": "write gate honors the slugged declaration", "ok": true, "detail": "out=\"[True, 'structural scope declared in STRUCT-001-scaffold.md (status: declared, unmeasured)']\"", "impl": "product"}

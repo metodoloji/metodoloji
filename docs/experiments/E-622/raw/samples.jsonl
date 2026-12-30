@@ -1,0 +1,7 @@
+{"check": "edited src/app.ts with no declaration is a miss", "ok": true, "detail": "out=\"[['src/app.ts'], True]\"", "impl": "product"}
+{"check": "valid declared STRUCT-001 Scope src/** clears the miss", "ok": true, "detail": "out='[[], True]'", "impl": "product"}
+{"check": "slugged STRUCT-001-scaffold.md declaration clears the miss", "ok": true, "detail": "out='[[], True]'", "impl": "product"}
+{"check": "draft Status declaration does not clear the miss", "ok": true, "detail": "out=\"[['src/app.ts'], True]\"", "impl": "product"}
+{"check": "Scope other/** declaration does not clear the src miss", "ok": true, "detail": "out=\"[['src/app.ts'], True]\"", "impl": "product"}
+{"check": "bench-claiming declaration does not clear a scripts/bench/** miss", "ok": true, "detail": "out=\"[['scripts/bench/bench_x.py'], True]\"", "impl": "product"}
+{"check": "commit warning for an uncovered file names the Structural Scope remedy", "ok": true, "detail": "warn='SCOPE COVERAGE: src/app.ts — outside every approved Code Scope and structural declaration; open an E record with this file in its scope, or declare a Structural Scope if it makes n'", "impl": "product"}

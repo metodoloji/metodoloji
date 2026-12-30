@@ -1,13 +1,18 @@
 # Structural Scope: STRUCT-NNN — <what this covers>
 
-Copy to `docs/development/structural/STRUCT-NNN.md`. This record is **not** an approval.
-It says one thing, publicly: these paths make no claim that could be measured, here is why,
-and a QR must ratify the statement before the story closes.
+Copy to `docs/development/structural/STRUCT-NNN.md` (or `STRUCT-NNN-<slug>.md`) as a
+top-level file in that active directory. Keep the heading id equal to the filename id.
+An archived copy in a subdirectory does not back a story or a write. This record is **not**
+an approval. It says one thing, publicly: these paths make no claim that could be measured,
+here is why, and a QR must ratify the statement before the story closes.
 
 Use it for: package manifests, build and CI configuration, an app root that renders nothing
 yet, layout shells, wiring modules, type declarations. Do **not** use it for anything whose
 behaviour a user could observe or a bench could measure — that is an experiment, and an
 experiment is the only thing that produces an APPROVED token.
+
+Write the fields as bullet lines, not YAML frontmatter: the guard reads only bullet lines.
+HTML comments are ignored; a field can continue on indented lines.
 
 - **Status:** declared | ratified
   <!-- 'declared' = someone asserts it; 'ratified' = a QR looked and agreed. -->
@@ -16,7 +21,8 @@ experiment is the only thing that produces an APPROVED token.
 - **Scope:** <globs, comma or space separated, e.g. src/**, package.json, tsconfig.json>
   <!-- Never scripts/bench/** — a measurement bench needs a real experiment. -->
 - **Declared:** <DD.MM.YYYY>
-- **Reviewed-By:** <QR id — filled when a QR ratifies this declaration; empty while declared>
+- **Reviewed-By:** <QR-<digits> naming an existing QR record whose Status is APPROVED;
+  required when ratified, empty while declared>
 
 ## What a reviewer must check
 

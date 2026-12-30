@@ -1,0 +1,7 @@
+{"check": "write helper ignores an archived-only declaration", "ok": true, "detail": "out=\"[False, 'no structural declaration covers this path']\"", "impl": "product"}
+{"check": "story gate refuses an archived-only declaration naming the active directory", "ok": true, "detail": "reason='STRUCT-001: declaration is not in the active directory docs/development/structural (docs/development/structural/archive/STRUCT-001.md) — a nested or archived declaration '", "impl": "product"}
+{"check": "active declaration plus archived duplicate backs the story", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "two active declarations for one id are refused as ambiguous", "ok": true, "detail": "reason='STRUCT-001: 2 declarations claim this id (STRUCT-001-copy.md, STRUCT-001.md) — one id has to name one declaration before it can back a story'", "impl": "product"}
+{"check": "active top-level declaration still backs the story", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "JEV story scope ignores an archived-only declaration", "ok": true, "detail": "scope=''", "impl": "product"}
+{"check": "JEV story scope reads the active declaration beside an archived duplicate", "ok": true, "detail": "scope='src/**'", "impl": "product"}

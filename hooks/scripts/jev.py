@@ -503,7 +503,7 @@ _CODE_SCOPE_RE = re.compile(
     r"^\s*(?:[-*]\s*)?(?:\|\s*)?(?:\*\*)?Code Scope(?:\*\*)?\s*[:|]\s*(.+?)\s*\|?\s*$",
     re.M | re.IGNORECASE)
 _DOD_ID_RE = re.compile(r"\b(DoD-\d+)\b")
-_EXPERIMENT_ID_RE = re.compile(r"\b(E-\d+|STRUCT-\d{3})\b")
+_EXPERIMENT_ID_RE = re.compile(r"\b(E-\d+|STRUCT-\d+)\b")
 
 
 def _engine():
@@ -524,6 +524,40 @@ def _one_field(text: str, label: str) -> str:
     return match.group(1).strip().lstrip("*").strip() if match else ""
 
 
+def _struct_scope_from_declaration(ref: str, root: pathlib.Path) -> str:
+    """Scope of a STRUCT declaration by record id, with continuation lines.
+
+    The gates resolve a STRUCT through the shared record id grammar
+    (`STRUCT-051.md` or `STRUCT-051-scaffold.md`) and read the whole bullet
+    field. Reading one literal filename and one line here made a declaration
+    the write gate accepted look like no scope to the story advisory. Zero or
+    more than one match answers nothing, never the first sorted hit.
+    """
+    _engine()
+    try:
+        from modules import scope_gate  # noqa: PLC0415
+        from modules import state as engine_state  # noqa: PLC0415
+        matches = engine_state.record_files(
+            root, ref, ("docs/development/structural",))
+    except Exception:
+        return ""
+    base = root / "docs" / "development" / "structural"
+    active = [p for p in matches if p.parent == base]
+    if len(active) != 1:
+        return ""
+    try:
+        from modules import guard as engine_guard  # noqa: PLC0415
+        if engine_guard._structural_declaration_reason(ref, str(root)):
+            return ""
+    except Exception:
+        return ""
+    try:
+        text = active[0].read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return scope_gate._struct_field(text, "Scope").strip().strip("`").strip()
+
+
 def _story_scope(text: str, acs: list[dict], root: pathlib.Path) -> str:
     scope = _one_field(text, "Code Scope")
     if scope:
@@ -531,12 +565,7 @@ def _story_scope(text: str, acs: list[dict], root: pathlib.Path) -> str:
     for ac in acs:
         for ref in _EXPERIMENT_ID_RE.findall(ac.get("experiment", "")):
             if ref.startswith("STRUCT-"):
-                path = root / "docs" / "development" / "structural" / f"{ref}.md"
-                try:
-                    scope = _one_field(path.read_text(encoding="utf-8"), "Scope")
-                except OSError:
-                    continue
-                scope = scope.strip().strip("`").strip()
+                scope = _struct_scope_from_declaration(ref, root)
                 if scope:
                     return scope
                 continue

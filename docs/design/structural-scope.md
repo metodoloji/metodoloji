@@ -27,7 +27,9 @@ loosen the experiment gate — it is to give honest work an honest door.
 ## The design
 
 A **structural declaration** is a public, justified statement that a set of paths makes no
-measurable claim. It lives in `docs/development/structural/STRUCT-NNN.md`:
+measurable claim. It lives in the active top-level directory `docs/development/structural/`
+as `STRUCT-NNN.md` or `STRUCT-NNN-<slug>.md` (an archived copy in a subdirectory does not
+back a story or a write), and its heading id must equal its filename id:
 
 ```markdown
 # Structural Scope: STRUCT-001 — Application skeleton
@@ -38,7 +40,7 @@ measurable claim. It lives in `docs/development/structural/STRUCT-NNN.md`:
   measurable claims of this slice live in E-004.
 - **Scope:** src/**, package.json, tsconfig.json, .github/workflows/**
 - **Declared:** 21.10.2026
-- **Reviewed-By:** <QR id, filled when a QR ratifies the declaration>
+- **Reviewed-By:** <QR-<digits>, filled when a QR ratifies the declaration>
 ```
 
 Guard rules, deliberately narrow:
@@ -46,6 +48,21 @@ Guard rules, deliberately narrow:
 - **Never covers `scripts/bench/**`** — a bench still needs a real experiment; a structural
   declaration must not become a way around the instrument rule.
 - **`Status` must be `declared` or `ratified`**; anything else is ignored.
+- **`ratified` must name a QR id in `Reviewed-By`** (`QR-<digits>`) that resolves to one
+  existing QR record whose `Status` is `APPROVED`; a rejected, pending or missing review
+  cannot ratify a declaration. To ratify: set `Status: ratified` and fill `Reviewed-By`.
+  `declared` needs no QR yet; the write gate works with `declared`, but a story at
+  status `done` requires every cited declaration to be ratified.
+- **Fields are bullet lines**, not YAML frontmatter: `- **Status:** ...`,
+  `- **Justification:** ...`, `- **Scope:** ...`. HTML comments are ignored and indented
+  continuation lines belong to the field. A declaration that claims the
+  path but is not in this form is reported in the deny reason with the failed
+  field, so the writer can fix it instead of guessing.
+- **One id names one active declaration.** Two active files with the same id are refused
+  as ambiguous, and a heading that names another id (or the template placeholder
+  `STRUCT-NNN`) is refused.
+- **A denied non-measurable write offers the structural remedy** with the template
+  path and the exact field shape; a measurement bench never gets that hint.
 - **A scope glob and a justification of ≥ 40 characters are both mandatory** — an
   unexplained exemption is the abuse case.
 - **An approved record wins.** The check is only reached when no approval covered the path,

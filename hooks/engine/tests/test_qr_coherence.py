@@ -179,6 +179,23 @@ def test_table_row_status_is_read_too(tmp_path):
     assert _qr_status("| QR Status | pass |\n") == ""
 
 
+def test_top_table_row_status_wins_over_later_mechanical_bullets():
+    """A bridge verdict row at the top is not overridden by a check bullet."""
+    from modules.story_quality import _qr_is_approved, _qr_status
+    text = ("# Quality Review: QR-001\n\n| Status | APPROVED |\n\n"
+            "## Mechanical Checks\n- **Status:** ✓ PASS\n")
+    assert _qr_status(text) == "APPROVED"
+    assert _qr_is_approved(text)
+
+
+def test_top_bullet_status_wins_over_later_table_row():
+    from modules.story_quality import _qr_is_approved, _qr_status
+    text = ("# Quality Review: QR-001\n\n- **Status:** in-review\n\n"
+            "| Status | APPROVED |\n")
+    assert _qr_status(text) == "in-review"
+    assert not _qr_is_approved(text)
+
+
 def test_stale_pointer_does_not_hide_the_drift(tmp_path, monkeypatch):
     """The operative QR governs, not the story's stale `QR Record Path`.
 

@@ -1,0 +1,9 @@
+{"check": "write gate denies a REJECTED QR record", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloj'", "impl": "product"}
+{"check": "write gate denies an in-review QR record", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloj'", "impl": "product"}
+{"check": "write gate denies a QR record with no Status", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloj'", "impl": "product"}
+{"check": "write gate allows an APPROVED QR record and warns", "ok": true, "detail": "decision=allow warn=True", "impl": "product"}
+{"check": "story gate denies a REJECTED QR record", "ok": true, "detail": "reason=\"STRUCT-001: Status is 'ratified' but Reviewed-By QR-001 Status 'REJECTED' is not APPROVED — only a QR record whose Status is APPROVED can ratify a declaration\"", "impl": "product"}
+{"check": "story gate allows an APPROVED QR record", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "lowercase approved Status is approval", "ok": true, "detail": "decision=allow reason='None'", "impl": "product"}
+{"check": "table-row Status APPROVED is approval", "ok": true, "detail": "decision=allow reason='None'", "impl": "product"}
+{"check": "one rejected id among two QR ids is named and refused", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloji/skills/r'", "impl": "product"}

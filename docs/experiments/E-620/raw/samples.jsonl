@@ -1,0 +1,8 @@
+{"check": "exact STRUCT-051.md supplies the Code Scope", "ok": true, "detail": "scope='src/**' error=''", "impl": "product"}
+{"check": "slugged STRUCT-051-scaffold.md supplies the Code Scope", "ok": true, "detail": "scope='src/**' error=''", "impl": "product"}
+{"check": "multi-line Scope keeps its continuation line", "ok": true, "detail": "scope='src/**, package.json' error=''", "impl": "product"}
+{"check": "slugged multi-line Scope resolves both globs", "ok": true, "detail": "scope='src/**, package.json' error=''", "impl": "product"}
+{"check": "backticked Scope value is stripped", "ok": true, "detail": "scope='src/**' error=''", "impl": "product"}
+{"check": "two declarations claiming one id resolve to no scope", "ok": true, "detail": "scope='' error=''", "impl": "product"}
+{"check": "missing declaration resolves to no scope", "ok": true, "detail": "scope='' error=''", "impl": "product"}
+{"check": "explicit story Code Scope wins over the declaration", "ok": true, "detail": "scope='web/**' error=''", "impl": "product"}

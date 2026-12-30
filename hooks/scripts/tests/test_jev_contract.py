@@ -193,3 +193,69 @@ def test_story_scope_uses_struct_declaration(tmp_path):
     questions, skipped = cli.story_questions(story)
     assert "task_outside_scope" in questions
     assert skipped == {}
+
+
+def test_story_scope_resolves_slugged_struct_and_continuation(tmp_path):
+    struct_dir = tmp_path / "docs" / "development" / "structural"
+    struct_dir.mkdir(parents=True)
+    declaration = DECLARATION.replace("- **Scope:** src/**",
+                                      "- **Scope:** src/**,\n  package.json")
+    (struct_dir / "STRUCT-051-scaffold.md").write_text(declaration,
+                                                       encoding="utf-8")
+    story, error = cli.story_from_text(STORY, pathlib.Path("S-901.md"), tmp_path)
+    assert error is None
+    assert story["code_scope"] == "src/**, package.json"
+
+
+def test_story_scope_refuses_ambiguous_struct_id(tmp_path):
+    struct_dir = tmp_path / "docs" / "development" / "structural"
+    struct_dir.mkdir(parents=True)
+    (struct_dir / "STRUCT-051.md").write_text(DECLARATION, encoding="utf-8")
+    (struct_dir / "STRUCT-051-copy.md").write_text(DECLARATION,
+                                                    encoding="utf-8")
+    story, error = cli.story_from_text(STORY, pathlib.Path("S-901.md"), tmp_path)
+    assert error is None
+    assert story["code_scope"] == ""
+
+
+def test_story_scope_ignores_archived_struct_declaration(tmp_path):
+    archive = tmp_path / "docs" / "development" / "structural" / "archive"
+    archive.mkdir(parents=True)
+    (archive / "STRUCT-051.md").write_text(DECLARATION, encoding="utf-8")
+    story, error = cli.story_from_text(STORY, pathlib.Path("S-901.md"), tmp_path)
+    assert error is None
+    assert story["code_scope"] == ""
+
+
+def test_story_scope_resolves_unpadded_struct_id(tmp_path):
+    struct_dir = tmp_path / "docs" / "development" / "structural"
+    struct_dir.mkdir(parents=True)
+    (struct_dir / "STRUCT-51.md").write_text(DECLARATION, encoding="utf-8")
+    story, error = cli.story_from_text(
+        STORY.replace("STRUCT-051", "STRUCT-51"),
+        pathlib.Path("S-901.md"), tmp_path)
+    assert error is None
+    assert story["code_scope"] == "src/**"
+
+
+def test_story_scope_ignores_invalid_struct_declaration(tmp_path):
+    struct_dir = tmp_path / "docs" / "development" / "structural"
+    struct_dir.mkdir(parents=True)
+    (struct_dir / "STRUCT-051.md").write_text(
+        DECLARATION.replace("**Status:** declared", "**Status:** draft"),
+        encoding="utf-8")
+    story, error = cli.story_from_text(STORY, pathlib.Path("S-901.md"), tmp_path)
+    assert error is None
+    assert story["code_scope"] == ""
+
+
+def test_story_scope_uses_active_struct_beside_archived_duplicate(tmp_path):
+    struct_dir = tmp_path / "docs" / "development" / "structural"
+    struct_dir.mkdir(parents=True)
+    (struct_dir / "STRUCT-051.md").write_text(DECLARATION, encoding="utf-8")
+    archive = struct_dir / "archive"
+    archive.mkdir()
+    (archive / "STRUCT-051.md").write_text("x", encoding="utf-8")
+    story, error = cli.story_from_text(STORY, pathlib.Path("S-901.md"), tmp_path)
+    assert error is None
+    assert story["code_scope"] == "src/**"

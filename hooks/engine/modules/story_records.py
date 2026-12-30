@@ -137,10 +137,10 @@ def _table_experiment_linked(content: str) -> bool:
     the metadata check uses, so linkage and fields can never disagree
     about what the table says)."""
     refs_match = _TABLE_REFS_ROW_RE.search(content)
-    if refs_match and re.search(r"E-\d+|STRUCT-\d{3}", refs_match.group(1)):
+    if refs_match and re.search(r"E-\d+|STRUCT-\d+", refs_match.group(1)):
         return True
     for ac in _parse_ac_metadata(content):
-        if re.fullmatch(r"E-\d+|STRUCT-\d{3}", ac.get("experiment", "")):
+        if re.fullmatch(r"E-\d+|STRUCT-\d+", ac.get("experiment", "")):
             return True
     return False
 
@@ -173,7 +173,7 @@ def _section_body(content: str, title: str) -> str:
 _HYPOTHESIS_RE = re.compile(r"\[HYPOTHESIS\]")
 
 
-_EXPERIMENT_FIELD_RE = re.compile(r"Experiment:\s*(E-\d+|STRUCT-\d{3}|—|-)")
+_EXPERIMENT_FIELD_RE = re.compile(r"Experiment:\s*(E-\d+|STRUCT-\d+|—|-)")
 
 
 _TEST_FIELD_RE = re.compile(r"^\s*-?\s*Test:\s*([^\n]+)", re.M)
@@ -257,7 +257,7 @@ def _parse_table_ac_row(cells: list[str], col: dict[str, int], line: str) -> dic
         return _strip_inline_code(cells[idx]) if 0 <= idx < len(cells) else ""
 
     experiment_raw = cell("experiment")
-    experiment_m = re.search(r"E-\d+|STRUCT-\d{3}", experiment_raw)
+    experiment_m = re.search(r"E-\d+|STRUCT-\d+", experiment_raw)
     experiment = experiment_m.group(0) if experiment_m else (
         experiment_raw if experiment_raw in ("—", "-") else "")
     type_raw = cell("type").lower()

@@ -1,0 +1,8 @@
+{"check": "write allows table-row APPROVED with mechanical Status bullets", "ok": true, "detail": "decision=allow reason='None'", "impl": "product"}
+{"check": "story allows table-row APPROVED with mechanical Status bullets", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "write still allows top bullet APPROVED with mechanical bullets", "ok": true, "detail": "decision=allow reason='None'", "impl": "product"}
+{"check": "write denies table-row REJECTED with mechanical PASS bullets", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloji/skills/r'", "impl": "product"}
+{"check": "story denies table-row REJECTED with mechanical PASS bullets", "ok": true, "detail": "reason=\"STRUCT-001: Status is 'ratified' but Reviewed-By QR-001 Status 'REJECTED' is not APPROVED — only a QR record whose Status is APPROVED can ratify a declaration\"", "impl": "product"}
+{"check": "write allows lowercase table-row approved", "ok": true, "detail": "decision=allow reason='None'", "impl": "product"}
+{"check": "_qr_status reads the top table row over mechanical bullets", "ok": true, "detail": "status='APPROVED'", "impl": "product"}
+{"check": "top bullet in-review wins over a later APPROVED table row", "ok": true, "detail": "decision=deny reason='No approved experiment record for src/app.ts: docs/experiments/ not found. Create a hypothesis, measure, and get approval with python3 /root/workspace/metodoloji/skills/r'", "impl": "product"}

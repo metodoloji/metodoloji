@@ -164,7 +164,121 @@ def verify_record(rec: str) -> tuple[int, str]:
 # a/b-S-001.md/notes.md must NOT count as story files (substring match would
 # drag ordinary files into the story metadata chain).
 
-def _structural_declaration_reason(ref: str, root: str) -> str:
+_STRUCT_QR_ID_RE = re.compile(r"\bQR-\d+\b")
+_STRUCT_HEADING_RE = re.compile(
+    r"^#{1,3}\s+Structural\s+Scope\s*:\s*([A-Za-z0-9][A-Za-z0-9-]*)",
+    re.M | re.I)
+
+
+def _struct_template_placeholder(value: str) -> bool:
+    """True when a field still carries an unfilled `<...>` template placeholder.
+
+    The shipped Justification placeholder is longer than 40 characters and the
+    Scope placeholder contains `src/**` and `package.json` examples, so a
+    declaration whose author replaced Status and heading but left those fields
+    untouched used to pass and grant an unintended glob. An angle-bracket-wrapped
+    field is the template's placeholder shape, never a real justification or
+    glob.
+    """
+    v = value.strip().strip("`").strip()
+    return len(v) >= 2 and v.startswith("<") and v.endswith(">")
+
+
+def _struct_heading_reason(text: str, rid: str) -> str:
+    """Why a declaration's heading id disagrees with its filename id, or ''.
+
+    The filename id is what the write gate, story gate and inventory resolve.
+    A heading naming a different id (or the unedited template placeholder
+    `STRUCT-NNN`) makes one document claim two identities: the writer and a
+    reader can point at different declarations. A missing heading stays
+    allowed for older minimal declarations; only a heading that names an id
+    is checked.
+    """
+    m = _STRUCT_HEADING_RE.search(text)
+    if not m:
+        return ""
+    named = m.group(1).rstrip(".,;:")
+
+    def _display(value: str) -> str:
+        num = re.fullmatch(r"(?i)STRUCT-(\d+)", value)
+        return f"STRUCT-{int(num.group(1)):03d}" if num else value.upper()
+
+    if _display(named) == _display(rid):
+        return ""
+    return (f"heading names {named} but filename claims {_display(rid)} — one "
+            f"declaration has to carry one id in both places")
+
+
+def _struct_ratification_reason(text: str, status: str, root: str = "") -> str:
+    """Why a 'ratified' declaration is not a ratification, or '' when it is.
+
+    The template says 'ratified' means a QR looked and agreed, and Reviewed-By
+    holds that QR id. Accepted without it, a declaration could call itself
+    ratified and the exemption would claim a review that never happened.
+    When a project root is given, every named QR id must resolve to a QR
+    record: a dangling reference is a review that cannot be read. 'declared'
+    is the honest working state and needs no QR yet.
+    """
+    if status != "ratified":
+        return ""
+    reviewed_by = _struct_field(text, "Reviewed-By").strip()
+    if not reviewed_by:
+        return ("Status is 'ratified' but Reviewed-By is empty — a ratified "
+                "declaration must name the QR that agreed: "
+                "'- **Reviewed-By:** QR-<id>'")
+    qr_ids = list(dict.fromkeys(_STRUCT_QR_ID_RE.findall(reviewed_by)))
+    if not qr_ids:
+        return (f"Status is 'ratified' but Reviewed-By '{reviewed_by[:40]}' "
+                f"names no QR id — use '- **Reviewed-By:** QR-<id>'")
+    if root:
+        from . import story_quality as _sq  # noqa: PLC0415
+        missing = []
+        ambiguous = []
+        unreadable = []
+        not_approved = []
+        for qr_id in qr_ids:
+            matches = state_mod.record_files(
+                root, qr_id, state_mod.RECORD_SCAN_ROOTS)
+            if not matches:
+                missing.append(qr_id)
+            elif len(matches) > 1:
+                ambiguous.append(qr_id)
+            else:
+                try:
+                    qr_text = matches[0].read_text(
+                        encoding="utf-8", errors="replace")
+                except OSError as exc:
+                    unreadable.append(
+                        f"{qr_id} ({exc.__class__.__name__})")
+                    continue
+                # Existing is not the same as agreed: a rejected, pending or
+                # unverdict QR record cannot ratify a declaration that claims
+                # a review. Reuse the verdict vocabulary and normalization of
+                # the quality gate so lowercase `approved` resolves here too.
+                if not _sq._qr_is_approved(qr_text):
+                    status_value = _sq._qr_status(qr_text) or "missing"
+                    not_approved.append(f"{qr_id} Status '{status_value}'")
+        if missing:
+            return (f"Status is 'ratified' but Reviewed-By "
+                    f"{', '.join(missing)} names no QR record — the review "
+                    f"the declaration claims has to resolve")
+        if ambiguous:
+            return (f"Status is 'ratified' but Reviewed-By "
+                    f"{', '.join(ambiguous)} names more than one QR record — "
+                    f"one id has to name one review")
+        if unreadable:
+            return (f"Status is 'ratified' but Reviewed-By "
+                    f"{', '.join(unreadable)} could not be read — the review "
+                    f"the declaration claims cannot be checked")
+        if not_approved:
+            return (f"Status is 'ratified' but Reviewed-By "
+                    f"{', '.join(not_approved)} is not APPROVED — only a QR "
+                    f"record whose Status is APPROVED can ratify a declaration")
+    return ""
+
+
+def _structural_declaration_reason(ref: str, root: str,
+                                    require_ratified: bool = False) -> str:
     """Why a cited STRUCT-NNN cannot stand as a story's declared basis.
 
     Existence alone is the weak version of this rule: a declaration whose
@@ -175,28 +289,115 @@ def _structural_declaration_reason(ref: str, root: str) -> str:
     exemption the guard would never have granted a write.
     """
     root_path = pathlib.Path(root)
-    path = root_path.joinpath(*_STRUCTURAL_DIR) / f"{ref}.md"
-    rel = "/".join(_STRUCTURAL_DIR + (f"{ref}.md",))
-    if not path.is_file():
-        return (f"{ref} is cited but no declaration exists at "
-                f"{rel} — a structural "
-                f"reference has to resolve, exactly like an E record")
+    rel_dir = "/".join(_STRUCTURAL_DIR)
+    # Resolve by the record id grammar, not one guessed filename: the write
+    # gate honors a slugged declaration (`STRUCT-001-scaffold.md`) and the
+    # inventory counts it, so the story gate must find it too. Zero matches is
+    # missing; more than one is an ambiguous id, never the first sorted hit.
+    matches = state_mod.record_files(root, ref, (rel_dir,))
+    base = root_path.joinpath(*_STRUCTURAL_DIR)
+    # The write gate reads the active directory only (top-level `*.md`). A
+    # declaration filed in a subdirectory (an archive, a draft folder) must
+    # not back a story: the story would close on an exemption the write gate
+    # never grants. Active matches win over archived duplicates, like the
+    # write gate; zero active matches is a refusal even when archived ones exist.
+    active = [p for p in matches if p.parent == base]
+    if not active:
+        if matches:
+            shown = ", ".join(
+                (p.relative_to(root_path).as_posix()
+                 if p.is_relative_to(root_path) else p.name)
+                for p in sorted(matches)[:3])
+            return (f"{ref}: declaration is not in the active directory "
+                    f"{rel_dir} ({shown}) — a nested or archived declaration "
+                    f"cannot back a story")
+        return (f"{ref} is cited but no declaration exists for it under "
+                f"{rel_dir} (expected STRUCT-NNN.md or STRUCT-NNN-<slug>.md) "
+                f"— a structural reference has to resolve, exactly like an "
+                f"E record")
+    if len(active) > 1:
+        shown = ", ".join(p.name for p in sorted(active)[:3])
+        return (f"{ref}: {len(active)} declarations claim this id "
+                f"({shown}) — one id has to name one declaration before it "
+                f"can back a story")
+    path = active[0]
+    try:
+        rel = path.relative_to(root_path).as_posix()
+    except ValueError:
+        rel = path.name
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
         return (f"{ref}: declaration is unreadable "
                 f"({exc.__class__.__name__}) at {rel}")
+    heading_reason = _struct_heading_reason(text, ref)
+    if heading_reason:
+        return f"{ref}: {heading_reason}"
     status = _struct_field(text, "Status").strip().lower()
     if status not in ("declared", "ratified"):
         return (f"{ref}: Status '{status or 'missing'}' — a structural "
-                f"declaration must say declared or ratified, or it declares nothing")
+                f"declaration must say declared or ratified, or it declares nothing "
+                f"(use bullet lines: '- **Status:** declared', '- **Scope:** ...', "
+                f"'- **Justification:** ...'; YAML frontmatter is not read)")
+    ratify_reason = _struct_ratification_reason(text, status, root)
+    if ratify_reason:
+        return f"{ref}: {ratify_reason}"
     justification = _struct_field(text, "Justification").strip()
+    if _struct_template_placeholder(justification):
+        return (f"{ref}: Justification still carries the template placeholder "
+                f"— replace it with what makes these paths non-empirical")
     if len(justification) < _STRUCTURAL_MIN_JUSTIFICATION:
         return (f"{ref}: Justification is {len(justification)} character(s); "
                 f"a non-empirical claim needs at least "
-                f"{_STRUCTURAL_MIN_JUSTIFICATION} to be reviewable")
-    if not _struct_field(text, "Scope").strip():
-        return f"{ref}: Scope is empty — an exemption that names no paths covers nothing"
+                f"{_STRUCTURAL_MIN_JUSTIFICATION} to be reviewable (bullet line "
+                f"'- **Justification:** ...')")
+    scope = _struct_field(text, "Scope").strip()
+    if not scope:
+        return (f"{ref}: Scope is empty — an exemption that names no paths covers "
+                f"nothing (bullet line '- **Scope:** <glob>')")
+    if _struct_template_placeholder(scope):
+        return (f"{ref}: Scope still carries the template placeholder — "
+                f"replace it with the real globs of this declaration")
+    from .scope_gate import _scope_instrument_pattern  # noqa: PLC0415
+    patterns = [p for p in re.split(r"[,\s]+", scope.replace("`", "")) if p]
+    bad = _scope_instrument_pattern(patterns)
+    if bad:
+        return (f"{ref}: Scope glob '{bad}' claims a measurement bench under "
+                f"scripts/bench/** — a bench needs a real experiment, not a "
+                f"structural declaration")
+    if require_ratified and status != "ratified":
+        return (f"{ref}: Status is '{status}' — a closing story needs a "
+                f"ratified declaration (set Status: ratified and fill "
+                f"Reviewed-By: QR-<digits> with an APPROVED QR record)")
+    return ""
+
+
+def _cited_structural_refs(content: str) -> list[str]:
+    cited = {ac.get("experiment", "") for ac in _parse_ac_metadata(content)}
+    cited |= set(re.findall(r"STRUCT-\d+", content))
+    return sorted(c for c in cited if c.startswith("STRUCT-"))
+
+
+def _closing_story_structural_reason(content: str, root: str) -> str:
+    """Why a done story cannot close on an unratified STRUCT declaration.
+
+    The design says a QR must ratify the declaration before the story closes,
+    but the commit gate accepted Status: declared forever: review instructions
+    asked for Reviewed-By, nothing checked it. Enforce the closure rule only
+    for `done` stories so a review/draft story can still work with the honest
+    declared state, exactly like the write gate warning describes.
+    """
+    try:
+        from .config import story_status  # noqa: PLC0415
+        if (story_status(content) or "").strip().lower() != "done":
+            return ""
+    except Exception:
+        return ""
+    for ref in _cited_structural_refs(content):
+        reason = _structural_declaration_reason(ref, root,
+                                                require_ratified=True)
+        if reason:
+            return reason
     return ""
 
 
@@ -210,9 +411,7 @@ def _dangling_structural_reason(content: str, root: str) -> str:
     declaration is then read for Status/Justification/Scope, so the story gate
     cannot accept an exemption the write gate would ignore.
     """
-    cited = {ac.get("experiment", "") for ac in _parse_ac_metadata(content)}
-    cited |= set(re.findall(r"STRUCT-\d{3}", content))
-    for ref in sorted(c for c in cited if c.startswith("STRUCT-")):
+    for ref in _cited_structural_refs(content):
         reason = _structural_declaration_reason(ref, root)
         if reason:
             return reason
@@ -252,7 +451,7 @@ def _orphan_story_reason(content: str) -> str:
             return ""
     else:
         # No AC metadata parsed (legacy/table-less shape): keep the text probe.
-        ac_exp_pattern = re.compile(r"\[AC-\d+\].*?Experiment:\s*(E-\d+|STRUCT-\d{3}|—|-)", re.DOTALL | re.IGNORECASE)
+        ac_exp_pattern = re.compile(r"\[AC-\d+\].*?Experiment:\s*(E-\d+|STRUCT-\d+|—|-)", re.DOTALL | re.IGNORECASE)
         actual_ac_exp_refs = [e for e in ac_exp_pattern.findall(content) if e not in ("—", "-")]
         if actual_ac_exp_refs:
             return ""
@@ -301,7 +500,7 @@ def _validate_story_experiment_refs(content: str, root: str = "") -> tuple[bool,
     refs = _parse_experiment_refs(content)
     
     # NEW: Check for AC experiment references using regex to find AC-NNN with Experiment: E-NNN
-    ac_exp_pattern = re.compile(r"\[AC-\d+\].*?Experiment:\s*(E-\d+|STRUCT-\d{3}|—|-)", re.DOTALL | re.IGNORECASE)
+    ac_exp_pattern = re.compile(r"\[AC-\d+\].*?Experiment:\s*(E-\d+|STRUCT-\d+|—|-)", re.DOTALL | re.IGNORECASE)
     ac_experiment_refs = ac_exp_pattern.findall(content)
     
     # Filter out dashes (—, -) to get actual experiment IDs
@@ -1515,6 +1714,7 @@ def guard(json_in: dict) -> dict:
                         f"{measurement_command}, "
                         f"and product code stays closed until VERIFIED")
                     continue
+            structural_diag = ""
             if not _is_instrument_path(rel):
                 declared, smsg = find_structural_declaration(rel, root=root)
                 if declared:
@@ -1522,12 +1722,15 @@ def guard(json_in: dict) -> dict:
                         f"{rel}: {smsg} — this write is NOT backed by a measurement; "
                         f"a QR must ratify the declaration before the story closes.")
                     continue
+                structural_diag = smsg
             run_command = plugin_project_cmd(
                 'skills/research-experiment/scripts/run_experiment.py', root,
                 '--record', placeholder_record, '--run', '<cmd>')
             msg = (f"No approved experiment record for {rel}: {detail}. "
                    f"Create a hypothesis, measure, and get approval with "
                    f"{run_command}")
+            if not _is_instrument_path(rel):
+                msg += _structural_write_hint(structural_diag)
             msg += _out_of_root_note(rel, target)
             if _is_instrument_path(rel):
                 msg += (f" Note: '{rel}' is a measurement bench — benches "
@@ -1580,6 +1783,29 @@ def guard(json_in: dict) -> dict:
 def _is_absolute_target(rel: str) -> bool:
     """True when the (normalized) target path is not project-relative."""
     return bool(re.match(r"^[a-zA-Z]:[/\\]", rel) or rel[:1] == "/")
+
+def _structural_write_hint(diagnosis: str = "") -> str:
+    """Remedy for non-measurable code: declare a Structural Scope, with its format.
+
+    A denied write used to offer only experiment-record remedies, so an agent
+    with scaffold work had to guess the structural door. When a declaration
+    covers the path but was ignored (for example YAML frontmatter instead of
+    bullet lines), name the rejected file and the reason instead of hiding it.
+    """
+    template = "/".join((*_STRUCTURAL_DIR, "_template_STRUCT.md"))
+    hint = (
+        " If this path carries no measurable claim, declare a Structural Scope "
+        f"as a top-level docs/development/structural/STRUCT-NNN.md (or "
+        f"STRUCT-NNN-<slug>.md) from {template}: "
+        "write '- **Status:** declared', '- **Scope:** <glob>' and "
+        "'- **Justification:** <at least 40 characters>' as bullet lines "
+        "(YAML frontmatter is not read). Keep the heading id equal to the "
+        "filename id. If Status is ratified, add '- **Reviewed-By:** "
+        "QR-<digits>' naming an existing QR record whose Status is APPROVED.")
+    if diagnosis.startswith("structural declaration rejected"):
+        return f" {diagnosis[0].upper()}{diagnosis[1:]}.{hint}"
+    return hint
+
 
 def _out_of_root_note(rel: str, target: str = "") -> str:
     """Honest remediation text when the denied target lies outside the project.
@@ -1934,7 +2160,19 @@ def _check_scope_coverage(root: str) -> tuple[list[str], bool]:
 
     misses = [norm for norm in wanted
               if not any(gate_mod.scope_matches(sv, norm) for sv in scopes)]
-    return misses, ran
+    # A valid Structural Scope declaration covers non-measurable code by design;
+    # reporting it as "outside every approved Code Scope" told a scaffold-only
+    # story to open an E record it must not fabricate. Keep a path only when
+    # neither an approval nor a valid declaration covers it.
+    remaining = []
+    for norm in misses:
+        try:
+            declared, _msg = find_structural_declaration(norm, root=root)
+        except Exception:
+            declared = False
+        if not declared:
+            remaining.append(norm)
+    return remaining, ran
 
 def quality(json_in: dict) -> dict:
     """Run commit quality checks (kept as the stable guard-module entrypoint)."""

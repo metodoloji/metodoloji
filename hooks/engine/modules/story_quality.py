@@ -1087,6 +1087,7 @@ def _check_all_stories_quality(root: str, blocked_action: str,
     """
     from . import guard as _guard
     _dangling_structural_reason = _guard._dangling_structural_reason
+    _closing_structural_reason = _guard._closing_story_structural_reason
     _orphan_story_reason = _guard._orphan_story_reason
     _validate_methodology_chain = _guard._validate_methodology_chain
     _validate_story_metadata = _guard._validate_story_metadata
@@ -1145,6 +1146,12 @@ def _check_all_stories_quality(root: str, blocked_action: str,
                     "decision": "deny",
                     "reason": f"{blocked_action}: Structural reference failed for {s_file.name}: {dangling}",
                 }
+            closing = _closing_structural_reason(content, root)
+            if closing:
+                return {
+                    "decision": "deny",
+                    "reason": f"{blocked_action}: Structural reference failed for {s_file.name}: {closing}",
+                }
             valid, reason = _validate_methodology_chain(content, rel, root)
             if not valid:
                 return {
@@ -1167,11 +1174,23 @@ _QR_STATUS_ROW_RE = re.compile(r"^\|[ \t]*Status[ \t]*\|[ \t]*([^|\n]+)",
 
 
 def _qr_status(text: str) -> str:
-    """A QR record's Status value, in either shipped form (bullet or table row)."""
+    """A QR record's Status value, in either shipped form (bullet or table row).
+
+    Take whichever form appears FIRST, not always the bullet: a bridge-schema
+    record puts its verdict in a top `| Status | APPROVED |` row and then the
+    template's Mechanical Checks section carries `- **Status:** ✓ PASS` bullets
+    further down. Preferring the bullet reaad the mechanical check as the
+    verdict and refused an approved record. The topmost field is the record's
+    own Status; a later section bullet is not.
+    """
     from . import guard as _guard
-    m = (_guard._QR_STATUS_RE.search(text)
-         or _guard._QR_STATUS_ROW_RE.search(text))
-    return m.group(1).strip() if m else ""
+    matches = [m for m in (_guard._QR_STATUS_RE.search(text),
+                           _guard._QR_STATUS_ROW_RE.search(text))
+               if m is not None]
+    if not matches:
+        return ""
+    first = min(matches, key=lambda m: m.start())
+    return first.group(1).strip()
 
 
 def _qr_is_approved(text: str) -> bool:

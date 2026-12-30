@@ -1,0 +1,6 @@
+{"check": "state inventory counts STRUCT-001 with its directory", "ok": true, "detail": "STRUCT={'count': 1, 'newest': 'STRUCT-001.md', 'dirs': ['docs/development/structural']}", "impl": "product"}
+{"check": "slugged STRUCT-002-scaffold counts and _template_STRUCT.md is ignored", "ok": true, "detail": "STRUCT={'count': 2, 'newest': 'STRUCT-002-scaffold.md', 'dirs': ['docs/development/structural']}", "impl": "product"}
+{"check": "orient JSON inventory agrees with state and includes STRUCT", "ok": true, "detail": "orient={'count': 1, 'newest': 'STRUCT-001.md', 'dirs': ['docs/development/structural']} state={'count': 1, 'newest': 'STRUCT-001.md', 'dirs': ['docs/development/structural']}", "impl": "product"}
+{"check": "orient text records line prints STRUCT=1 (newest STRUCT-001.md)", "ok": true, "detail": "line='records         : STRUCT=1 (newest STRUCT-001.md)'", "impl": "product"}
+{"check": "session_start context reports Records with STRUCT", "ok": true, "detail": "context='METODOLOJI session started. Record chain: E → IR → SP → S → QR → PR. Run every command self-contained — a shell variable set in one tool call does not exist in the next (`M=...` then `$M` expands empt'", "impl": "product"}
+{"check": "a project with no declarations gains no STRUCT key", "ok": true, "detail": "keys=[]", "impl": "product"}
