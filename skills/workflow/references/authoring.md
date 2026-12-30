@@ -175,6 +175,9 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    The same holds for a command evidence predicate edited to be malformed in the
    saved copy: missing, non-list or empty `argv`, an empty-string `argv` entry, a
    whitespace-only `argv[0]`, or `timeout` below 1.
+   The same holds for an edge shadowed by an earlier unconditional edge (a later
+   `next` entry after the first edge whose `when` is absent, `{}` or always true):
+   the engine evaluates edges in order, so the shadowed branch could never fire.
    In `events.jsonl`, a line that is unreadable, not valid JSON, or valid JSON that is not an object
    is skipped by `read_events`; slug-filtered reads never crash, and the `limit` applies to the
    surviving event objects.

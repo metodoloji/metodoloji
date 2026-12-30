@@ -802,7 +802,17 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
                 # E-589: E-587 checked only that an edge is an object, so a
                 # malformed `when` (`{"all": 5}`, a list key) still reached
                 # evaluate_when/condition_keys and crashed next/complete/flag.
-                for edge in nxt:
+                # E-610: authored specs also refuse an edge shadowed by an
+                # earlier unconditional edge (next[j] after the first
+                # always-true `when`), because edges are evaluated in order and
+                # the shadowed branch can never fire. A saved snapshot edited on
+                # disk skipped that rule: a conditional branch after an
+                # unconditional edge loaded and `complete` silently took the
+                # first edge, ignoring the declared branch flag. Treat such a
+                # snapshot as unresolvable like every other malformed saved
+                # shape.
+                always_index = None
+                for j, edge in enumerate(nxt):
                     when = edge.get("when")
                     if when is not None and not spec_mod._valid_when(when):
                         return None
@@ -810,6 +820,10 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
                     if (not isinstance(to, str) or not to
                             or (to != "end" and to not in stage_ids)):
                         return None
+                    if always_index is not None:
+                        return None
+                    if spec_mod._always_true(when):
+                        always_index = j
     return spec_mod.expand(raw, project_root=project_root, slug=slug)
 
 

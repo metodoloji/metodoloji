@@ -7017,3 +7017,95 @@ def test_store_write_state_refuses_non_bare_current(tmp_path):
         store_mod.write_state(root, "alpha", {"slug": "alpha"})
     assert "corrupt" in str(excinfo.value)
     assert path.read_bytes() == before
+
+
+_SHADOWED_EDGE_POISON = (
+    [{"to": "b"}, {"to": "done", "when": {"key": "go", "equals": "yes"}}],
+    [{"to": "b"}, {"to": "done"}],
+    [{"to": "b", "when": {}}, {"to": "done", "when": {"key": "go", "equals": "yes"}}],
+    [{"to": "b", "when": {"all": []}}, {"to": "done", "when": {"key": "go", "equals": "yes"}}],
+    [{"to": "b", "when": {"key": "go", "equals": "yes"}}, {"to": "b"},
+     {"to": "done", "when": {"key": "go", "equals": "no"}}],
+    [{"to": "b"}, {"to": "end", "when": {"key": "go", "equals": "yes"}}],
+    [{"to": "b"}, {"to": "done", "when": {"all": [{"key": "go", "equals": "yes"}]}}],
+)
+
+
+def _shadowed_edge_payload(edges):
+    return {
+        "id": "x", "title": "X", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": edges},
+            {"id": "b", "title": "B", "evidence": {"kind": "note"},
+             "requires": ["a"], "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+
+
+@pytest.mark.parametrize("edges", _SHADOWED_EDGE_POISON)
+def test_load_spec_shadowed_edge_is_unresolvable(tmp_path, edges):
+    """A saved snapshot cannot bypass authored shadowed-edge rules (E-610)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = _shadowed_edge_payload(edges)
+    assert spec_mod.validate(payload), "payload must be invalid when authored"
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x") == {}
+
+
+@pytest.mark.parametrize("edges", [
+    [{"to": "done"}],
+    [{"to": "b", "when": {"key": "go", "equals": "yes"}}, {"to": "done"}],
+    [{"to": "b", "when": {"key": "go", "equals": "yes"}},
+     {"to": "b", "when": {"key": "go", "equals": "no"}},
+     {"to": "done"}],
+    [{"to": "done", "when": {"all": [{"key": "go", "equals": "yes"}]}}],
+])
+def test_load_spec_still_accepts_valid_edge_ordering(tmp_path, edges):
+    """Valid unconditional-last and conditional-only edge lists still load (E-610)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = _shadowed_edge_payload(edges)
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    loaded = store_mod.load_spec(root, "x")
+    assert loaded.get("id") == "x", edges
+
+
+def test_saved_shadowed_edge_refuses_complete_without_writes(tmp_path):
+    """A shadowed-edge snapshot degrades to missing spec and never wedges or writes (E-610)."""
+    root = str(tmp_path)
+    base = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, base, slug="demo")["ok"] is True
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    state_path = Path(store_mod.state_path(root, "demo"))
+    events_path = Path(store_mod.paths(root)["events"])
+    for edges in _SHADOWED_EDGE_POISON:
+        poisoned = _shadowed_edge_payload(edges)
+        copy.write_text(json.dumps(poisoned), encoding="utf-8")
+        before_state = state_path.read_bytes()
+        before_events = events_path.read_bytes()
+        st = engine.status(root, "demo")
+        assert st["ok"] is True and st["stage"] is None, edges
+        assert st["total_stages"] == 0, edges
+        nxt = engine.next_stage(root, "demo")
+        assert nxt["ok"] is True and nxt["after"]["decision"] == "blocked", edges
+        assert engine.list_runs(root)["ok"] is True
+        comp = engine.complete(root, "demo", "a", force=True)
+        assert comp["ok"] is False, edges
+        assert "spec for 'demo' is missing" in comp["error"], edges
+        assert state_path.read_bytes() == before_state
+        assert events_path.read_bytes() == before_events
+    copy.write_text(json.dumps(base), encoding="utf-8")
+    done = engine.complete(root, "demo", "a", note="ok")
+    assert done["ok"] is True and done["status"] == "completed"
