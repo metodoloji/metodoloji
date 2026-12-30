@@ -178,6 +178,12 @@ time round — that is what makes a loop-back branch fire once instead of loopin
    The same holds for an edge shadowed by an earlier unconditional edge (a later
    `next` entry after the first edge whose `when` is absent, `{}` or always true):
    the engine evaluates edges in order, so the shadowed branch could never fire.
+   The same holds for malformed spec metadata in the saved copy: a missing,
+   non-string or non-bare `id`, a missing, non-string or blank `title`, a
+   non-string `intent`, a `version` that is not a positive integer, or a stage
+   with a missing, non-string or blank `title`, a non-string `goal`, or
+   `actions` that are not a list of non-blank strings. (A non-string `artifact`
+   in the saved copy is withheld with an `artifact_note` instead, per E-567.)
    In `events.jsonl`, a line that is unreadable, not valid JSON, or valid JSON that is not an object
    is skipped by `read_events`; slug-filtered reads never crash, and the `limit` applies to the
    surviving event objects.

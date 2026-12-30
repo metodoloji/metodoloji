@@ -563,6 +563,32 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
     # `stages` key stays tolerated (an older shape only names the spec), but a
     # present non-list value — null included — is unresolvable like every
     # other malformed structural shape (E-587).
+    # E-611: authored specs require a bare `id`, a non-blank string `title`,
+    # an optional string `intent`, an optional positive integer `version`, a
+    # non-blank string `title` on every stage, an optional string `goal` and
+    # an optional list of non-blank string `actions`. A saved snapshot edited
+    # on disk skipped those metadata rules: malformed ids and titles loaded
+    # and reached read surfaces that hand spec fields over verbatim
+    # (advisory/notice titles), and non-string goals or non-list actions
+    # bypassed the authored contract. (`artifact` keeps its E-567 contract:
+    # a non-string saved copy is withheld with an artifact_note, not treated
+    # as unresolvable.) Treat a saved snapshot with malformed metadata as
+    # unresolvable like every other malformed saved shape.
+    spec_id = raw.get("id")
+    if not spec_mod.valid_id(spec_id):
+        return None
+    title = raw.get("title")
+    if not isinstance(title, str) or not title.strip():
+        return None
+    intent = raw.get("intent")
+    if intent is not None and not isinstance(intent, str):
+        return None
+    version = raw.get("version")
+    if version is not None and (
+            isinstance(version, bool)
+            or not isinstance(version, int)
+            or version < 1):
+        return None
     if "stages" in raw:
         stages = raw.get("stages")
         if not isinstance(stages, list):
@@ -570,6 +596,19 @@ def _expand_usable_spec(raw, project_root: str, slug: str) -> dict | None:
         for stage in stages:
             if not isinstance(stage, dict):
                 return None
+            st_title = stage.get("title")
+            if not isinstance(st_title, str) or not st_title.strip():
+                return None
+            goal = stage.get("goal")
+            if goal is not None and not isinstance(goal, str):
+                return None
+            actions = stage.get("actions")
+            if actions is not None:
+                if not isinstance(actions, list):
+                    return None
+                for action in actions:
+                    if not isinstance(action, str) or not action.strip():
+                        return None
         # E-601: authored specs require every stage id to be a unique bare id
         # and reserve `end` as the edge sentinel that finishes a run. A saved
         # snapshot edited on disk skipped that rule: a stage named `end` loaded

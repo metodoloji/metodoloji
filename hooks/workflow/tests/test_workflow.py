@@ -7109,3 +7109,111 @@ def test_saved_shadowed_edge_refuses_complete_without_writes(tmp_path):
     copy.write_text(json.dumps(base), encoding="utf-8")
     done = engine.complete(root, "demo", "a", note="ok")
     assert done["ok"] is True and done["status"] == "completed"
+
+
+_METADATA_POISON = (
+    ("id-missing", lambda p: p.pop("id", None)),
+    ("id-int", lambda p: p.__setitem__("id", 5)),
+    ("id-empty", lambda p: p.__setitem__("id", "")),
+    ("id-upper", lambda p: p.__setitem__("id", "Demo")),
+    ("id-path", lambda p: p.__setitem__("id", "../demo")),
+    ("title-missing", lambda p: p.pop("title", None)),
+    ("title-int", lambda p: p.__setitem__("title", 5)),
+    ("title-list", lambda p: p.__setitem__("title", ["Demo"])),
+    ("title-blank", lambda p: p.__setitem__("title", "   ")),
+    ("intent-list", lambda p: p.__setitem__("intent", ["why"])),
+    ("version-zero", lambda p: p.__setitem__("version", 0)),
+    ("version-str", lambda p: p.__setitem__("version", "2")),
+    ("version-bool", lambda p: p.__setitem__("version", True)),
+    ("version-float", lambda p: p.__setitem__("version", 1.5)),
+    ("stage-title-missing", lambda p: p["stages"][0].pop("title", None)),
+    ("stage-title-int", lambda p: p["stages"][0].__setitem__("title", 5)),
+    ("stage-title-blank", lambda p: p["stages"][0].__setitem__("title", "")),
+    ("goal-int", lambda p: p["stages"][0].__setitem__("goal", 5)),
+    ("goal-list", lambda p: p["stages"][0].__setitem__("goal", ["g"])),
+    ("actions-str", lambda p: p["stages"][0].__setitem__("actions", "do it")),
+    ("actions-int", lambda p: p["stages"][0].__setitem__("actions", 5)),
+    ("actions-int-item", lambda p: p["stages"][0].__setitem__("actions", [5])),
+    ("actions-blank-item", lambda p: p["stages"][0].__setitem__("actions", ["ok", "  "])),
+)
+
+
+def _metadata_spec(sid="x"):
+    return {
+        "id": sid, "title": "X", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+
+
+@pytest.mark.parametrize("name,mutate", _METADATA_POISON, ids=[n for n, _ in _METADATA_POISON])
+def test_load_spec_malformed_metadata_is_unresolvable(tmp_path, name, mutate):
+    """A saved snapshot cannot bypass authored metadata rules (E-611)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = _metadata_spec()
+    mutate(payload)
+    assert spec_mod.validate(payload), f"{name} must be invalid when authored"
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x") == {}, name
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda p: None,
+    lambda p: p.update({"artifact": "issues.md", "intent": "why", "version": 2}),
+    lambda p: p["stages"][0].update({"goal": "g", "actions": ["step one"]}),
+    lambda p: p["stages"][0].update({"actions": []}),
+    lambda p: p.update({"artifact": None, "intent": None, "version": None}) or
+              p["stages"][0].update({"goal": None, "actions": None}),
+])
+def test_load_spec_still_accepts_valid_metadata_boundaries(tmp_path, mutate):
+    """Valid optional metadata and empty actions still load (E-611)."""
+    root = str(tmp_path)
+    specs = Path(store_mod.paths(root)["specs"])
+    specs.mkdir(parents=True, exist_ok=True)
+    payload = _metadata_spec()
+    mutate(payload)
+    assert not spec_mod.validate(payload)
+    (specs / "x.json").write_text(json.dumps(payload), encoding="utf-8")
+    assert store_mod.load_spec(root, "x")["id"] == "x"
+
+
+def test_saved_malformed_metadata_refuses_complete_without_writes(tmp_path):
+    """A malformed-metadata snapshot degrades to missing spec and never wedges or writes (E-611)."""
+    root = str(tmp_path)
+    base = {
+        "id": "demo", "title": "Demo", "start": "a",
+        "stages": [
+            {"id": "a", "title": "A", "evidence": {"kind": "note"},
+             "next": [{"to": "done"}]},
+            {"id": "done", "title": "Done", "terminal": True},
+        ],
+    }
+    assert engine.create(root, base, slug="demo")["ok"] is True
+    copy = Path(store_mod.paths(root)["specs"]) / "demo.json"
+    state_path = Path(store_mod.state_path(root, "demo"))
+    events_path = Path(store_mod.paths(root)["events"])
+    for _name, mutate in _METADATA_POISON:
+        poisoned = _metadata_spec("demo")
+        mutate(poisoned)
+        copy.write_text(json.dumps(poisoned), encoding="utf-8")
+        before_state = state_path.read_bytes()
+        before_events = events_path.read_bytes()
+        st = engine.status(root, "demo")
+        assert st["ok"] is True and st["stage"] is None, _name
+        assert st["total_stages"] == 0, _name
+        nxt = engine.next_stage(root, "demo")
+        assert nxt["ok"] is True and nxt["after"]["decision"] == "blocked", _name
+        assert engine.list_runs(root)["ok"] is True
+        comp = engine.complete(root, "demo", "a", force=True)
+        assert comp["ok"] is False, _name
+        assert "spec for 'demo' is missing" in comp["error"], _name
+        assert state_path.read_bytes() == before_state
+        assert events_path.read_bytes() == before_events
+    copy.write_text(json.dumps(base), encoding="utf-8")
+    done = engine.complete(root, "demo", "a", note="ok")
+    assert done["ok"] is True and done["status"] == "completed"
