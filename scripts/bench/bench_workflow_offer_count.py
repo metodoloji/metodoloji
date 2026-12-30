@@ -97,7 +97,7 @@ def _probe(name: str, tree: pathlib.Path) -> tuple[bool, str]:
             runs = root / ".metodoloji" / "workflow"
             runs.mkdir(parents=True, exist_ok=True)
             (runs / "s-101.state.json").write_text(
-                json.dumps({"status": "running"}), encoding="utf-8")
+                json.dumps({"status": "active"}), encoding="utf-8")
             line = _offer(tree, root)
             ok = line == ""
             return ok, line[:90]

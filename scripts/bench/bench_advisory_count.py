@@ -53,7 +53,7 @@ def _driver_probe(name: str, tree: pathlib.Path) -> tuple[bool, str]:
             counts = {"peek_singular": 3, "peek_plural": 4, "peek_whole": 2}[name]
             for i in range(counts):
                 (base / f"run{i}.state.json").write_text(
-                    _json.dumps({"status": "running"}), encoding="utf-8")
+                    _json.dumps({"status": "active"}), encoding="utf-8")
             line = advisory.peek(str(root), limit=2)
             if name == "peek_singular":
                 ok = "(+1 more run)" in line and "run(s)" not in line

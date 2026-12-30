@@ -4371,7 +4371,7 @@ def test_advisory_peek_counts_the_runs_it_withholds(tmp_path):
     base.mkdir(parents=True)
     for i in range(4):
         (base / f"run{i}.state.json").write_text(
-            json.dumps({"status": "running"}), encoding="utf-8")
+            json.dumps({"status": "active"}), encoding="utf-8")
     line = advisory.peek(tmp_path, limit=2)
     assert "(+2 more runs)" in line
     assert "run(s)" not in line
@@ -7217,3 +7217,71 @@ def test_saved_malformed_metadata_refuses_complete_without_writes(tmp_path):
     copy.write_text(json.dumps(base), encoding="utf-8")
     done = engine.complete(root, "demo", "a", note="ok")
     assert done["ok"] is True and done["status"] == "completed"
+
+
+_UNKNOWN_STATUS = ("banana", "paused", "running", "", "ACTIVE", " active", "completed\n", "failed")
+
+
+@pytest.mark.parametrize("status", _UNKNOWN_STATUS)
+def test_load_rejects_unknown_state_status(tmp_path, status):
+    """A saved state with an invented lifecycle status is corrupt (E-612)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="demo")["ok"] is True
+    path = Path(store_mod.state_path(root, "demo"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["status"] = status
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    assert engine.state_is_corrupt(root, "demo") is True
+    for out in (engine.status(root, "demo"),
+                engine.next_stage(root, "demo"),
+                engine.history(root, "demo"),
+                engine.complete(root, "demo", "a", note="ok"),
+                engine.flag(root, "demo", "k", "v"),
+                engine.block(root, "demo", "why"),
+                engine.resume(root, "demo")):
+        assert out["ok"] is False, out
+        assert "corrupt" in out["error"], out
+        assert "demo.state.json" in out["error"], out
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("status", ["active", "blocked", "completed"])
+def test_load_accepts_lifecycle_state_status(tmp_path, status):
+    """The three lifecycle statuses remain valid state values (E-612)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="demo")["ok"] is True
+    path = Path(store_mod.state_path(root, "demo"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["status"] = status
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert engine.state_is_corrupt(root, "demo") is False
+    st = engine.status(root, "demo")
+    assert st["ok"] is True and st["status"] == status
+
+
+def test_unknown_state_status_refuses_overwrite_and_preserves_events(tmp_path):
+    """create/write_state refuse an unknown-status state and resume never lifts it (E-612)."""
+    root = str(tmp_path)
+    assert engine.create(root, _spec(), slug="demo")["ok"] is True
+    path = Path(store_mod.state_path(root, "demo"))
+    events = Path(store_mod.paths(root)["events"])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["status"] = "banana"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before_state = path.read_bytes()
+    before_events = events.read_bytes()
+    spec_path = tmp_path / "new.json"
+    spec_path.write_text(json.dumps(_spec()), encoding="utf-8")
+    for force in (False, True):
+        out = engine.create(root, _spec(), slug="demo", force=force)
+        assert out["ok"] is False and "corrupt" in out["error"]
+    with pytest.raises(store_mod.WorkflowStoreError) as excinfo:
+        store_mod.write_state(root, "demo", {"slug": "demo", "status": "active"})
+    assert "corrupt" in str(excinfo.value)
+    with pytest.raises(store_mod.WorkflowStoreError) as excinfo:
+        store_mod.write_state(root, "fresh", {"slug": "fresh", "status": "banana"})
+    assert "must be active, blocked or completed" in str(excinfo.value)
+    assert path.read_bytes() == before_state
+    assert events.read_bytes() == before_events
+    assert not Path(store_mod.state_path(root, "fresh")).exists()

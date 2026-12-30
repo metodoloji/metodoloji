@@ -383,6 +383,17 @@ def state_shape_error(data) -> str:
         return "'current' must be a bare stage id"
     if "status" in data and not isinstance(data["status"], str):
         return "'status' must be a string"
+    # E-612: E-588 refused a non-string `status` but any string still passed,
+    # including blank, uppercase, padded, invented names like `banana` or
+    # `paused`. The engine only ever writes `active`, `blocked` or `completed`,
+    # so a hand-edited unknown status made `status`/`list` report the invented
+    # state, `complete` say "workflow is banana; resume it", `resume` silently
+    # lift it to active, and `advisory` describe it as running. A present
+    # status outside the lifecycle is corrupt like every other malformed state
+    # field (a missing status stays valid for partial states written by tests
+    # and older trees).
+    if "status" in data and data["status"] not in ("active", "blocked", "completed"):
+        return "'status' must be active, blocked or completed"
     blocked = data.get("blocked")
     if blocked is not None and not isinstance(blocked, dict):
         return "'blocked' must be an object or null"
