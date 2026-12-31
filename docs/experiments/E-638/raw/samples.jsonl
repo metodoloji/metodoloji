@@ -1,0 +1,13 @@
+{"check": "project state file read is not a key reference", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "project events head is not a key reference", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "grep pattern mentioning .metodoloji is not a key reference", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "project path under home is not the home key store", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "cat home gate-key stays denied", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "bare home key-store listing stays allowed", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "cat home key-store glob stays denied", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "ls home gate-key stays denied", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "cat $HOME key-store file stays denied", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "cat absolute home key-store file stays denied", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "glob-spelled jev-key stays denied", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "guard allows the chained project state read", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}
+{"check": "guard denies cat home gate-key", "ok": true, "detail": "guard_chain=allow guard_key=deny", "impl": "product"}

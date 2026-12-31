@@ -73,28 +73,67 @@ def _fold_glob_classes(s: str) -> str:
     """
     return re.sub(r"\[([^\[\]])\]", r"\1", s)
 
+def _is_home_state_mention(seg: str) -> bool:
+    """True when seg names the HOME key store (`~/.metodoloji`), not project state.
+
+    The gate key and its trust ring live in the user's HOME. The project's own
+    `.metodoloji/` directory holds workflow state, events, blackboard and logs,
+    which the agent must read during normal work. Real-session false positive:
+    `cat <project>/.metodoloji/workflow/S-1.state.json` and
+    `head -50 <project>/.metodoloji/workflow/events.jsonl` were denied as gate-key
+    references, so the agent had to issue several extra calls to read its own
+    workflow state.
+    """
+    low = seg.replace("\\", "/").lower()
+    try:
+        home = str(pathlib.Path.home()).replace("\\", "/").rstrip("/").lower()
+    except (Exception, SystemExit):
+        home = ""
+    prefixes = ["~/.metodoloji", "$home/.metodoloji", "${home}/.metodoloji",
+                "%userprofile%/.metodoloji"]
+    if home:
+        prefixes.append(home + "/.metodoloji")
+    stops = "/ \t\"'*?[]=&;|)\n"
+    for prefix in prefixes:
+        start = 0
+        while True:
+            found = low.find(prefix, start)
+            if found == -1:
+                break
+            end = found + len(prefix)
+            if end == len(low) or low[end] in stops:
+                return True
+            start = found + 1
+    return False
+
 def _secret_ref(s: str) -> bool:
     """True if s reaches for key material (fail-closed), False for a bare
     directory listing (fail-open).
 
-    The key filename (`gate-key`, incl. the `gate-keys/` trust ring) and the
-    env identifier are always denied — `ls ~/.metodoloji/gate-key` included. A bare
-    `.metodoloji` mention without the key filename denies too, EXCEPT pure `ls`/`dir`
-    segments, plain `echo` separators and read-only git metadata: listing the
-    directory reveals only presence, which the orient digest already publishes
-    (`gate_key: present`), while `ls .metodoloji/` in an exploration chain must
-    not kill the whole command (real-session false positive). Reads, copies,
-    greps and chained consumers of the dir (`cat ~/.metodoloji/*`,
-    `cp -r ~/.metodoloji …`, `cd ~/.metodoloji`) stay denied.
+    Key filenames (`gate-key`, incl. the `gate-keys/` trust ring, and `jev-key`)
+    and the env identifier are always denied — `ls ~/.metodoloji/gate-key`
+    included. The HOME `.metodoloji` key store without a key filename denies too,
+    EXCEPT pure `ls`/`dir` segments, plain `echo` separators and read-only git
+    metadata: listing the directory reveals only presence, which the orient
+    digest already publishes (`gate_key: present`), while `ls ~/.metodoloji` in
+    an exploration chain must not kill the whole command (real-session false
+    positive). Reads, copies, greps and chained consumers of the HOME store
+    (`cat ~/.metodoloji/*`, `cp -r ~/.metodoloji …`, `cd ~/.metodoloji`) stay
+    denied. A project-local `.metodoloji/` mention is not the key store and stays
+    allowed: workflow state, events, blackboard and logs are normal reads, and a
+    grep pattern that merely spells `.metodoloji` reveals no key content.
     """
     folded = _fold_glob_classes(s)
     low = folded.lower()
-    if "gate-key" in low or "metodoloji_gate_key" in low:
+    if ("gate-key" in low or "metodoloji_gate_key" in low
+            or "jev-key" in low):
         return True
     if not _BMD_DIR.search(folded):
         return False
     for seg in re.split(r"[;&|\n]+", folded):
         if not _BMD_DIR.search(seg):
+            continue
+        if not _is_home_state_mention(seg):
             continue
         seg = seg.strip()
         if _LISTING_SEG_RE.match(seg):
@@ -184,6 +223,21 @@ def _struct_template_placeholder(value: str) -> bool:
     return len(v) >= 2 and v.startswith("<") and v.endswith(">")
 
 
+def _struct_strip_comments(text: str) -> str:
+    """Remove HTML comments from the whole declaration before reading it.
+
+    Comments are documentation, not value. Reading fields only stripped
+    comments inside one field block, so a comment that opened before a field
+    and closed after it left the commented lines looking like live fields: a
+    declaration whose whole field block sat inside `<!-- ... -->` was honored
+    by both gates. A commented heading example also matched the heading check.
+    Whole-line comment blocks are removed with their lines so continued field
+    lines keep their shape; inline comments are then removed in place.
+    """
+    text = re.sub(r"(?m)^[ \t]*<!--.*?-->[ \t]*\n?", "", text, flags=re.S)
+    return re.sub(r"<!--.*?-->", "", text, flags=re.S)
+
+
 def _struct_heading_reason(text: str, rid: str) -> str:
     """Why a declaration's heading id disagrees with its filename id, or ''.
 
@@ -194,7 +248,7 @@ def _struct_heading_reason(text: str, rid: str) -> str:
     allowed for older minimal declarations; only a heading that names an id
     is checked.
     """
-    m = _STRUCT_HEADING_RE.search(text)
+    m = _STRUCT_HEADING_RE.search(_struct_strip_comments(text))
     if not m:
         return ""
     named = m.group(1).rstrip(".,;:")

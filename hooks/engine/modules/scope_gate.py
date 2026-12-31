@@ -247,26 +247,21 @@ def _struct_field(text: str, name: str) -> str:
     """
     from . import guard as _guard
     re = _guard.re
+    # Strip HTML comments from the whole text first. Stripping only inside the
+    # captured field block missed comments that opened before the field: a
+    # block of fields inside `<!-- ... -->` was read as live declaration text.
+    text = _guard._struct_strip_comments(text)
     pattern = rf"^-\s*\*\*{re.escape(name)}:\*\*[ \t]*(.*)$"
     m = re.search(pattern, text, re.M)
     if not m:
         return ""
-    # Capture the whole field block first, then strip HTML comments across the
-    # block. Per-line stripping missed a comment that opened on one line and
-    # closed on a later continuation line: its text was joined into the field
-    # value, so a commented `scripts/bench/**` tripped the bench rule and a
-    # commented filler padded a short justification over the 40-char minimum.
-    raw_lines = [text[m.start():].splitlines()[0]]
+    clean_lines = [text[m.start():].splitlines()[0]]
     for raw in text[m.end():].splitlines()[1:]:
         if not raw.strip():
             break
         if not raw[:1].isspace():
             break
-        raw_lines.append(raw)
-    block = re.sub(r"<!--.*?-->", "", "\n".join(raw_lines), flags=re.S)
-    clean_lines = block.splitlines()
-    if not clean_lines:
-        return ""
+        clean_lines.append(raw)
     first_match = re.match(pattern, clean_lines[0])
     first = first_match.group(1).strip() if first_match else ""
     parts = [first] if first else []

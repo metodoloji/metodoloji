@@ -3812,6 +3812,30 @@ def test_secret_ref_allows_git_metadata_and_folds_glob_classes():
     assert _secret_ref("git add -f .metodoloji/gate-key")
 
 
+def test_secret_ref_allows_project_state_dir_reads():
+    """Real-session false positive: reading the project's own .metodoloji state
+    (workflow S-1.state.json, events.jsonl) or a read-only grep whose pattern
+    merely spells `.metodoloji` was denied as a gate-key reference."""
+    from modules.guard import _secret_ref
+    home = str(Path.home())
+    assert not _secret_ref(
+        "cat /root/workspace/nexus/.metodoloji/workflow/S-1.state.json")
+    assert not _secret_ref(
+        "head -50 /root/workspace/nexus/.metodoloji/workflow/events.jsonl")
+    assert not _secret_ref(
+        'grep -n -i "config\\|\\.metodoloji" /p/README.md | head -60')
+    assert not _secret_ref(
+        f"cat {home}/workspace/nexus/.metodoloji/workflow/S-1.state.json")
+    assert not _secret_ref(
+        f"ls -la {home}/workspace/nexus/.metodoloji/workflow && "
+        f"cat {home}/workspace/nexus/.metodoloji/initialized")
+    # The HOME key store stays closed while the project state dir is readable.
+    assert _secret_ref("cat ~/.metodoloji/other")
+    assert _secret_ref("cat $HOME/.metodoloji/other")
+    assert _secret_ref("cat ${HOME}/.metodoloji/other")
+    assert _secret_ref(f"cat {home}/.metodoloji/other")
+
+
 def test_guard_secret_content_prose_metodoloji_allowed(tmp_path, monkeypatch):
     from modules.guard import guard
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
