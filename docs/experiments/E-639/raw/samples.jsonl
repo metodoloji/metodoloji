@@ -1,0 +1,12 @@
+{"check": "project [hooks] does not override resolved code_guard", "ok": true, "detail": "hooks={'code_guard': 'hard'}", "impl": "product"}
+{"check": "targeted hooks.code_guard is the plugin team value", "ok": true, "detail": "out={'hooks.code_guard': 'hard'}", "impl": "product"}
+{"check": "project [freshness] is ignored by the resolver", "ok": true, "detail": "freshness={'unknown_policy': 'warn'}", "impl": "product"}
+{"check": "project [workflow] is ignored by the resolver", "ok": true, "detail": "workflow={'auto_adopt': 'soft'}", "impl": "product"}
+{"check": "project [core] still overrides plugin identity", "ok": true, "detail": "core={'project_name': 'owner'}", "impl": "product"}
+{"check": "project [modules.*] still overrides plugin values", "ok": true, "detail": "modules={'demo': {'risk_threshold': 'p2'}}", "impl": "product"}
+{"check": "project [jev] still overrides consent defaults", "ok": true, "detail": "jev={'enabled': True}", "impl": "product"}
+{"check": "project config.user.toml [hooks] is ignored", "ok": true, "detail": "out={'hooks.code_guard': 'hard'}", "impl": "product"}
+{"check": "legacy metodoloji-output [hooks] is ignored", "ok": true, "detail": "out={'hooks.code_guard': 'hard'}", "impl": "product"}
+{"check": "plugin config.user.toml [hooks] is ignored", "ok": true, "detail": "out={'hooks.code_guard': 'hard'}", "impl": "product"}
+{"check": "engine gate modes equal resolver values", "ok": true, "detail": "engine={'code_guard': 'hard', 'unknown_policy': 'warn', 'auto_adopt': 'soft'} resolved={'code_guard': 'hard', 'unknown_policy': 'warn', 'auto_adopt': 'soft'}", "impl": "product"}
+{"check": "project-injected enforcement section is dropped when team omits it", "ok": true, "detail": "out={}", "impl": "product"}

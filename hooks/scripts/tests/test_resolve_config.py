@@ -413,3 +413,69 @@ def test_load_legacy_yaml_binary_layer_warns_not_crash(tmp_path, capsys):
     f.write_bytes(b"\xff\xfe\x00 broken")
     assert rc.load_legacy_yaml(f) == {}
     assert "failed to decode" in capsys.readouterr().err
+
+
+# --- hook enforcement authority (E-639) --------------------------------------
+# The engine reads [hooks]/[freshness]/[workflow] from the plugin's config.toml
+# only; the resolver must not report a project, legacy or user override of
+# those tables. Identity, modules and Jev consent stay project-overridable.
+
+def test_project_hooks_freshness_workflow_do_not_override_plugin_team(plugin, tmp_path):
+    _write_toml(
+        plugin / "config.toml",
+        '[hooks]\ncode_guard = "hard"\n'
+        '[freshness]\nunknown_policy = "warn"\n'
+        '[workflow]\nauto_adopt = "soft"\n',
+    )
+    project = _make_project(tmp_path)
+    _write_toml(
+        project / "docs" / "config.toml",
+        '[hooks]\ncode_guard = "soft"\n'
+        '[freshness]\nunknown_policy = "silent"\n'
+        '[workflow]\nauto_adopt = "hard"\n',
+    )
+    out = _run(plugin, project, "--key", "hooks", "--key", "freshness", "--key", "workflow")
+    assert out["hooks"]["code_guard"] == "hard"
+    assert out["freshness"]["unknown_policy"] == "warn"
+    assert out["workflow"]["auto_adopt"] == "soft"
+
+
+def test_user_and_legacy_hooks_do_not_override_plugin_team(plugin, tmp_path):
+    _write_toml(plugin / "config.toml", '[hooks]\ncode_guard = "hard"\n')
+    _write_toml(plugin / "config.user.toml", '[hooks]\ncode_guard = "soft"\n')
+    project = _make_project(tmp_path)
+    _write_toml(project / "docs" / "config.user.toml", '[hooks]\ncode_guard = "soft"\n')
+    _write_toml(project / "metodoloji-output" / "config.toml", '[hooks]\ncode_guard = "soft"\n')
+    out = _run(plugin, project, "--key", "hooks.code_guard")
+    assert out == {"hooks.code_guard": "hard"}
+
+
+def test_project_core_modules_and_jev_still_override(plugin, tmp_path):
+    _write_toml(
+        plugin / "config.toml",
+        '[core]\nproject_name = "base"\n'
+        '[modules.demo]\nrisk_threshold = "p1"\n',
+    )
+    project = _make_project(tmp_path)
+    _write_toml(
+        project / "docs" / "config.toml",
+        '[core]\nproject_name = "owner"\n'
+        '[modules.demo]\nrisk_threshold = "p2"\n'
+        '[jev]\nenabled = true\n',
+    )
+    out = _run(
+        plugin, project,
+        "--key", "core.project_name",
+        "--key", "modules.demo.risk_threshold",
+        "--key", "jev.enabled",
+    )
+    assert out["core.project_name"] == "owner"
+    assert out["modules.demo.risk_threshold"] == "p2"
+    assert out["jev.enabled"] is True
+
+
+def test_project_injected_enforcement_section_is_dropped_when_team_omits(plugin, tmp_path):
+    project = _make_project(tmp_path)
+    _write_toml(project / "docs" / "config.toml", '[workflow]\nauto_adopt = "hard"\n')
+    out = _run(plugin, project, "--key", "workflow")
+    assert out == {}

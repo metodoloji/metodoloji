@@ -1,0 +1,8 @@
+{"check": "fresh install adds the runtime state ignore line", "ok": true, "detail": "lines=['.metodoloji/', 'docs/config.user.toml']", "impl": "product"}
+{"check": "fresh install adds the personal config ignore line", "ok": true, "detail": "lines=['.metodoloji/', 'docs/config.user.toml']", "impl": "product"}
+{"check": "fresh install leaves docs/config.toml trackable", "ok": true, "detail": "lines=['.metodoloji/', 'docs/config.user.toml']", "impl": "product"}
+{"check": "second install does not duplicate ignore lines", "ok": true, "detail": "lines=['.metodoloji/', 'docs/config.user.toml']", "impl": "product"}
+{"check": "install reports whether it wrote .gitignore", "ok": true, "detail": "first={'ok': True, 'gitignore_written': True} second={'ok': True, 'gitignore_written': False}", "impl": "product"}
+{"check": "existing gitignore rules survive and both lines append", "ok": true, "detail": "lines=['node_modules/', '.metodoloji/', 'docs/config.user.toml']", "impl": "product"}
+{"check": "existing personal config ignore line is not duplicated", "ok": true, "detail": "lines=['docs/config.user.toml', '.metodoloji/']", "impl": "product"}
+{"check": "existing runtime ignore line is not duplicated", "ok": true, "detail": "lines=['.metodoloji', 'docs/config.user.toml']", "impl": "product"}

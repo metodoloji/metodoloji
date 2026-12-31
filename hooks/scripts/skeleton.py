@@ -436,23 +436,35 @@ def install(project_root: pathlib.Path, *, force: bool = False) -> dict:
 # tracked log dirty the work tree, which is enough to STALE unscoped claims
 # (E-174, observed in Agently 2026-11-16). The marker is runtime too: a fresh
 # clone re-runs the idempotent install.
-_GITIGNORE_LINE = ".metodoloji/"
+# docs/config.user.toml is the project personal config layer (resolve_config.py
+# layer 4, documented as gitignored). A real session creating a project config
+# found .gitignore carried only .metodoloji/ and .env, so the personal layer had
+# no ignore rule and would be committed by default. Install is the project's
+# first contact, so it writes both rules once and never rewrites existing lines.
+_GITIGNORE_LINES = (".metodoloji/", "docs/config.user.toml")
+
+
+def _gitignore_has_line(current: str, entry: str) -> bool:
+    wanted = entry.strip().rstrip("/")
+    return any(line.strip().rstrip("/") == wanted
+               for line in current.splitlines())
 
 
 def _ensure_gitignore(project_root: pathlib.Path) -> bool:
-    """Append .metodoloji/ to .gitignore once. Never rewrites existing lines."""
+    """Append missing runtime/personal ignore lines once. Never rewrites lines."""
     path = project_root / ".gitignore"
     try:
         current = path.read_text(encoding="utf-8") if path.is_file() else ""
     except OSError:
         return False
-    if any(line.strip().rstrip("/") == ".metodoloji"
-           for line in current.splitlines()):
+    missing = [entry for entry in _GITIGNORE_LINES
+               if not _gitignore_has_line(current, entry)]
+    if not missing:
         return False
     try:
         sep = "" if not current or current.endswith("\n") else "\n"
         with path.open("a", encoding="utf-8") as fh:
-            fh.write(f"{sep}{_GITIGNORE_LINE}\n")
+            fh.write(f"{sep}" + "\n".join(missing) + "\n")
     except OSError as exc:
         print(f"skeleton: cannot write .gitignore: {exc}", file=sys.stderr)
         return False

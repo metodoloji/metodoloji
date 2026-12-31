@@ -40,3 +40,27 @@ def test_existing_gitignore_rules_survive(project):
     skeleton.install(project)
     text = (project / ".gitignore").read_text(encoding="utf-8")
     assert "node_modules/" in text and ".metodoloji/" in text
+
+
+def test_install_ignores_project_personal_config_layer(project):
+    """E-640: docs/config.user.toml is the personal project layer; install
+    must ignore it, while the committed docs/config.toml stays trackable."""
+    skeleton.install(project)
+    lines = (project / ".gitignore").read_text("utf-8").splitlines()
+    assert "docs/config.user.toml" in lines
+    assert "docs/config.toml" not in lines
+
+
+def test_install_is_idempotent_for_the_personal_config_line(project):
+    skeleton.install(project)
+    skeleton.install(project)
+    text = (project / ".gitignore").read_text("utf-8")
+    assert text.count("docs/config.user.toml") == 1
+
+
+def test_existing_personal_config_line_is_not_duplicated(project):
+    (project / ".gitignore").write_text("docs/config.user.toml\n", encoding="utf-8")
+    skeleton.install(project)
+    text = (project / ".gitignore").read_text(encoding="utf-8")
+    assert text.count("docs/config.user.toml") == 1
+    assert ".metodoloji/" in text

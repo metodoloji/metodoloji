@@ -22,7 +22,14 @@ Reads from four layers (highest priority LAST):
   configures itself through `docs/` only. Do not reintroduce them.
 
 The project layers let a user configure Metodoloji entirely from their own repo,
-without touching the plugin. Values set there override plugin defaults.
+without touching the plugin. Values set there override plugin defaults, with one
+boundary: the hook-enforcement tables (`[hooks]`, `[freshness]`, `[workflow]`)
+are plugin-team policy. The hook engine reads them only from the plugin's own
+`config.toml` (`hooks/engine/modules/config.py` `_HOOKS_CFG`), so the resolver
+keeps those tables from the plugin team layer and ignores project, legacy and
+personal-layer values for them. Its output can never advertise a gate mode the
+engine does not enforce. `[core]`, `[modules.*]` and `[jev]` stay
+project-overridable.
 
 Legacy YAML bridge (read-only): project-root per-module ``config.yaml`` files
 written by older installers (e.g. ``{project-root}/metodoloji/<module>/config.yaml``,
@@ -76,6 +83,7 @@ Merge rules (same as resolve_customization.py):
 """
 
 import argparse
+import copy
 import json
 import re
 import sys
@@ -92,6 +100,9 @@ except ImportError:
 
 _MISSING = object()
 _KEYED_MERGE_FIELDS = ("code", "id")
+# Tables the hook engine reads from the plugin's own config.toml only
+# (config.py `_HOOKS_CFG`); no project, legacy or user layer may change them.
+_PLUGIN_ONLY_SECTIONS = ("hooks", "freshness", "workflow")
 
 # Core keys duplicated by legacy installers into every per-module config.yaml
 # (see the "Core Configuration Values" block in the shipped files).
@@ -452,6 +463,16 @@ def resolve(project_root: Path | str, *, modules=(), keys=()) -> dict:
     merged = deep_merge(merged, legacy_output_user)
     merged = deep_merge(merged, output_team)
     merged = deep_merge(merged, output_user)
+
+    # Hook enforcement is plugin-team policy, not project configuration: the
+    # engine reads these tables only from the plugin's config.toml. Restore
+    # them from the team layer (or drop them when the team file omits them) so
+    # the resolver never reports a project/user override the engine ignores.
+    for section in _PLUGIN_ONLY_SECTIONS:
+        if section in base_team:
+            merged[section] = copy.deepcopy(base_team[section])
+        else:
+            merged.pop(section, None)
 
     if modules:
         core_section = merged.get("core") or {}
