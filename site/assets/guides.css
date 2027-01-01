@@ -1,0 +1,26 @@
+/* metodoloji guide theme: binds the guide CSS variables to the landing tokens in styles.css. */
+:root {
+  color-scheme: dark;
+  --background: #070b12;
+  --foreground: #f5f8fc;
+  --card: #0d1524;
+  --card-foreground: #f5f8fc;
+  --muted: #111c30;
+  --muted-foreground: #97a6bc;
+  --border: rgba(148, 163, 184, 0.3);
+  --primary: #00e5ff;
+  --primary-foreground: #04121a;
+  --secondary: #16233a;
+  --secondary-foreground: #f5f8fc;
+  --accent: #16233a;
+  --accent-foreground: #f5f8fc;
+  --destructive: #f87171;
+  --chart-1: #00e5ff;
+  --chart-2: #10b981;
+  --chart-3: #f59e0b;
+  --chart-4: #7af3ff;
+  --chart-5: #f87171;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --radius: 16px;
+}

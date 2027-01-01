@@ -31,6 +31,8 @@ __pycache__/
 # (fail-open advisory locks); never track them.
 docs/experiments/*.lock
 _generated_splits/
+# Deploy copies of the interactive guides are built by scripts/build-guides.py.
+site/guides/
 .env
 
 # SkillOpt training outputs

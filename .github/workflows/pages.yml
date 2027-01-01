@@ -11,6 +11,7 @@ on:
       - "docs/assets/readme/handoff-guide.html"
       - "docs/assets/readme/workflow-guide.html"
       - "docs/assets/readme/skills-guide.html"
+      - "scripts/build-guides.py"
   workflow_dispatch:
 
 permissions:
@@ -32,14 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - name: Add the interactive guides to the artifact
-        run: |
-          mkdir -p site/guides
-          cp docs/assets/readme/chain-guide.html \
-             docs/assets/readme/blackboard-guide.html \
-             docs/assets/readme/handoff-guide.html \
-             docs/assets/readme/workflow-guide.html \
-             docs/assets/readme/skills-guide.html site/guides/
+      - name: Build the interactive guides with the site theme
+        run: python3 scripts/build-guides.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
