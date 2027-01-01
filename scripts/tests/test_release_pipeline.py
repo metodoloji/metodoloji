@@ -120,6 +120,18 @@ def _seed_version(root: pathlib.Path, version: str) -> None:
         f"![v](https://img.shields.io/badge/version-{version}-0b7285)\n", encoding="utf-8")
     (root / "commands" / "init.md").write_text(f"cache e.g. `.../{version}/`\n",
                                                encoding="utf-8")
+    (root / "site").mkdir(exist_ok=True)
+    (root / "site" / "index.html").write_text(
+        f'<span class="brand-version" data-version>v{version}</span>\n'
+        f'<span class="term-badge">metodoloji v{version}</span>\n'
+        f'<p class="footer-meta">v<span data-version>{version}</span>, MIT License</p>\n',
+        encoding="utf-8")
+    (root / "site" / "assets").mkdir(exist_ok=True)
+    (root / "site" / "assets" / "app.js").write_text(
+        f'var DATA = {{ version: "{version}" }};\n', encoding="utf-8")
+    (root / "site" / "assets" / "data.js").write_text(
+        f'window.METODOLOJI_DATA = {{ "version": "{version}" }};\n',
+        encoding="utf-8")
 
 
 def _bootstrap(tmp_path: pathlib.Path, positions: int) -> tuple[pathlib.Path, pathlib.Path]:

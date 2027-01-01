@@ -1,0 +1,15 @@
+{"check": "page declares language, viewport, title and software metas", "ok": true, "detail": "checks=[True, True, True, True, True, True]", "impl": "product"}
+{"check": "page loads only local scripts, styles and assets", "ok": true, "detail": "remote=[] missing_assets=[] fonts=False", "impl": "product"}
+{"check": "required sections and one h1 exist", "ok": true, "detail": "missing_sections=[] h1_count=1", "impl": "product"}
+{"check": "every in-page anchor resolves to an element", "ok": true, "detail": "missing=[]", "impl": "product"}
+{"check": "every element id used by app.js exists in the page", "ok": true, "detail": "missing=[] referenced=54", "impl": "product"}
+{"check": "app.js passes node syntax check", "ok": true, "detail": "syntax ok", "impl": "product"}
+{"check": "stylesheet carries responsive, focus and reduced-motion rules", "ok": true, "detail": "checks=[True, True, True, True, True, True]", "impl": "product"}
+{"check": "embedded corpus stats match repository records", "ok": true, "detail": "mismatches={}", "impl": "product"}
+{"check": "embedded monthly, control and bench data match records", "ok": true, "detail": "months={} hist=True benches={}", "impl": "product"}
+{"check": "build script regenerates the current data file", "ok": true, "detail": "landing data is current", "impl": "product"}
+{"check": "all four runtimes and exact install commands appear", "ok": true, "detail": "missing=[]", "impl": "product"}
+{"check": "chain stages, tiers, honesty note and no placeholders appear", "ok": true, "detail": "stages=True tiers=True honesty=True placeholder=''", "impl": "product"}
+{"check": "interactive controls are wired with explicit types and labels", "ok": true, "detail": "buttons=31 untyped=0 hooks=[]", "impl": "product"}
+{"check": "stylesheet routes every colour through :root and animates transform only", "ok": true, "detail": "root=True colour_literals=0 banned_motion=[] vh=[]", "impl": "product"}
+{"check": "page clears the Hallmark floor: stamp, no eyebrows, no tracked caps, tight hero", "ok": true, "detail": "stamp=True eyebrow=True tracked_caps=True middot=True h1_words=6 lede_words=11", "impl": "product"}

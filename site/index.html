@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en" data-type="software">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>metodoloji: Mechanical approval gates for coding agents</title>
+  <meta name="description" content="metodoloji puts deterministic runtime gates around coding agents. Code needs a measured experiment, commits need a story and quality review, deploys need production readiness and rollback." />
+  <meta name="theme-color" content="#080C14" />
+  <meta name="page-type" content="software" />
+  <meta name="site-kind" content="software" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap nav-wrap">
+      <a class="brand" href="#top" aria-label="metodoloji home">
+        <svg class="brand-mark" viewBox="0 0 46 40" aria-hidden="true">
+          <rect x="1" y="26" width="9" height="13" rx="3" class="mark-light"/>
+          <rect x="14" y="15" width="9" height="24" rx="3" class="mark-accent"/>
+          <circle cx="18.5" cy="6" r="4" class="mark-accent"/>
+          <rect x="27" y="2" width="9" height="37" rx="3" class="mark-light"/>
+        </svg>
+        <span class="brand-word">metodoloji</span>
+        <span class="brand-version" data-version>v0.6.77</span>
+      </a>
+
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+      </button>
+
+      <nav class="nav-links" id="nav-links" aria-label="Primary">
+        <a href="#gates">Gates</a>
+        <a href="#chain">Record chain</a>
+        <a href="#session">Live session</a>
+        <a href="#evidence">Evidence</a>
+        <a href="#skills">Skills</a>
+        <a class="nav-cta" href="#install">Install</a>
+        <a class="nav-github" href="https://github.com/metodoloji/metodoloji" aria-label="metodoloji on GitHub" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- HERO ───────────────────────────────────────────── -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1 id="hero-title">Prompts can be ignored. Hooks cannot.</h1>
+          <p class="hero-lede">Runtime gates block writes, commits and deploys until the evidence exists.</p>
+          <div class="hero-actions">
+            <a class="btn primary" href="#gates">Try the gate</a>
+            <a class="btn secondary" href="#evidence">Read the evidence</a>
+          </div>
+          <p class="hero-fineprint">Claude Code, OpenHands, OpenCode and Hermes Agent. Runs offline. No credentials needed.</p>
+        </div>
+
+        <div class="hero-visual">
+          <div class="term hero-term" aria-label="Simulated gate session">
+            <div class="term-head">
+              <span class="term-title">agent session, simulated</span>
+              <span class="term-badge">guard: hard</span>
+            </div>
+            <div class="term-body" id="hero-term">
+              <div class="line cmd">$ agent: write src/auth/session.py</div>
+              <div class="line deny">✗ DENY  guard: no verified Experiment covers src/auth/session.py</div>
+              <div class="line muted">  remedy: create E-NNN → run bench → sign GATE-OK</div>
+              <div class="line cmd">$ python3 scripts/bench/bench_auth.py --broken</div>
+              <div class="line muted">  control  0.25 (2/8)      old code fails the same claim</div>
+              <div class="line ok">  measured 1.00 (8/8)  →  APPROVED, GATE-OK-E-901-… signed</div>
+              <div class="line cmd">$ agent: write src/auth/session.py</div>
+              <div class="line allow">✓ ALLOW  guard: scope verified, witness current</div>
+            </div>
+            <div class="term-foot">
+              <button class="text-btn" id="hero-replay" type="button">Replay</button>
+              <span class="term-foot-note">Every write is decided before it lands.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="wrap">
+        <dl class="stat-strip" aria-label="Repository facts">
+          <div class="stat">
+            <dt>Experiments</dt>
+            <dd data-stat="experiments">632</dd>
+          </div>
+          <div class="stat">
+            <dt>Measurement benches</dt>
+            <dd data-stat="benches">498</dd>
+          </div>
+          <div class="stat">
+            <dt>Skills</dt>
+            <dd data-stat="skills">49</dd>
+          </div>
+          <div class="stat">
+            <dt>Runtimes</dt>
+            <dd data-stat="runtimes">4</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- GATES ──────────────────────────────────────────── -->
+    <section class="section" id="gates" aria-labelledby="gates-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="gates-title">Three gates. Every action passes one.</h2>
+          <p class="lede">Prompt rules are suggestions. A runtime hook is a decision. Each gate reads the record chain and answers ALLOW or DENY before the tool call runs.</p>
+        </header>
+
+        <div class="gate-card card">
+          <div class="tabs gate-tabs" role="tablist" aria-label="Gate scenarios">
+            <button class="tab is-active" type="button" role="tab" aria-selected="true" data-gate="write">Write code <span class="tab-meta">guard</span></button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-gate="commit">Commit <span class="tab-meta">quality</span></button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-gate="deploy">Deploy <span class="tab-meta">deploy</span></button>
+          </div>
+
+          <div class="gate-grid">
+            <div class="gate-main">
+              <div class="term">
+                <div class="term-head">
+                  <span class="term-title" id="gate-hook">hook, guard</span>
+                  <span class="term-badge" id="gate-badge">hard mode</span>
+                </div>
+                <div class="term-body" id="gate-term" aria-live="polite"></div>
+              </div>
+              <div class="gate-controls">
+                <button class="btn primary" id="gate-next" type="button">Attempt unapproved write</button>
+                <button class="btn ghost" id="gate-reset" type="button">Reset</button>
+              </div>
+            </div>
+
+            <aside class="gate-side" aria-label="Gate state">
+              <div class="status-row">
+                <span class="status-pill" id="gate-status">Ready</span>
+                <span class="step-label" id="gate-step-label">Step 0 of 3</span>
+              </div>
+              <div class="progress" role="progressbar" aria-label="Gate simulation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="gate-progress-bar">
+                <span id="gate-progress"></span>
+              </div>
+              <p class="side-rule" id="gate-rule">Writing product code needs an APPROVED experiment record that covers the file scope and is still fresh.</p>
+              <div class="mini-chain-wrap">
+                <p class="mini-label">Record chain status</p>
+                <div class="mini-chain" id="gate-chain" aria-label="Required records"></div>
+              </div>
+              <p class="side-foot">The decision is returned by the hook, not written by the agent. A suggestion can be skipped; a DENY envelope stops the tool call.</p>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RECORD CHAIN ───────────────────────────────────── -->
+    <section class="section" id="chain" aria-labelledby="chain-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="chain-title">Six records. One chain of trust.</h2>
+          <p class="lede">Each stage answers one question and links to the stage before it. Rigor tiers scale the ceremony to the risk of the change.</p>
+        </header>
+
+        <div class="tier-row" role="group" aria-label="Rigor tier">
+          <button class="tier is-active" type="button" data-tier="1" aria-pressed="true">
+            <span class="tier-name">Tier 1</span>
+            <span class="tier-desc">Trivial fix or docs</span>
+          </button>
+          <button class="tier" type="button" data-tier="2" aria-pressed="false">
+            <span class="tier-name">Tier 2</span>
+            <span class="tier-desc">Feature or refactor</span>
+          </button>
+          <button class="tier" type="button" data-tier="3" aria-pressed="false">
+            <span class="tier-name">Tier 3</span>
+            <span class="tier-desc">Core, security or ML (default)</span>
+          </button>
+        </div>
+
+        <div class="chain-shell card">
+          <div class="chain-track" id="chain-track" role="group" aria-label="Record stages"></div>
+
+          <div class="chain-lower">
+            <article class="chain-detail" id="chain-detail" aria-live="polite"></article>
+
+            <aside class="chain-sim" aria-label="Chain progress simulation">
+              <h3 id="tier-title">Tier 1: fast track</h3>
+              <p class="tier-rule" id="tier-desc">E (policy bypass) → S → QR, plus regression evidence. IR, SP and PR are not required.</p>
+              <div class="progress-row">
+                <span id="chain-progress-label">0 of 3 required stages approved</span>
+                <strong id="chain-progress-pct">0%</strong>
+              </div>
+              <div class="progress" role="progressbar" aria-label="Chain progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="chain-progress-bar">
+                <span id="chain-progress-fill"></span>
+              </div>
+              <div class="chain-actions">
+                <button class="btn primary" id="chain-next" type="button">Approve next stage</button>
+                <button class="btn ghost" id="chain-reset" type="button">Reset</button>
+              </div>
+              <p class="chain-message" id="chain-message">Click a stage above to inspect it. Approve the required stages in order to see the gate open.</p>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE SESSION ───────────────────────────────────── -->
+    <section class="section" id="session" aria-labelledby="session-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="session-title">From an empty project to a shipped change.</h2>
+          <p class="lede">One simulated session, step by step. The gate blocks at the right time, then opens when the evidence exists. Close the terminal and the blackboard still knows the next step.</p>
+        </header>
+
+        <div class="session-shell card">
+          <div class="session-grid">
+            <div class="session-main">
+              <div class="session-head">
+                <span class="step-label" id="session-step-label">Step 1 of 6, Set up once</span>
+                <span class="tag">simulated project: acme-api</span>
+              </div>
+              <div class="term session-term">
+                <div class="term-head">
+                  <span class="term-title">claude code, project acme-api</span>
+                  <span class="term-badge">metodoloji v0.6.77</span>
+                </div>
+                <div class="term-body" id="session-term" aria-live="polite"></div>
+              </div>
+              <div class="session-controls">
+                <button class="btn primary" id="session-next" type="button">Next step</button>
+                <button class="btn secondary" id="session-play" type="button">Auto-run</button>
+                <button class="btn ghost" id="session-reset" type="button">Reset</button>
+              </div>
+            </div>
+
+            <aside class="session-side" aria-label="Session progress and memory">
+              <div class="progress-row">
+                <span>Session progress</span>
+                <strong id="session-progress-label">1 / 6</strong>
+              </div>
+              <div class="progress" role="progressbar" aria-label="Session progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="17" id="session-progress-bar">
+                <span id="session-progress"></span>
+              </div>
+              <ol class="session-steps" id="session-steps"></ol>
+              <div class="memory-box">
+                <p class="mini-label">Cross-session memory</p>
+                <p class="memory-file">.metodoloji/blackboard.sqlite</p>
+                <div class="memory-keys" id="session-memory"></div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EVIDENCE ───────────────────────────────────────── -->
+    <section class="section" id="evidence" aria-labelledby="evidence-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="evidence-title">Every claim has a number behind it.</h2>
+          <p class="lede">metodoloji proves its own changes the same way it asks you to prove yours. This repository holds <strong data-stat="experiments">632</strong> experiment records, each with a hypothesis, a bench, raw samples and a signed decision.</p>
+        </header>
+
+        <div class="stat-cards">
+          <div class="card stat-card">
+            <p class="mini-label">Experiments in the corpus</p>
+            <p class="big-num" data-stat="experiments">632</p>
+            <p class="stat-note"><span data-stat="approved">610</span> approved, <span data-stat="rejected">17</span> rejected</p>
+          </div>
+          <div class="card stat-card accent-red">
+            <p class="mini-label">Records rejected</p>
+            <p class="big-num" data-stat="rejected">17</p>
+            <p class="stat-note">A gate that never says no is decoration.</p>
+          </div>
+          <div class="card stat-card">
+            <p class="mini-label">Measurement benches</p>
+            <p class="big-num" data-stat="benches">498</p>
+            <p class="stat-note"><span data-stat="skills">49</span> skills, <span data-stat="tomls">42</span> customization TOMLs</p>
+          </div>
+          <div class="card stat-card accent-amber">
+            <p class="mini-label">Median broken-code control</p>
+            <p class="big-num" data-median>0.29</p>
+            <p class="stat-note"><span data-stat="controls">561</span> records run a negative control; <span data-stat="controlZero">125</span> score 0.00.</p>
+          </div>
+        </div>
+
+        <div class="evidence-grid">
+          <article class="card chart-card">
+            <header class="card-head">
+              <h3>Experiments per month</h3>
+              <span class="tag">Oct 2026 → Jan 2027</span>
+            </header>
+            <div class="bar-chart" id="monthly-chart" role="img" aria-label="Bar chart of experiments recorded per month"></div>
+            <p class="chart-note">Full months: Oct <span data-month="2026-10">90</span> → Nov <span data-month="2026-11">137</span> → Dec <span data-month="2026-12">399</span>. January is partial: <span data-month="2027-01">6</span> records on Jan 1.</p>
+          </article>
+
+          <article class="card chart-card">
+            <header class="card-head">
+              <h3>Decisions</h3>
+              <span class="tag">signed by the gate</span>
+            </header>
+            <div class="donut-row">
+              <div class="donut-wrap">
+                <div class="donut" id="decisions-donut" role="img" aria-label="Donut chart of experiment decisions">
+                  <div class="donut-hole">
+                    <strong data-stat="approved">610</strong>
+                    <span>approved</span>
+                  </div>
+                </div>
+              </div>
+              <ul class="legend" id="decisions-legend">
+                <li class="legend-approved">Approved <strong data-stat="approved">610</strong></li>
+                <li class="legend-rejected">Rejected <strong data-stat="rejected">17</strong></li>
+                <li class="legend-draft">Draft <strong data-stat="draft">5</strong></li>
+              </ul>
+            </div>
+            <p class="chart-note">A rejected record stays in the corpus. Honest failures are how the threshold is calibrated.</p>
+          </article>
+
+          <article class="card chart-card">
+            <header class="card-head">
+              <h3>Control scores on broken code</h3>
+              <span class="tag"><span data-stat="controls">561</span> controls</span>
+            </header>
+            <div class="hist-wrap">
+              <div class="hist-median" id="hist-median"><span>median <span data-median>0.29</span></span></div>
+              <div class="histogram" id="histogram" role="group" aria-label="Histogram of control scores"></div>
+            </div>
+            <div class="hist-axis" aria-hidden="true"><span>0.0</span><span>0.5</span><span>1.0</span></div>
+            <p class="hist-readout" id="hist-readout">Hover or focus a bar to read its count.</p>
+            <p class="chart-note">Each control is the same bench run against the code before the fix. A low score means the bench can tell working code from broken code.</p>
+          </article>
+
+          <article class="card chart-card limits-card">
+            <header class="card-head">
+              <h3>What a gate cannot do</h3>
+              <span class="tag tag-amber">limits</span>
+            </header>
+            <p class="limits-text">A bench can fabricate samples that agree with a fabricated aggregate. Gates make lying <strong>expensive, visible and re-runnable</strong>. They do not prove the result is true.</p>
+            <p class="limits-text">That judgment stays with review. The integrity note names every closed hole and every hole that remains.</p>
+            <a class="text-link" href="https://github.com/metodoloji/metodoloji/blob/main/docs/design/experiment-integrity.md" target="_blank" rel="noopener">Read the integrity note</a>
+          </article>
+
+          <article class="card bench-card">
+            <header class="card-head">
+              <h3>Inspect real benches</h3>
+              <span class="tag">raw samples, signed gates</span>
+            </header>
+            <div class="bench-layout">
+              <div class="bench-list" id="bench-list" role="listbox" aria-label="Select an experiment record"></div>
+              <div class="bench-detail" id="bench-detail" aria-live="polite"></div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- GUARANTEES ─────────────────────────────────────── -->
+    <section class="section" id="guarantees" aria-labelledby="guarantees-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="guarantees-title">Three properties that keep the gate honest.</h2>
+          <p class="lede">The gate is only as strong as the state behind it. These three pieces stop stale approvals, forged tokens and lost context.</p>
+        </header>
+
+        <div class="guarantee-grid">
+          <article class="card guarantee-card">
+            <span class="card-index">A</span>
+            <h3>Freshness, not memory</h3>
+            <p>An approval is dated to the code it measured. When that code moves, the approval goes stale and the write is denied until it is re-measured.</p>
+            <div class="fresh-widget" id="fresh-widget">
+              <div class="fresh-row">
+                <span class="fresh-key">Record</span>
+                <code>E-042, scope src/auth/**</code>
+                <span class="badge badge-current" id="fresh-status">Current</span>
+              </div>
+              <div class="fresh-row">
+                <span class="fresh-key">Witness</span>
+                <code id="fresh-digest">t2:9f2a4c1b</code>
+                <span class="fresh-guard" id="fresh-guard">write allowed</span>
+              </div>
+              <p class="fresh-message" id="fresh-message">The code matches the digest the gate signed.</p>
+              <button class="btn sm secondary" id="fresh-btn" type="button">Simulate a scoped edit</button>
+            </div>
+          </article>
+
+          <article class="card guarantee-card">
+            <span class="card-index">B</span>
+            <h3>The key stays off the repo</h3>
+            <p>The HMAC gate key lives at <code>~/.metodoloji/gate-key</code> with mode <code>0600</code>. It is never committed. A record from a teammate reads FORGED until you import their key.</p>
+            <div class="key-diagram" aria-label="Gate key lives outside the repository">
+              <div class="key-box">
+                <span class="box-label">Your repository</span>
+                <code>docs/experiments/E-042.md</code>
+                <span class="box-sub">record + token</span>
+              </div>
+              <div class="key-link" aria-hidden="true">signs</div>
+              <div class="key-box key-box-accent">
+                <span class="box-label">Your machine</span>
+                <code>~/.metodoloji/gate-key</code>
+                <span class="box-sub">mode 0600, outside git</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="card guarantee-card">
+            <span class="card-index">C</span>
+            <h3>Memory survives the terminal</h3>
+            <p>Focus, graph links and waiting handoffs live in <code>.metodoloji/blackboard.sqlite</code> (SQLite WAL). Open a new session and the next step is already there.</p>
+            <div class="memory-demo" aria-label="Blackboard handoff survives a closed terminal">
+              <div class="memory-line"><span class="term-dot-inline"></span> terminal 1 closed</div>
+              <div class="memory-line memory-arrow">↓ blackboard keeps the baton</div>
+              <div class="memory-line"><span class="term-dot-inline term-dot-green"></span> /metodoloji:help in terminal 2</div>
+              <code class="memory-next">NEXT: quality-record → QR-001</code>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SKILLS ─────────────────────────────────────────── -->
+    <section class="section" id="skills" aria-labelledby="skills-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="skills-title">49 skills. One command surface.</h2>
+          <p class="lede">Chain skills create records and stop at the right gate. Discovery skills harden an idea before code exists. Review skills look for failure. Everything ships in the plugin.</p>
+        </header>
+
+        <div class="command-row" aria-label="Slash commands">
+          <div class="command-chip"><code>/metodoloji:init</code><button class="copy-btn" type="button" data-copy="/metodoloji:init">Copy</button></div>
+          <div class="command-chip"><code>/metodoloji:gate-setup</code><button class="copy-btn" type="button" data-copy="/metodoloji:gate-setup">Copy</button></div>
+          <div class="command-chip"><code>/metodoloji:verify</code><button class="copy-btn" type="button" data-copy="/metodoloji:verify">Copy</button></div>
+          <div class="command-chip"><code>/metodoloji:audit</code><button class="copy-btn" type="button" data-copy="/metodoloji:audit">Copy</button></div>
+          <div class="command-chip"><code>/metodoloji:add &lt;source&gt;</code><button class="copy-btn" type="button" data-copy="/metodoloji:add ">Copy</button></div>
+          <div class="command-chip command-chip-note"><code>help</code><span>skill, resumes from the board</span></div>
+        </div>
+
+        <div class="skill-toolbar">
+          <label class="search-wrap">
+            <span class="sr-only">Search skills</span>
+            <input type="search" id="skill-search" placeholder="Search skills…" autocomplete="off" />
+          </label>
+          <div class="filter-row" id="skill-filters" role="group" aria-label="Filter skills by category"></div>
+        </div>
+
+        <div class="skill-meta-row">
+          <span id="skill-count">Showing 12 of 49 skills</span>
+          <button class="text-btn" id="skill-showall" type="button">Show all 49</button>
+        </div>
+
+        <div class="skill-grid" id="skill-grid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- INSTALL ────────────────────────────────────────── -->
+    <section class="section" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="install-title">Start in two commands.</h2>
+          <p class="lede">Pick your runtime. Set up the project once. Then prompt normally: the hooks make the decisions.</p>
+        </header>
+
+        <div class="arch-band card" aria-label="Architecture: one shared engine across four runtimes">
+          <div class="arch-col">
+            <p class="mini-label">AI runtimes</p>
+            <div class="arch-list">
+              <span class="arch-pill">Claude Code</span>
+              <span class="arch-pill">OpenHands</span>
+              <span class="arch-pill">OpenCode v2</span>
+              <span class="arch-pill">Hermes Agent</span>
+            </div>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">→</div>
+          <div class="arch-col arch-engine">
+            <p class="mini-label">Shared hook engine</p>
+            <strong>metodoloji</strong>
+            <span>write / commit / deploy gates</span>
+            <span>workflow state machine, 49 skills</span>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">→</div>
+          <div class="arch-col">
+            <p class="mini-label">State and isolation</p>
+            <div class="arch-list">
+              <span class="arch-pill">docs/ records in your repo</span>
+              <span class="arch-pill">~/.metodoloji key, 0600</span>
+              <span class="arch-pill">blackboard.sqlite, WAL</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="install-grid">
+          <div class="card install-card">
+            <div class="tabs" role="tablist" aria-label="Runtime install commands">
+              <button class="tab is-active" type="button" role="tab" aria-selected="true" data-runtime="claude">Claude Code <span class="tab-meta">[CC]</span></button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-runtime="openhands">OpenHands</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-runtime="opencode">OpenCode <span class="tab-meta">v2</span></button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-runtime="hermes">Hermes</button>
+            </div>
+
+            <div class="runtime-panel" id="runtime-panel-claude" data-panel="claude">
+              <div class="code-head"><span>Claude Code</span><button class="copy-btn" type="button" data-copy="/plugin marketplace add https://github.com/metodoloji/metodoloji&#10;/plugin install metodoloji@metodoloji">Copy</button></div>
+              <pre class="code"><code>/plugin marketplace add https://github.com/metodoloji/metodoloji
+/plugin install metodoloji@metodoloji</code></pre>
+            </div>
+            <div class="runtime-panel" id="runtime-panel-openhands" data-panel="openhands" hidden>
+              <div class="code-head"><span>OpenHands</span><button class="copy-btn" type="button" data-copy="from openhands.sdk.plugin import install_plugin&#10;install_plugin(&quot;github:metodoloji/metodoloji&quot;)">Copy</button></div>
+              <pre class="code"><code>from openhands.sdk.plugin import install_plugin
+install_plugin("github:metodoloji/metodoloji")</code></pre>
+            </div>
+            <div class="runtime-panel" id="runtime-panel-opencode" data-panel="opencode" hidden>
+              <div class="code-head"><span>OpenCode v2</span><button class="copy-btn" type="button" data-copy="// opencode.jsonc: point METODOLOJI_PLUGIN_ROOT to your checkout&#10;{ &quot;plugins&quot;: [&quot;./opencode-plugin&quot;] }">Copy</button></div>
+              <pre class="code"><code>// opencode.jsonc: point METODOLOJI_PLUGIN_ROOT to your checkout
+{ "plugins": ["./opencode-plugin"] }</code></pre>
+            </div>
+            <div class="runtime-panel" id="runtime-panel-hermes" data-panel="hermes" hidden>
+              <div class="code-head"><span>Hermes Agent</span><button class="copy-btn" type="button" data-copy="hermes plugins install metodoloji/metodoloji&#10;hermes plugins enable metodoloji">Copy</button></div>
+              <pre class="code"><code>hermes plugins install metodoloji/metodoloji
+hermes plugins enable metodoloji</code></pre>
+            </div>
+            <p class="install-note">Requirements: Python 3.11+, Git 2.x, POSIX <code>sh</code> (Git Bash on Windows), and one supported runtime.</p>
+          </div>
+
+          <div class="card install-card">
+            <h3>Set up each project once</h3>
+            <ol class="setup-list">
+              <li>
+                <code>/metodoloji:init</code>
+                <span>Install the <code>docs/</code> record skeleton. Existing files are never overwritten.</span>
+              </li>
+              <li>
+                <code>/metodoloji:gate-setup</code>
+                <span>Create the machine-local HMAC key outside the repository.</span>
+              </li>
+              <li>
+                <code>/metodoloji:audit</code>
+                <span>Check plugin health, bridge wiring, chain gaps and gate modes.</span>
+              </li>
+            </ol>
+            <div class="verify-block">
+              <p class="mini-label">Verify offline: no credentials</p>
+              <div class="code-head"><span>from the plugin checkout</span><button class="copy-btn" type="button" data-copy="python -m pytest -q&#10;sh scripts/check-plugin.sh&#10;sh scripts/check-methodology.sh">Copy</button></div>
+              <pre class="code"><code>python -m pytest -q
+sh scripts/check-plugin.sh
+sh scripts/check-methodology.sh</code></pre>
+              <p class="install-note">Seven local checks: pytest plus six static audits. A change waits for all of them before it lands.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="metodoloji home">
+          <svg class="brand-mark" viewBox="0 0 46 40" aria-hidden="true">
+            <rect x="1" y="26" width="9" height="13" rx="3" class="mark-light"/>
+            <rect x="14" y="15" width="9" height="24" rx="3" class="mark-accent"/>
+            <circle cx="18.5" cy="6" r="4" class="mark-accent"/>
+            <rect x="27" y="2" width="9" height="37" rx="3" class="mark-light"/>
+          </svg>
+          <span class="brand-word">metodoloji</span>
+        </a>
+        <p>Mechanical approval gates for coding agents. Enforced at the runtime hook boundary.</p>
+        <p class="footer-meta">v<span data-version>0.6.77</span>, MIT License</p>
+      </div>
+      <div class="footer-col">
+        <p class="footer-title">On this page</p>
+        <a href="#gates">How it gates</a>
+        <a href="#chain">Record chain</a>
+        <a href="#session">Live session</a>
+        <a href="#evidence">Evidence</a>
+        <a href="#skills">Skills</a>
+        <a href="#install">Install</a>
+      </div>
+      <div class="footer-col">
+        <p class="footer-title">Interactive guides</p>
+        <a href="https://github.com/metodoloji/metodoloji/blob/main/docs/assets/readme/chain-guide.html" target="_blank" rel="noopener">Record chain guide</a>
+        <a href="https://github.com/metodoloji/metodoloji/blob/main/docs/assets/readme/blackboard-guide.html" target="_blank" rel="noopener">Blackboard guide</a>
+        <a href="https://github.com/metodoloji/metodoloji/blob/main/docs/assets/readme/handoff-guide.html" target="_blank" rel="noopener">Handoff guide</a>
+        <a href="https://github.com/metodoloji/metodoloji/blob/main/docs/assets/readme/workflow-guide.html" target="_blank" rel="noopener">Workflow guide</a>
+        <a href="https://github.com/metodoloji/metodoloji/blob/main/docs/assets/readme/skills-guide.html" target="_blank" rel="noopener">Skills guide</a>
+      </div>
+      <div class="footer-col">
+        <p class="footer-title">Repository</p>
+        <a href="https://github.com/metodoloji/metodoloji" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/metodoloji/metodoloji/blob/main/README.md" target="_blank" rel="noopener">Readme</a>
+        <a href="https://github.com/metodoloji/metodoloji/blob/main/docs/design/experiment-integrity.md" target="_blank" rel="noopener">Integrity note</a>
+        <a href="https://github.com/metodoloji/metodoloji/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+        <a href="https://github.com/metodoloji/metodoloji/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+      </div>
+    </div>
+    <div class="wrap footer-bottom">
+      <p>Built with its own gates: <span data-stat="experiments">632</span> experiments, <span data-stat="rejected">17</span> rejected, <span data-stat="benches">498</span> benches.</p>
+      <p class="footer-fine">Numbers on this page are generated from the repository records by <code>scripts/build-landing-data.py</code>. The record that builds this page is not counted.</p>
+    </div>
+  </footer>
+
+  <noscript>
+    <div class="noscript-note">The interactive demos need JavaScript. All core content and numbers remain on this page.</div>
+  </noscript>
+
+  <script src="assets/data.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

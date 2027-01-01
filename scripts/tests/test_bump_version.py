@@ -66,11 +66,25 @@ def _seed_tree(root: pathlib.Path, version: str = "0.1.3") -> None:
     (root / "commands").mkdir(parents=True, exist_ok=True)
     (root / "commands" / "init.md").write_text(
         f"versioned cache e.g. `.../{version}/`\n", encoding="utf-8")
+    (root / "site").mkdir(exist_ok=True)
+    (root / "site" / "index.html").write_text(
+        f'<span class="brand-version" data-version>v{version}</span>\n'
+        f'<span class="term-badge">metodoloji v{version}</span>\n'
+        f'<p class="footer-meta">v<span data-version>{version}</span>, MIT License</p>\n',
+        encoding="utf-8")
+    (root / "site" / "assets").mkdir(exist_ok=True)
+    (root / "site" / "assets" / "app.js").write_text(
+        f'var DATA = {{ version: "{version}" }};\n', encoding="utf-8")
+    (root / "site" / "assets" / "data.js").write_text(
+        f'window.METODOLOJI_DATA = {{ "version": "{version}" }};\n',
+        encoding="utf-8")
 
 
 def _bytes(root: pathlib.Path) -> dict[str, bytes]:
     files = [root / rel for rel in bump.MANIFESTS]
-    files += [root / "README.md", root / "commands" / "init.md"]
+    files += [root / "README.md", root / "commands" / "init.md",
+              root / "site" / "index.html", root / "site" / "assets" / "app.js",
+              root / "site" / "assets" / "data.js"]
     return {str(p.relative_to(root)): p.read_bytes() for p in files}
 
 
@@ -106,6 +120,12 @@ def test_bump_updates_every_manifest_and_claim(tmp_path):
     # the two derived human claims follow
     assert f"version-{new}-" in (tmp_path / "README.md").read_text(encoding="utf-8")
     assert f".../{new}/" in (tmp_path / "commands" / "init.md").read_text(encoding="utf-8")
+    html = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+    assert html.count(new) == 3, html
+    assert "0.1.3" not in html, html
+    for rel in ("site/assets/app.js", "site/assets/data.js"):
+        text = (tmp_path / rel).read_text(encoding="utf-8")
+        assert new in text and "0.1.3" not in text, (rel, text)
 
 
 def test_bump_preserves_line_endings(tmp_path):
@@ -365,7 +385,7 @@ def test_version_owned_site_drift_is_named_per_site(tmp_path):
          "a staged file the bump never writes"),
         # The count word is a canary: when the version-owned set grows, this
         # literal must move with it (the audit names the drift if it does not).
-        (".githooks/pre-commit", hook.replace("The eleven files", "The ten files"),
+        (".githooks/pre-commit", hook.replace("The fourteen files", "The thirteen files"),
          "a stale count in the hook's own comment"),
         ("scripts/check-plugin.sh",
          checker.replace('VERSION_FILES=""',

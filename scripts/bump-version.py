@@ -64,6 +64,9 @@ MANIFESTS = (
 DERIVED = (
     "README.md",       # shields.io version badge: version-0.1.5-<color>
     "commands/init.md",  # versioned cache example: `.../0.1.5/`
+    "site/index.html",  # static page claims: brand, term badge, footer
+    "site/assets/app.js",   # fallback DATA version when data.js is absent
+    "site/assets/data.js",  # generated data version claim (from pyproject)
 )
 
 # E-048: the version-owned set above is RESTATED in four shipped places, and
@@ -91,7 +94,7 @@ OWNED_SITES = (
 _COUNT_WORDS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
     "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
-    "twelve": 12,
+    "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
 }
 
 _JSON_VERSION_RE = re.compile(r'("version"\s*:\s*")([^"]+)(")')
@@ -101,6 +104,11 @@ _TOML_VERSION_RE = re.compile(r'(?m)^version\s*=\s*"([^"]+)"')
 _YAML_VERSION_RE = re.compile(r"(?m)^(version:\s*[\"']?)([0-9][^\"'\s#]*)([\"']?)")
 _BADGE_RE = re.compile(r"(version-)(\d+\.\d+\.\d+)(-)")
 _CACHE_RE = re.compile(r"(\.\.\./)(\d+\.\d+\.\d+)(/)")
+# The static landing page carries the version three times (brand, terminal
+# badge, footer), some with a leading `v` and one bare — rewrite every claim.
+_HTML_VERSION_RE = re.compile(r"(?<![0-9.])(v?)(\d+\.\d+\.\d+)(?![0-9.])")
+_JS_PROP_VERSION_RE = re.compile(r"(version:\s*\")(\d+\.\d+\.\d+)(\")")
+_JS_JSON_VERSION_RE = re.compile(r"(\"version\"\s*:\s*\")(\d+\.\d+\.\d+)(\")")
 
 
 class BumpError(Exception):
@@ -315,15 +323,28 @@ def bump(root: pathlib.Path, by: int | None = None, target: str | None = None,
             print(f"warning: {rel} not found — skipped", file=sys.stderr)
             continue
         text = path.read_bytes().decode("utf-8")
-        pattern, repl = ((_BADGE_RE, rf"\g<1>{new}\g<3>") if rel == "README.md"
-                         else (_CACHE_RE, rf"\g<1>{new}\g<3>"))
-        updated, count = pattern.subn(repl, text, count=1)
+        updated, count = _rewrite_derived(rel, text, new)
         if count == 0:
             print(f"warning: no version claim found in {rel} — skipped",
                   file=sys.stderr)
             continue
         path.write_bytes(updated.encode("utf-8"))
     return old, new
+
+
+def _rewrite_derived(rel: str, text: str, new: str) -> tuple[str, int]:
+    """Rewrite the version claim(s) in one derived file; returns (text, count)."""
+    if rel == "README.md":
+        pattern, repl, limit = _BADGE_RE, rf"\g<1>{new}\g<3>", 1
+    elif rel == "site/index.html":
+        pattern, repl, limit = _HTML_VERSION_RE, rf"\g<1>{new}", 0
+    elif rel == "site/assets/app.js":
+        pattern, repl, limit = _JS_PROP_VERSION_RE, rf"\g<1>{new}\g<3>", 1
+    elif rel == "site/assets/data.js":
+        pattern, repl, limit = _JS_JSON_VERSION_RE, rf"\g<1>{new}\g<3>", 1
+    else:
+        pattern, repl, limit = _CACHE_RE, rf"\g<1>{new}\g<3>", 1
+    return pattern.subn(repl, text, count=limit)
 
 
 def owned_paths() -> tuple[str, ...]:
