@@ -429,8 +429,10 @@ def find_structural_declaration(target: str, root: str = "") -> tuple[bool, str]
                 heading_reason = _guard._struct_heading_reason(text, rid)
                 if heading_reason:
                     identity_reason = heading_reason
+            duplicate_field = _guard._struct_duplicate_field(text)
 
             valid = (not identity_reason
+                     and not duplicate_field
                      and status in ("declared", "ratified")
                      and status_canonical
                      and not ratify_reason
@@ -453,6 +455,10 @@ def find_structural_declaration(target: str, root: str = "") -> tuple[bool, str]
                 continue
             if identity_reason:
                 reason = identity_reason
+            elif duplicate_field:
+                reason = (f"field '{duplicate_field}' appears more than once — "
+                          f"one declaration has to carry one "
+                          f"{duplicate_field} line; keep only the live value")
             elif not status_canonical or not scope_canonical or not just_canonical:
                 if re.search(r"^\s*(status|scope|justification)\s*:", text,
                              re.M | re.I):

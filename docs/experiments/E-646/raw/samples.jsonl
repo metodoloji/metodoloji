@@ -1,0 +1,10 @@
+{"check": "_cited_structural_refs ignores fenced prose STRUCT-999", "ok": true, "detail": "refs=['STRUCT-001']", "impl": "product"}
+{"check": "_cited_structural_refs ignores fenced AC-section STRUCT-999", "ok": true, "detail": "refs=['STRUCT-001']", "impl": "product"}
+{"check": "story gate allows fenced prose STRUCT-999 example", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "story gate allows fenced AC-section STRUCT-999 example", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "closing helper allows done story with fenced STRUCT-999 example", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "_validate_story_experiment_refs ignores fenced bracket AC STRUCT-999", "ok": true, "detail": "res=[True, '', []]", "impl": "product"}
+{"check": "comment frontmatter STRUCT-001 still counts as citation", "ok": true, "detail": "refs=['STRUCT-001']", "impl": "product"}
+{"check": "story gate still refuses real missing STRUCT-999 beside fence example", "ok": true, "detail": "reason='STRUCT-999 is cited but no declaration exists for it under docs/development/structural (expected STRUCT-NNN.md or STRUCT-NNN-<slug>.md) — a structural reference'", "impl": "product"}
+{"check": "plain story citing STRUCT-001 still backs the story", "ok": true, "detail": "reason=''", "impl": "product"}
+{"check": "plain story citing missing STRUCT-999 is still refused", "ok": true, "detail": "reason='STRUCT-999 is cited but no declaration exists for it under docs/development/structural (expected STRUCT-NNN.md or STRUCT-NNN-<slug>.md) — a structural reference'", "impl": "product"}

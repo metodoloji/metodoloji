@@ -309,6 +309,29 @@ def _struct_heading_reason(text: str, rid: str) -> str:
             f"declaration has to carry one id in both places")
 
 
+_STRUCT_CANONICAL_FIELDS = ("Status", "Justification", "Scope", "Declared",
+                            "Reviewed-By")
+
+
+def _struct_duplicate_field(text: str) -> str:
+    """First canonical field that appears on more than one bullet line, or ''.
+
+    The field reader returns the first matching bullet, so a second Status or
+    Scope bullet is silently ignored. A declaration that says both ratified
+    and declared, or src/** and scripts/bench/**, then carries two opposite
+    claims while the first wins by position — the closing gate honored a stale
+    ratified line above a visible declared line, and a later bench Scope line
+    was never rejected. One declaration has to carry one line per field;
+    comments and fenced examples are documentation and still do not count.
+    """
+    clean = _struct_strip_comments(text)
+    for name in _STRUCT_CANONICAL_FIELDS:
+        found = re.findall(rf"(?m)^-\s*\*\*{re.escape(name)}:\*\*", clean)
+        if len(found) > 1:
+            return name
+    return ""
+
+
 def _struct_ratification_reason(text: str, status: str, root: str = "") -> str:
     """Why a 'ratified' declaration is not a ratification, or '' when it is.
 
@@ -433,6 +456,11 @@ def _structural_declaration_reason(ref: str, root: str,
     heading_reason = _struct_heading_reason(text, ref)
     if heading_reason:
         return f"{ref}: {heading_reason}"
+    duplicate_field = _struct_duplicate_field(text)
+    if duplicate_field:
+        return (f"{ref}: field '{duplicate_field}' appears more than once — "
+                f"one declaration has to carry one {duplicate_field} line; "
+                f"keep only the live value")
     status = _struct_field(text, "Status").strip().lower()
     if status not in ("declared", "ratified"):
         return (f"{ref}: Status '{status or 'missing'}' — a structural "
@@ -478,8 +506,17 @@ def _structural_declaration_reason(ref: str, root: str,
 
 
 def _cited_structural_refs(content: str) -> list[str]:
-    cited = {ac.get("experiment", "") for ac in _parse_ac_metadata(content)}
-    cited |= set(re.findall(r"STRUCT-\d+", content))
+    """STRUCT ids a story cites, with fenced examples left as documentation.
+
+    A fenced code block in a story is documentation, not a citation: an
+    example AC row or snippet mentioning STRUCT-999 was read as a real
+    reference and refused the story as a dangling declaration. Fences are
+    stripped before the citation scan; HTML comments stay, because the story
+    format uses comment frontmatter for live experiment_refs.
+    """
+    clean = _struct_strip_fences(content)
+    cited = {ac.get("experiment", "") for ac in _parse_ac_metadata(clean)}
+    cited |= set(re.findall(r"STRUCT-\d+", clean))
     return sorted(c for c in cited if c.startswith("STRUCT-"))
 
 
@@ -602,11 +639,15 @@ def _validate_story_experiment_refs(content: str, root: str = "") -> tuple[bool,
     """
     if not root:
         root = repo_root({})
-    refs = _parse_experiment_refs(content)
+    # Fenced code is documentation: an example AC snippet citing STRUCT-999
+    # must not be validated as a live reference. HTML comment frontmatter
+    # stays, because _parse_experiment_refs reads it.
+    clean = _struct_strip_fences(content)
+    refs = _parse_experiment_refs(clean)
     
     # NEW: Check for AC experiment references using regex to find AC-NNN with Experiment: E-NNN
     ac_exp_pattern = re.compile(r"\[AC-\d+\].*?Experiment:\s*(E-\d+|STRUCT-\d+|—|-)", re.DOTALL | re.IGNORECASE)
-    ac_experiment_refs = ac_exp_pattern.findall(content)
+    ac_experiment_refs = ac_exp_pattern.findall(clean)
     
     # Filter out dashes (—, -) to get actual experiment IDs
     actual_ac_exp_refs = [e for e in ac_experiment_refs if e not in ("—", "-")]
