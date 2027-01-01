@@ -105,8 +105,9 @@ _YAML_VERSION_RE = re.compile(r"(?m)^(version:\s*[\"']?)([0-9][^\"'\s#]*)([\"']?
 _BADGE_RE = re.compile(r"(version-)(\d+\.\d+\.\d+)(-)")
 _README_HTML_VERSION_RE = re.compile(r"(<code>v)(\d+\.\d+\.\d+)(</code>)")
 _CACHE_RE = re.compile(r"(\.\.\./)(\d+\.\d+\.\d+)(/)")
-# The static landing page carries the version three times (brand, terminal
-# badge, footer), some with a leading `v` and one bare — rewrite every claim.
+# The static landing page carries the version five times (brand, terminal
+# badge, footer, and the cache-busting query on data.js and app.js), some with
+# a leading `v` and one bare; rewrite every claim.
 _HTML_VERSION_RE = re.compile(r"(?<![0-9.])(v?)(\d+\.\d+\.\d+)(?![0-9.])")
 _JS_PROP_VERSION_RE = re.compile(r"(version:\s*\")(\d+\.\d+\.\d+)(\")")
 _JS_JSON_VERSION_RE = re.compile(r"(\"version\"\s*:\s*\")(\d+\.\d+\.\d+)(\")")

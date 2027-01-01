@@ -216,7 +216,7 @@ def _probes(tree: pathlib.Path) -> list[dict]:
         r'<(?:script|link|img)\b[^>]*\b(?:src|href)="(https?://[^"]+)"', raw_html)
     local_assets = re.findall(r'\b(?:src|href)="(assets/[^"]+)"', raw_html)
     missing_assets = [ref for ref in local_assets
-                      if not (site / ref).is_file()]
+                      if not (site / ref.split("?", 1)[0]).is_file()]
     fonts_css = "fonts.googleapis" in css or "@import url(http" in css
     add(1, not remote and not missing_assets and not fonts_css
         and app_path.is_file() and css_path.is_file() and data_path.is_file(),
