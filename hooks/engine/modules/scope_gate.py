@@ -376,7 +376,10 @@ def find_structural_declaration(target: str, root: str = "") -> tuple[bool, str]
             value = _struct_field(text, name)
             if value:
                 return value, True
-            m = re.search(rf"^\s*{re.escape(name.lower())}:\s*(.+)$", text,
+            # Documentation blocks are not a YAML frontmatter diagnosis: a
+            # fenced `status:` example must not be reported as the field form.
+            clean = _guard._struct_strip_comments(text)
+            m = re.search(rf"^\s*{re.escape(name.lower())}:\s*(.+)$", clean,
                           re.M | re.I)
             if m:
                 return m.group(1).strip().strip("'\""), False
@@ -406,6 +409,8 @@ def find_structural_declaration(target: str, root: str = "") -> tuple[bool, str]
             justification, just_canonical = _field_or_frontmatter(text, "Justification")
             just_placeholder = _guard._struct_template_placeholder(justification)
             scope_placeholder = _guard._struct_template_placeholder(scope_raw)
+            declared_placeholder = _guard._struct_template_placeholder(
+                _guard._struct_field(text, "Declared"))
             ratify_reason = ("" if not status_canonical
                              else _guard._struct_ratification_reason(
                                  text, status, root))
@@ -432,6 +437,7 @@ def find_structural_declaration(target: str, root: str = "") -> tuple[bool, str]
                      and not instrument_pattern
                      and not just_placeholder
                      and not scope_placeholder
+                     and not declared_placeholder
                      and len(justification.strip()) >= _STRUCTURAL_MIN_JUSTIFICATION
                      and just_canonical
                      and scope_canonical
@@ -472,6 +478,10 @@ def find_structural_declaration(target: str, root: str = "") -> tuple[bool, str]
             elif scope_placeholder:
                 reason = ("Scope still carries the template placeholder — "
                           "replace it with the real globs of this declaration")
+            elif declared_placeholder:
+                reason = ("Declared still carries the template placeholder — "
+                          "write the date the declaration was made, e.g. "
+                          "21.10.2026")
             elif len(justification.strip()) < _STRUCTURAL_MIN_JUSTIFICATION:
                 reason = (f"Justification is {len(justification.strip())} "
                           f"character(s); at least "

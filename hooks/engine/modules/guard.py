@@ -205,7 +205,7 @@ def verify_record(rec: str) -> tuple[int, str]:
 
 _STRUCT_QR_ID_RE = re.compile(r"\bQR-\d+\b")
 _STRUCT_HEADING_RE = re.compile(
-    r"^#{1,3}\s+Structural\s+Scope\s*:\s*([A-Za-z0-9][A-Za-z0-9-]*)",
+    r"^[ ]{0,3}#{1,3}\s+Structural\s+Scope\s*:\s*([A-Za-z0-9][A-Za-z0-9-]*)",
     re.M | re.I)
 
 
@@ -217,25 +217,69 @@ def _struct_template_placeholder(value: str) -> bool:
     declaration whose author replaced Status and heading but left those fields
     untouched used to pass and grant an unintended glob. An angle-bracket-wrapped
     field is the template's placeholder shape, never a real justification or
-    glob.
+    glob. A field that opens with the placeholder and appends a real value
+    after it (`<globs, ... e.g. src/**, package.json> lib/**`) is still
+    unfilled: requiring the closing `>` to be the last character let the
+    placeholder's example globs be split into live patterns and grant `src/**`
+    and `package.json`. The template shape is a value that opens with `<` and
+    closes that angle-bracket token somewhere; a real field never does.
     """
     v = value.strip().strip("`").strip()
-    return len(v) >= 2 and v.startswith("<") and v.endswith(">")
+    return len(v) >= 2 and v.startswith("<") and ">" in v
+
+
+def _struct_strip_fences(text: str) -> str:
+    """Remove fenced code blocks from a declaration before reading it.
+
+    A fenced block is documentation, not value. A declaration that showed an
+    example field block in a fence, or carried YAML frontmatter plus a fenced
+    canonical example, had the example read as live fields: the story gate
+    accepted the YAML declaration and a fenced example Scope could poison or
+    override a valid declaration. Fences are removed line by line with their
+    content; an unclosed fence hides the rest of the document, as Markdown
+    renders it.
+    """
+    out = []
+    fence_char = ""
+    fence_len = 0
+    for line in text.splitlines(keepends=True):
+        raw = line.rstrip("\r\n")
+        if fence_char:
+            m = re.fullmatch(r"[ \t]*(`{3,}|~{3,})[ \t]*", raw)
+            if (m and m.group(1)[0] == fence_char
+                    and len(m.group(1)) >= fence_len):
+                fence_char = ""
+                fence_len = 0
+            continue
+        m = re.match(r"^[ \t]*(`{3,}|~{3,})(.*)$", raw)
+        if m:
+            marker, rest = m.group(1), m.group(2)
+            if marker[0] == "`" and "`" in rest:
+                out.append(line)
+                continue
+            fence_char = marker[0]
+            fence_len = len(marker)
+            continue
+        out.append(line)
+    return "".join(out)
 
 
 def _struct_strip_comments(text: str) -> str:
-    """Remove HTML comments from the whole declaration before reading it.
+    """Remove documentation blocks from the whole declaration before reading.
 
-    Comments are documentation, not value. Reading fields only stripped
-    comments inside one field block, so a comment that opened before a field
-    and closed after it left the commented lines looking like live fields: a
-    declaration whose whole field block sat inside `<!-- ... -->` was honored
-    by both gates. A commented heading example also matched the heading check.
-    Whole-line comment blocks are removed with their lines so continued field
-    lines keep their shape; inline comments are then removed in place.
+    Comments and fenced code are documentation, not value. Reading fields only
+    stripped comments inside one field block, so a comment that opened before
+    a field and closed after it left the commented lines looking like live
+    fields: a declaration whose whole field block sat inside `<!-- ... -->` was
+    honored by both gates. A commented heading example also matched the heading
+    check. Fenced code blocks had the same effect: an example field block or
+    heading inside a fence was read as the declaration. Whole-line comment
+    blocks and fences are removed with their lines so continued field lines
+    keep their shape; inline comments are then removed in place.
     """
     text = re.sub(r"(?m)^[ \t]*<!--.*?-->[ \t]*\n?", "", text, flags=re.S)
-    return re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    return _struct_strip_fences(text)
 
 
 def _struct_heading_reason(text: str, rid: str) -> str:
@@ -246,7 +290,9 @@ def _struct_heading_reason(text: str, rid: str) -> str:
     `STRUCT-NNN`) makes one document claim two identities: the writer and a
     reader can point at different declarations. A missing heading stays
     allowed for older minimal declarations; only a heading that names an id
-    is checked.
+    is checked. Markdown renders an ATX heading indented by up to three
+    spaces, so the regex reads those too; four spaces is an indented code
+    block and stays ignored.
     """
     m = _STRUCT_HEADING_RE.search(_struct_strip_comments(text))
     if not m:
@@ -412,6 +458,11 @@ def _structural_declaration_reason(ref: str, root: str,
     if _struct_template_placeholder(scope):
         return (f"{ref}: Scope still carries the template placeholder — "
                 f"replace it with the real globs of this declaration")
+    declared = _struct_field(text, "Declared").strip()
+    if _struct_template_placeholder(declared):
+        return (f"{ref}: Declared still carries the template placeholder — "
+                f"write the date the declaration was made, e.g. "
+                f"'- **Declared:** 21.10.2026'")
     from .scope_gate import _scope_instrument_pattern  # noqa: PLC0415
     patterns = [p for p in re.split(r"[,\s]+", scope.replace("`", "")) if p]
     bad = _scope_instrument_pattern(patterns)
