@@ -128,6 +128,16 @@ def test_bump_updates_every_manifest_and_claim(tmp_path):
         assert new in text and "0.1.3" not in text, (rel, text)
 
 
+def test_bump_updates_html_readme_version_claim(tmp_path):
+    """The live README states the version in HTML, not as a shields.io badge."""
+    _seed_tree(tmp_path)
+    (tmp_path / "README.md").write_text(
+        "<p><code>v0.1.3</code></p>\n", encoding="utf-8")
+    _old, new = bump.bump(tmp_path, by=1)
+    assert (tmp_path / "README.md").read_text(encoding="utf-8") == (
+        f"<p><code>v{new}</code></p>\n")
+
+
 def test_bump_preserves_line_endings(tmp_path):
     """Byte-level round-trip: a CRLF manifest stays CRLF (diff stays minimal)."""
     crlf = tmp_path / "pyproject.toml"

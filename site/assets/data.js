@@ -516,7 +516,7 @@ window.METODOLOJI_DATA = {
   ],
   "stats": {
     "approved": 610,
-    "benches": 498,
+    "benches": 499,
     "controlBelowHalf": 390,
     "controlZero": 125,
     "controls": 561,
@@ -528,5 +528,5 @@ window.METODOLOJI_DATA = {
     "skills": 49,
     "tomls": 42
   },
-  "version": "0.6.79"
+  "version": "0.6.80"
 };

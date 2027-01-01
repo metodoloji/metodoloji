@@ -1,0 +1,6 @@
+{"check": "guides.css maps guide variables to the landing tokens", "ok": true, "detail": "mismatches={}", "impl": "product"}
+{"check": "every variable used by the ten guides is defined", "ok": true, "detail": "used=22 missing=[]", "impl": "product"}
+{"check": "guides.css sets dark scheme and keeps colour literals in :root", "ok": true, "detail": "root=True dark=True literals=0", "impl": "product"}
+{"check": "build-guides.py copies the five guides with only the theme link added", "ok": true, "detail": "5 guides themed", "impl": "product"}
+{"check": "Pages workflow builds guides with build-guides.py and triggers on sources", "ok": true, "detail": "problems=[]", "impl": "product"}
+{"check": "landing footer links the five local guides", "ok": true, "detail": "missing=[]", "impl": "product"}

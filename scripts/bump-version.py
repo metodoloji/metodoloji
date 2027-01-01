@@ -62,7 +62,7 @@ MANIFESTS = (
 # Visible claims derived from the manifests (updated when found; a missing
 # claim is reported, never invented).
 DERIVED = (
-    "README.md",       # shields.io version badge: version-0.1.5-<color>
+    "README.md",       # version claim: badge (version-0.1.5-<color>) or <code>v0.1.5</code>
     "commands/init.md",  # versioned cache example: `.../0.1.5/`
     "site/index.html",  # static page claims: brand, term badge, footer
     "site/assets/app.js",   # fallback DATA version when data.js is absent
@@ -103,6 +103,7 @@ _TOML_VERSION_RE = re.compile(r'(?m)^version\s*=\s*"([^"]+)"')
 # version, closing quote) so the writer's lambda works unchanged.
 _YAML_VERSION_RE = re.compile(r"(?m)^(version:\s*[\"']?)([0-9][^\"'\s#]*)([\"']?)")
 _BADGE_RE = re.compile(r"(version-)(\d+\.\d+\.\d+)(-)")
+_README_HTML_VERSION_RE = re.compile(r"(<code>v)(\d+\.\d+\.\d+)(</code>)")
 _CACHE_RE = re.compile(r"(\.\.\./)(\d+\.\d+\.\d+)(/)")
 # The static landing page carries the version three times (brand, terminal
 # badge, footer), some with a leading `v` and one bare — rewrite every claim.
@@ -335,8 +336,12 @@ def bump(root: pathlib.Path, by: int | None = None, target: str | None = None,
 def _rewrite_derived(rel: str, text: str, new: str) -> tuple[str, int]:
     """Rewrite the version claim(s) in one derived file; returns (text, count)."""
     if rel == "README.md":
-        pattern, repl, limit = _BADGE_RE, rf"\g<1>{new}\g<3>", 1
-    elif rel == "site/index.html":
+        # The badge form is the legacy claim; the live README states it in HTML.
+        updated, count = _BADGE_RE.subn(rf"\g<1>{new}\g<3>", text, count=1)
+        if count:
+            return updated, count
+        return _README_HTML_VERSION_RE.subn(rf"\g<1>{new}\g<3>", text, count=1)
+    if rel == "site/index.html":
         pattern, repl, limit = _HTML_VERSION_RE, rf"\g<1>{new}", 0
     elif rel == "site/assets/app.js":
         pattern, repl, limit = _JS_PROP_VERSION_RE, rf"\g<1>{new}\g<3>", 1
