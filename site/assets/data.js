@@ -528,5 +528,5 @@ window.METODOLOJI_DATA = {
     "skills": 49,
     "tomls": 42
   },
-  "version": "0.6.77"
+  "version": "0.6.78"
 };
