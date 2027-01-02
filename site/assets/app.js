@@ -3,7 +3,7 @@
   "use strict";
 
   var DATA = window.METODOLOJI_DATA || {
-    version: "0.6.85",
+    version: "0.6.86",
     stats: {},
     monthly: [],
     histogram: [],
