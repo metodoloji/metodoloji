@@ -87,18 +87,18 @@ window.METODOLOJI_DATA = {
     }
   ],
   "decisions": {
-    "APPROVED": 610,
+    "APPROVED": 613,
     "DRAFT": 5,
     "REJECTED": 17
   },
   "histogram": [
     {
-      "count": 132,
+      "count": 134,
       "from": 0.0,
       "to": 0.1
     },
     {
-      "count": 74,
+      "count": 75,
       "from": 0.1,
       "to": 0.2
     },
@@ -163,7 +163,7 @@ window.METODOLOJI_DATA = {
       "partial": false
     },
     {
-      "count": 6,
+      "count": 9,
       "label": "Jan 2027",
       "month": "2027-01",
       "partial": true
@@ -515,18 +515,18 @@ window.METODOLOJI_DATA = {
     }
   ],
   "stats": {
-    "approved": 610,
+    "approved": 613,
     "benches": 499,
-    "controlBelowHalf": 390,
-    "controlZero": 125,
-    "controls": 561,
+    "controlBelowHalf": 393,
+    "controlZero": 127,
+    "controls": 564,
     "draft": 5,
-    "experiments": 632,
+    "experiments": 635,
     "medianControl": 0.29,
     "rejected": 17,
     "runtimes": 4,
     "skills": 49,
     "tomls": 42
   },
-  "version": "0.6.87"
+  "version": "0.6.88"
 };

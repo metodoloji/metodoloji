@@ -34,6 +34,7 @@ recompute the counts from docs/experiments, scripts/bench and skills/ themselves
 from __future__ import annotations
 
 import argparse
+import calendar
 import html
 import io
 import json
@@ -115,10 +116,6 @@ def _repo_facts(tree: pathlib.Path) -> dict:
             if not re.fullmatch(r"E-\d+", path.stem):
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
-            scope = _field(text, "Code Scope")
-            if ("scripts/build-landing-data.py" in scope
-                    or "site/index.html" in scope):
-                continue
             decision = _field(text, "Decision")
             if decision.startswith("APPROVED"):
                 verdict = "APPROVED"
@@ -141,11 +138,20 @@ def _repo_facts(tree: pathlib.Path) -> dict:
 
     months: dict[str, int] = {}
     controls: list[float] = []
+    latest = ""
     for row in records:
         if re.fullmatch(r"\d{4}-\d\d-\d\d", row["date"]):
             months[row["date"][:7]] = months.get(row["date"][:7], 0) + 1
+            if row["date"] > latest:
+                latest = row["date"]
         if row["control"] is not None:
             controls.append(row["control"])
+    partial_months = {}
+    for month in months:
+        year, number = (int(part) for part in month.split("-"))
+        partial_months[month] = (
+            month == latest[:7]
+            and int(latest[8:10]) < calendar.monthrange(year, number)[1])
 
     histogram = [0] * 10
     for value in controls:
@@ -164,6 +170,7 @@ def _repo_facts(tree: pathlib.Path) -> dict:
         "rejected": sum(1 for r in records if r["verdict"] == "REJECTED"),
         "draft": sum(1 for r in records if r["verdict"] == "DRAFT"),
         "months": months,
+        "partial_months": partial_months,
         "controls": len(controls),
         "median": round(statistics.median(controls), 2) if controls else 0.0,
         "control_zero": sum(1 for v in controls if v == 0.0),
@@ -295,10 +302,20 @@ def _probes(tree: pathlib.Path) -> list[dict]:
 
         # 9. Charts and selected bench records.
         month_mismatch = {}
-        for item in data.get("monthly", []):
-            actual = facts["months"].get(item.get("month"))
-            if item.get("count") != actual:
-                month_mismatch[item.get("month")] = (item.get("count"), actual)
+        monthly_items = {item.get("month"): item
+                         for item in data.get("monthly", [])}
+        for month, count in facts["months"].items():
+            item = monthly_items.get(month)
+            if item is None:
+                month_mismatch[month] = (None, count)
+            elif item.get("count") != count:
+                month_mismatch[month] = (item.get("count"), count)
+            elif bool(item.get("partial")) != facts["partial_months"][month]:
+                month_mismatch[month] = ("partial", item.get("partial"),
+                                         facts["partial_months"][month])
+        for month, item in monthly_items.items():
+            if month not in facts["months"]:
+                month_mismatch[month] = (item.get("count"), None)
         hist_actual = [bin_.get("count") for bin_ in data.get("histogram", [])]
         bench_mismatch = {}
         for bench in data.get("benches", []):

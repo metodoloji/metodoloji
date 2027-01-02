@@ -3,7 +3,7 @@
   "use strict";
 
   var DATA = window.METODOLOJI_DATA || {
-    version: "0.6.87",
+    version: "0.6.88",
     stats: {},
     monthly: [],
     histogram: [],
@@ -140,11 +140,6 @@
       if (typeof stats.medianControl === "number") {
         el.textContent = stats.medianControl.toFixed(2);
       }
-    });
-    (DATA.monthly || []).forEach(function (month) {
-      document.querySelectorAll('[data-month="' + month.month + '"]').forEach(function (el) {
-        el.textContent = num(month.count);
-      });
     });
   })();
 
@@ -792,6 +787,16 @@
     if (monthlyEl && DATA.monthly && DATA.monthly.length) {
       var monthly = DATA.monthly;
       var maxMonth = Math.max.apply(null, monthly.map(function (m) { return m.count; }));
+      var rangeEl = document.querySelector("[data-month-range]");
+      if (rangeEl) {
+        rangeEl.textContent = monthly[0].label + " → " + monthly[monthly.length - 1].label;
+      }
+      var monthlyNote = $("monthly-note");
+      if (monthlyNote) {
+        monthlyNote.textContent = monthly.map(function (m) {
+          return m.label + ": " + m.count + (m.partial ? " (partial)" : "");
+        }).join(", ") + ".";
+      }
       monthlyEl.innerHTML = monthly.map(function (m) {
         var height = Math.max(4, Math.round((m.count / maxMonth) * 150));
         return '<div class="bar-col' + (m.partial ? " is-partial" : "") + '" title="' + esc(m.label + ": " + m.count + " records" + (m.partial ? " (partial month)" : "")) + '">' +

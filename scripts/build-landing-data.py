@@ -16,6 +16,7 @@ runs over the same tree produce byte-identical files.
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import pathlib
 import re
@@ -87,10 +88,6 @@ def _experiments() -> list[dict]:
     rows = []
     for path in _record_paths():
         text = path.read_text(encoding="utf-8", errors="replace")
-        scope = _field(text, "Code Scope")
-        if ("scripts/build-landing-data.py" in scope
-                or "site/index.html" in scope):
-            continue
         heading = text.splitlines()[0] if text else ""
         title = heading.replace("## Experiment:", "").strip()
         title = re.sub(r"^E-\d+\s*[—-]\s*", "", title)
@@ -153,15 +150,37 @@ def _skills() -> list[dict]:
     return items
 
 
+def _monthly_series(rows: list[dict]) -> list[dict]:
+    """Monthly counts from record dates; the latest month is partial while it runs."""
+    months: dict[str, int] = {}
+    latest = ""
+    for row in rows:
+        value = row.get("date", "")
+        if re.fullmatch(r"\d{4}-\d\d-\d\d", value):
+            months[value[:7]] = months.get(value[:7], 0) + 1
+            if value > latest:
+                latest = value
+    series = []
+    for month, count in sorted(months.items()):
+        year, number = (int(part) for part in month.split("-"))
+        last_day = calendar.monthrange(year, number)[1]
+        partial = (month == latest[:7]
+                   and int(latest[8:10]) < last_day)
+        series.append({
+            "month": month,
+            "label": f"{calendar.month_abbr[number]} {year}",
+            "count": count,
+            "partial": partial,
+        })
+    return series
+
+
 def build_data() -> dict:
     rows = _experiments()
     decisions = {"APPROVED": 0, "REJECTED": 0, "DRAFT": 0}
-    months: dict[str, int] = {}
     controls: list[float] = []
     for row in rows:
         decisions[row["verdict"]] += 1
-        if re.fullmatch(r"\d{4}-\d\d-\d\d", row["date"]):
-            months[row["date"][:7]] = months.get(row["date"][:7], 0) + 1
         if row["control"] is not None:
             controls.append(row["control"])
 
@@ -170,15 +189,7 @@ def build_data() -> dict:
         index = min(9, max(0, int(value * 10)))
         histogram[index] += 1
 
-    month_labels = {
-        "2026-10": "Oct 2026", "2026-11": "Nov 2026",
-        "2026-12": "Dec 2026", "2027-01": "Jan 2027",
-    }
-    monthly = [
-        {"month": month, "label": month_labels.get(month, month),
-         "count": count, "partial": month == "2027-01"}
-        for month, count in sorted(months.items())
-    ]
+    monthly = _monthly_series(rows)
 
     by_id = {row["id"]: row for row in rows}
     benches = []
@@ -203,7 +214,6 @@ def build_data() -> dict:
                 f"--reproduce --record {row['record']}"
             ),
         })
-
     version_match = re.search(
         r'^version\s*=\s*"([^"]+)"',
         (ROOT / "pyproject.toml").read_text(encoding="utf-8"),

@@ -24,7 +24,7 @@
           <rect x="27" y="2" width="9" height="37" rx="3" class="mark-light"/>
         </svg>
         <span class="brand-word">metodoloji</span>
-        <span class="brand-version" data-version>v0.6.87</span>
+        <span class="brand-version" data-version>v0.6.88</span>
       </a>
 
       <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">
@@ -87,11 +87,11 @@
         <dl class="stat-strip" aria-label="Repository facts">
           <div class="stat">
             <dt>Experiments</dt>
-            <dd data-stat="experiments">632</dd>
+            <dd data-stat="experiments">635</dd>
           </div>
           <div class="stat">
             <dt>Measurement benches</dt>
-            <dd data-stat="benches">498</dd>
+            <dd data-stat="benches">499</dd>
           </div>
           <div class="stat">
             <dt>Skills</dt>
@@ -223,7 +223,7 @@
               <div class="term session-term">
                 <div class="term-head">
                   <span class="term-title">claude code, project acme-api</span>
-                  <span class="term-badge">metodoloji v0.6.87</span>
+                  <span class="term-badge">metodoloji v0.6.88</span>
                 </div>
                 <div class="term-body" id="session-term" aria-live="polite"></div>
               </div>
@@ -259,7 +259,7 @@
       <div class="wrap">
         <header class="section-head">
           <h2 id="evidence-title">Every claim has a number behind it.</h2>
-          <p class="lede">It proves its own changes the way it asks you to: <strong data-stat="experiments">632</strong> experiment records, each with a bench, raw samples and a signed decision.</p>
+          <p class="lede">It proves its own changes the way it asks you to: <strong data-stat="experiments">635</strong> experiment records, each with a bench, raw samples and a signed decision.</p>
         </header>
 
         <div class="tabs evidence-tabs" role="tablist" aria-label="Evidence views">
@@ -274,10 +274,10 @@
           <article class="card chart-card evidence-panel" id="ev-panel-monthly" role="tabpanel" aria-labelledby="ev-tab-monthly">
             <header class="card-head">
               <h3>Experiments per month</h3>
-              <span class="tag">Oct 2026 → Jan 2027</span>
+              <span class="tag" data-month-range>Oct 2026 → Jan 2027</span>
             </header>
             <div class="bar-chart" id="monthly-chart" role="img" aria-label="Bar chart of experiments recorded per month"></div>
-            <p class="chart-note">Oct <span data-month="2026-10">90</span>, Nov <span data-month="2026-11">137</span>, Dec <span data-month="2026-12">399</span>. January is partial: <span data-month="2027-01">6</span> records on Jan 1.</p>
+            <p class="chart-note" id="monthly-note">Counts by record date; the latest month is partial.</p>
           </article>
 
           <article class="card chart-card evidence-panel" id="ev-panel-decisions" role="tabpanel" aria-labelledby="ev-tab-decisions" hidden>
@@ -289,13 +289,13 @@
               <div class="donut-wrap">
                 <div class="donut" id="decisions-donut" role="img" aria-label="Donut chart of experiment decisions">
                   <div class="donut-hole">
-                    <strong data-stat="approved">610</strong>
+                    <strong data-stat="approved">613</strong>
                     <span>approved</span>
                   </div>
                 </div>
               </div>
               <ul class="legend" id="decisions-legend">
-                <li class="legend-approved">Approved <strong data-stat="approved">610</strong></li>
+                <li class="legend-approved">Approved <strong data-stat="approved">613</strong></li>
                 <li class="legend-rejected">Rejected <strong data-stat="rejected">17</strong></li>
                 <li class="legend-draft">Draft <strong data-stat="draft">5</strong></li>
               </ul>
@@ -306,7 +306,7 @@
           <article class="card chart-card evidence-panel" id="ev-panel-controls" role="tabpanel" aria-labelledby="ev-tab-controls" hidden>
             <header class="card-head">
               <h3>Control scores on broken code</h3>
-              <span class="tag"><span data-stat="controls">561</span> controls</span>
+              <span class="tag"><span data-stat="controls">564</span> controls</span>
             </header>
             <div class="hist-wrap">
               <div class="hist-median" id="hist-median"><span>median <span data-median>0.29</span></span></div>
@@ -543,7 +543,7 @@ sh scripts/check-methodology.sh</code></pre>
           <span class="brand-word">metodoloji</span>
         </a>
         <p>Mechanical approval gates for coding agents.</p>
-        <p class="footer-meta">v<span data-version>0.6.87</span>, MIT License</p>
+        <p class="footer-meta">v<span data-version>0.6.88</span>, MIT License</p>
       </div>
       <div class="footer-col">
         <p class="footer-title">Page</p>
@@ -572,7 +572,7 @@ sh scripts/check-methodology.sh</code></pre>
       </div>
     </div>
     <div class="wrap footer-bottom">
-      <p><span data-stat="experiments">632</span> experiments, <span data-stat="rejected">17</span> rejected, <span data-stat="benches">498</span> benches.</p>
+      <p><span data-stat="experiments">635</span> experiments, <span data-stat="rejected">17</span> rejected, <span data-stat="benches">499</span> benches.</p>
       <p class="footer-fine">Numbers from repository records.</p>
     </div>
   </footer>
@@ -581,7 +581,7 @@ sh scripts/check-methodology.sh</code></pre>
     <div class="noscript-note">The interactive demos need JavaScript. All core content and numbers remain on this page.</div>
   </noscript>
 
-  <script src="assets/data.js?v=0.6.87"></script>
-  <script src="assets/app.js?v=0.6.87"></script>
+  <script src="assets/data.js?v=0.6.88"></script>
+  <script src="assets/app.js?v=0.6.88"></script>
 </body>
 </html>

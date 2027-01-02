@@ -54,6 +54,16 @@ if [ -n "$UNSTAGED" ]; then
     exit 1
 fi
 
+# The landing page reads numbers generated from these inputs. Unstaged edits
+# would leak into data.js and make the commit disagree with its own page.
+DIRTY_DATA=$(git status --porcelain -- docs/experiments skills scripts/bench | awk '$1 == "??" || substr($0, 2, 1) != " " { print }')
+if [ -n "$DIRTY_DATA" ]; then
+    echo "pre-commit: unstaged changes feed the landing data:" >&2
+    printf '%s\n' "$DIRTY_DATA" >&2
+    echo "pre-commit: stage them first — data.js must match this commit." >&2
+    exit 1
+fi
+
 ROOT=$(git rev-list --max-parents=0 HEAD 2>/dev/null | tail -1 || true)
 MERGE=$(git rev-parse -q --verify MERGE_HEAD 2>/dev/null || true)
 if [ -z "$ROOT" ]; then
@@ -75,6 +85,20 @@ if [ -z "$PY" ]; then
 fi
 
 CURRENT=$("$PY" scripts/bump-version.py --print-version 2>/dev/null || true)
+
+# The landing page shows numbers generated from the records. Regenerate data.js
+# in the commit that changes those records, so the page never ships a stale
+# count. Unstaged input changes are refused: data.js must match the commit tree.
+refresh_landing_data() {
+    [ -f scripts/build-landing-data.py ] || return 0
+    [ -d docs/experiments ] || return 0
+    if ! "$PY" scripts/build-landing-data.py; then
+        echo "pre-commit: landing data regeneration failed" >&2
+        return 1
+    fi
+    git add site/assets/data.js
+    return 0
+}
 
 # A declared line (major >= 1): its number is not positional, but the patch
 # inside the line still counts commits since the line's vX.Y.0 opening tag
@@ -98,6 +122,7 @@ if [ -n "$CURRENT" ] && ! "$PY" scripts/versioning.py --is-auto "$CURRENT" >/dev
             # No opening tag yet and the tree says X.Y.0: this commit IS the
             # declaration (its marker verified and tagged by the pipeline).
             # Leave the author's statement untouched.
+            refresh_landing_data || exit 1
             exit 0
         fi
         # A PATCH on a line that was never opened: counting it would need the
@@ -127,6 +152,7 @@ if [ -n "$CURRENT" ] && ! "$PY" scripts/versioning.py --is-auto "$CURRENT" >/dev
         exit 1
     fi
     git add $FILES
+    refresh_landing_data || exit 1
     echo "pre-commit: this commit owns $VERSION (line $BASE)"
     exit 0
 fi
@@ -134,8 +160,10 @@ fi
 VERSION=$("$PY" scripts/versioning.py --position "$POSITION")
 
 # Already ours: nothing to write, nothing to stage — the author's own bump
-# (or an empty commit) must not be second-guessed.
+# (or an empty commit) must not be second-guessed. The landing data still
+# refreshes when the records changed in this commit.
 if [ "$CURRENT" = "$VERSION" ]; then
+    refresh_landing_data || exit 1
     exit 0
 fi
 
@@ -147,4 +175,5 @@ if ! "$PY" scripts/bump-version.py --position "$POSITION"; then
 fi
 
 git add $FILES
+refresh_landing_data || exit 1
 echo "pre-commit: this commit owns $VERSION"

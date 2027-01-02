@@ -21,6 +21,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 
@@ -319,3 +320,44 @@ def test_no_verify_is_caught_downstream_not_here(repo):
     assert _version_at(repo) == "0.1.1", \
         "--no-verify must leave the stale number in place for CI to refuse"
     assert _version_at(repo, "HEAD~1") == "0.1.1"
+
+def test_pre_commit_regenerates_landing_data(repo):
+    """A record committed through the hook lands in data.js in the same commit."""
+    shutil.copy(PLUGIN / "scripts" / "build-landing-data.py",
+                repo / "scripts" / "build-landing-data.py")
+    exp = repo / "docs" / "experiments"
+    exp.mkdir(parents=True)
+    (exp / "E-001.md").write_text(
+        "## Experiment: E-001 - probe\n\n"
+        "- **Date:** 05.01.2027\n"
+        "- **Decision:** APPROVED: measured=1.0\n"
+        "- **Falsifiability:** control measured 0.1\n"
+        "- **Code Scope:** site/index.html\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _commit(repo, "adds an experiment record")
+    text = _git(repo, "show", "HEAD:site/assets/data.js")
+    data = json.loads(re.search(r"window\.METODOLOJI_DATA = (\{.*\});",
+                                text, re.S).group(1))
+    assert data["stats"]["experiments"] == 1
+    assert data["monthly"] == [{"month": "2027-01", "label": "Jan 2027",
+                                "count": 1, "partial": True}]
+    assert data["version"] == _version_at(repo) == "0.1.1"
+
+
+def test_unstaged_record_edit_is_refused_before_any_write(repo):
+    """Unstaged records would make data.js disagree with the committed tree."""
+    shutil.copy(PLUGIN / "scripts" / "build-landing-data.py",
+                repo / "scripts" / "build-landing-data.py")
+    exp = repo / "docs" / "experiments"
+    exp.mkdir(parents=True)
+    record = exp / "E-001.md"
+    record.write_text("## Experiment: E-001 - probe\n\n- **Date:** 05.01.2027\n",
+                      encoding="utf-8")
+    _git(repo, "add", "-A")
+    record.write_text(record.read_text(encoding="utf-8") + "- **Decision:** DRAFT\n",
+                      encoding="utf-8")
+    before = (repo / "pyproject.toml").read_bytes()
+    proc = _commit(repo, "unstaged record", check=False)
+    assert proc.returncode != 0, "the hook must refuse unstaged data inputs"
+    assert "unstaged changes feed the landing data" in proc.stderr, proc.stderr
+    assert (repo / "pyproject.toml").read_bytes() == before, "no write on refusal"

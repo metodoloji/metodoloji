@@ -3,7 +3,7 @@
   <p><strong>Prompts can be ignored. Hooks cannot.</strong><br>
   <sub>Runtime gates block writes, commits and deploys until the evidence exists.</sub></p>
   <p>
-    <code>v0.6.87</code>
+    <code>v0.6.88</code>
     <code>MIT License</code>
     <code>Python 3.11+</code>
     <code>4 runtimes</code>
