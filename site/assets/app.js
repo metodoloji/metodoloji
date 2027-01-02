@@ -3,7 +3,7 @@
   "use strict";
 
   var DATA = window.METODOLOJI_DATA || {
-    version: "0.6.86",
+    version: "0.6.87",
     stats: {},
     monthly: [],
     histogram: [],
@@ -183,11 +183,11 @@
       write: {
         hook: "guard",
         badge: "hard mode",
-        rule: "Writing product code needs an APPROVED experiment record that covers the file scope and is still fresh.",
+        rule: "Product code needs a fresh APPROVED experiment covering the file.",
         requires: ["E"],
         steps: [
           {
-            btn: "Attempt unapproved write",
+            btn: "Try a write",
             lines: [
               ["cmd", "$ agent: write src/gate.py"],
               ["deny", "✗ DENY  guard: no verified Experiment covers src/gate.py"],
@@ -216,7 +216,7 @@
       commit: {
         hook: "quality",
         badge: "tier 2",
-        rule: "Committing needs a Story (S) and a Quality Review (QR) linked to it. Tier 3 also checks IR and SP coherence.",
+        rule: "Committing needs a Story (S) and a Quality Review (QR).",
         requires: ["S", "QR"],
         steps: [
           {
@@ -228,7 +228,7 @@
             ]
           },
           {
-            btn: "Create Story and Quality Review",
+            btn: "Create the records",
             lines: [
               ["cmd", "$ /metodoloji:quality-record"],
               ["muted", "  S-042   Story          acceptance criteria linked to E-901"],
@@ -248,7 +248,7 @@
       deploy: {
         hook: "deploy",
         badge: "tier 3",
-        rule: "Deploying needs a Production Readiness (PR) record with a rollback plan. The deploy hook checks both before the release command runs.",
+        rule: "Deploying needs a Production Readiness (PR) record with a rollback plan.",
         requires: ["PR"],
         steps: [
           {
@@ -387,42 +387,42 @@
       {
         id: "E", name: "Experiment", path: "docs/experiments/E-NNN.md",
         question: "Is this claim measured?",
-        records: "Theory, falsifiable hypothesis, bench design, raw samples and a signed decision.",
-        opens: "Product code edits inside its declared scope.",
+        records: "Hypothesis, bench, raw samples, signed decision.",
+        opens: "Product code edits inside its scope.",
         example: "Decision: APPROVED: H-150: measured=1.0 == threshold=1.0\nGate Evidence: GATE-OK-E-150-…\nRaw Samples: docs/experiments/E-150/raw/samples.jsonl"
       },
       {
-        id: "IR", name: "Implementation readiness", path: "docs/development/IR-NNN.md",
-        question: "Are the inputs ready before development starts?",
-        records: "Research inputs, design links, success criteria, dependencies and risks.",
-        opens: "Sprint planning for Tier 3 work.",
+        id: "IR", name: "Readiness", path: "docs/development/IR-NNN.md",
+        question: "Are inputs ready?",
+        records: "Inputs, design links, success criteria, risks.",
+        opens: "Sprint planning.",
         example: "Research inputs: E-150, E-236\nSuccess criteria: every read path is covered\nRisks: fixture drift, CI budget"
       },
       {
-        id: "SP", name: "Sprint plan", path: "docs/development/SP-NNN.md",
-        question: "What is in scope, and what is out?",
-        records: "One-sentence goal, stories with points, capacity, blockers and time-boxed debt.",
-        opens: "Story creation and the sprint board.",
+        id: "SP", name: "Sprint", path: "docs/development/SP-NNN.md",
+        question: "What is in scope?",
+        records: "Goal, stories, capacity, blockers.",
+        opens: "Story creation.",
         example: "Goal: enforce the gate on every write path\nStories: S-042 (3 pts), S-043 (2 pts)\nBlockers: none"
       },
       {
         id: "S", name: "Story", path: "docs/development/stories/S-NNN.md",
-        question: "What exactly gets built, and how do we know it is done?",
-        records: "User story, Given/When/Then acceptance criteria, tasks and linked experiment records.",
+        question: "What gets built, and how is done proven?",
+        records: "Story, acceptance criteria, tasks, experiment links.",
         opens: "Quality review and the commit gate.",
         example: "As an operator I want unapproved writes blocked.\nAC: write to src/ → DENY until E-901 is APPROVED\nExperiment refs: E-901"
       },
       {
-        id: "QR", name: "Quality review", path: "docs/quality/QR-NNN.md",
+        id: "QR", name: "Review", path: "docs/quality/QR-NNN.md",
         question: "Does the change meet the standard?",
-        records: "Verdict, tests run, review findings, definition of done and open risks.",
-        opens: "The commit gate; on Tier 3 it feeds production readiness.",
+        records: "Verdict, tests, findings, open risks.",
+        opens: "The commit gate.",
         example: "Status: APPROVED\nTests: 14 passed\nFindings: 3 closed, 0 open\nLinked story: S-042"
       },
       {
-        id: "PR", name: "Production readiness", path: "docs/development/PR-NNN.md",
-        question: "Can this ship, and can it be rolled back?",
-        records: "Checks, monitoring, rollback plan and sign-off from the approved QR records.",
+        id: "PR", name: "Production", path: "docs/development/PR-NNN.md",
+        question: "Can this ship and roll back?",
+        records: "Checks, monitoring, rollback plan, sign-off.",
         opens: "The deploy gate.",
         example: "Status: APPROVED\nChecks: smoke, health, migration dry-run\nRollback: previous release pinned"
       }
@@ -430,19 +430,19 @@
 
     var TIERS = {
       "1": {
-        name: "Tier 1: fast track",
+        name: "Tier 1",
         required: ["E", "S", "QR"],
-        desc: "E (policy bypass) → S → QR, plus regression evidence. IR, SP and PR are not required."
+        desc: "E → S → QR, plus regression evidence."
       },
       "2": {
-        name: "Tier 2: feature or refactor",
+        name: "Tier 2",
         required: ["E", "S", "QR"],
-        desc: "E → S → QR, plus story acceptance criteria and unit tests. IR, SP and PR are not required."
+        desc: "E → S → QR, plus acceptance criteria and tests."
       },
       "3": {
-        name: "Tier 3: full chain (default)",
+        name: "Tier 3",
         required: ["E", "IR", "SP", "S", "QR", "PR"],
-        desc: "Full chain E → IR → SP → S → QR → PR. Required for core, security and ML work, and the default when no tier is declared."
+        desc: "E → IR → SP → S → QR → PR, default for core and security work."
       }
     };
 
@@ -479,12 +479,10 @@
         '<h3 class="detail-title">' + esc(s.name) + "</h3></div>" +
         '<p class="detail-question"><strong>' + esc(s.question) + "</strong></p>" +
         '<dl class="detail-facts">' +
-        "<div class=\"detail-fact\"><dt>What it records</dt><dd>" + esc(s.records) + "</dd></div>" +
-        "<div class=\"detail-fact\"><dt>Gate it opens</dt><dd>" + esc(s.opens) + "</dd></div>" +
-        "<div class=\"detail-fact\"><dt>Record path</dt><dd><code>" + esc(s.path) + "</code></dd></div>" +
-        "<div class=\"detail-fact\"><dt>Links</dt><dd>Each stage cites the record before it.</dd></div>" +
+        "<div class=\"detail-fact\"><dt>Records</dt><dd>" + esc(s.records) + "</dd></div>" +
+        "<div class=\"detail-fact\"><dt>Opens</dt><dd>" + esc(s.opens) + "</dd></div>" +
+        "<div class=\"detail-fact\"><dt>Path</dt><dd><code>" + esc(s.path) + "</code></dd></div>" +
         "</dl>" +
-        '<pre class="detail-example">' + esc(s.example) + "</pre>" +
         (skipped ? '<p class="detail-skip-note">Not required at Tier ' + esc(state.tier) + ". Shown for context.</p>" : "");
     }
 
@@ -494,10 +492,10 @@
         var req = isRequired(s.id);
         var done = state.approved.indexOf(s.id) !== -1;
         var cls = "chain-node";
-        var stateText = "required";
+        var stateText = "";
         if (!req) {
           cls += " is-skipped";
-          stateText = "not required";
+          stateText = "skipped";
         } else if (done) {
           cls += " is-approved";
           stateText = "✓ approved";
@@ -526,16 +524,16 @@
       var pct = Math.round((approvedCount / req.length) * 100);
       fill.style.transform = "scaleX(" + (pct / 100) + ")";
       bar.setAttribute("aria-valuenow", String(pct));
-      label.textContent = approvedCount + " of " + req.length + " required stages approved";
+      label.textContent = approvedCount + " of " + req.length + " approved";
       pctEl.textContent = pct + "%";
       var complete = approvedCount === req.length;
       message.classList.toggle("is-done", complete);
       if (complete) {
-        message.textContent = "Chain complete: the gate opens. Commit and deploy checks now pass.";
+        message.textContent = "Chain complete: the gate opens.";
         nextBtn.textContent = "Chain complete ✓";
         nextBtn.disabled = true;
       } else {
-        message.textContent = "Click a stage above to inspect it. Approve the required stages in order to see the gate open.";
+        message.textContent = "Pick a stage.";
         nextBtn.textContent = "Approve next stage";
         nextBtn.disabled = false;
       }
@@ -586,14 +584,10 @@
       {
         rail: "Setup", tag: "once", label: "Set up once",
         lines: [
-          ["cmd", "$ /plugin marketplace add https://github.com/metodoloji/metodoloji"],
-          ["cmd", "$ /plugin install metodoloji@metodoloji"],
-          ["muted", "  plugin installed: Claude Code [CC]"],
           ["cmd", "$ /metodoloji:init"],
           ["ok", "  skeleton installed: docs/experiments, docs/development, docs/quality"],
           ["cmd", "$ /metodoloji:gate-setup"],
           ["ok", "  HMAC key ready, ~/.metodoloji/gate-key, mode 0600"],
-          ["muted", "  key stays outside the repository and is never committed"]
         ],
         memory: [
           ["project: acme-api", ""],
@@ -954,6 +948,23 @@
     setState();
   })();
 
+  /* ── Evidence tabs ─────────────────────────────────────── */
+  (function evidenceTabs() {
+    var tabs = document.querySelectorAll("[data-evidence]");
+    if (!tabs.length) return;
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        tabs.forEach(function (t) {
+          var on = t === tab;
+          t.classList.toggle("is-active", on);
+          t.setAttribute("aria-selected", on ? "true" : "false");
+          var panel = document.getElementById("ev-panel-" + t.getAttribute("data-evidence"));
+          if (panel) panel.hidden = !on;
+        });
+      });
+    });
+  })();
+
   /* ── Skills explorer ───────────────────────────────────── */
   (function skillsExplorer() {
     var grid = $("skill-grid");
@@ -975,7 +986,7 @@
       var cats = ["All"].concat(CATEGORY_ORDER);
       filters.innerHTML = cats.map(function (cat) {
         return '<button class="filter-btn' + (state.category === cat ? " is-active" : "") + '" type="button" data-filter="' + esc(cat) + '" aria-pressed="' + (state.category === cat ? "true" : "false") + '">' +
-          esc(cat === "All" ? "All" : cat) + " " + esc(counts[cat] || 0) + "</button>";
+          esc(cat === "All" ? "All" : cat) + "</button>";
       }).join("");
       filters.querySelectorAll("[data-filter]").forEach(function (btn) {
         btn.addEventListener("click", function () {
@@ -995,7 +1006,7 @@
         return (s.name + " " + s.description + " " + (s.full || "")).toLowerCase().indexOf(query) !== -1;
       });
       var isDefaultView = state.category === "All" && !query;
-      var limit = 12;
+      var limit = 3;
       var visible = isDefaultView && !state.showAll ? filtered.slice(0, limit) : filtered;
 
       grid.innerHTML = visible.length ? visible.map(function (s) {
@@ -1007,7 +1018,7 @@
       }).join("") : '<p class="skill-empty">No skills match this search. Try another word or category.</p>';
 
       if (isDefaultView) {
-        countEl.textContent = "Showing " + visible.length + " of " + filtered.length + " skills";
+        countEl.textContent = "Showing " + visible.length + " of " + filtered.length;
       } else {
         countEl.textContent = "Showing " + visible.length + " of " + filtered.length + " matches (" + skills.length + " skills total)";
       }
